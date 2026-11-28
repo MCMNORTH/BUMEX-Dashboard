@@ -1,4 +1,4 @@
-// Part 0 · Getting started (docs/user/<lang>/start/*.md): the screens of the articles 0.1 to 0.9, as Mohamed Cheikh
+// Part 0 · Getting started (docs/user/<lang>/start/*.md): the screens of the articles 0.1 to 0.9, as the administrator (El Havedh Mohamed Saleh)
 // (an administrator) on BUMEX Advisory unless said otherwise. A shot: id (its file), who, go (the address), ready (an
 // expression to wait for), act (what to do first), marks (what to outline: stage.mjs), clip (what to keep), view
 // ('phone' for a phone's screen).

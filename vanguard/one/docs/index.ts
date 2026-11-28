@@ -50,6 +50,19 @@ export const ARTICLES: DocArticle[] = [
   { id: 'start/access', no: '0.7', fr: 'Rôles et modules : qui voit quoi', en: 'Roles and modules: who sees what', keywords: 'rôle role module accès access droits rights associé partner comptable accountant' },
   { id: 'start/deleting', no: '0.8', fr: 'Supprimer, et les demandes de suppression', en: 'Deleting, and deletion requests', room: 'settings', tab: 'deletions', keywords: 'supprimer delete suppression deletion demande request motif reason' },
   { id: 'start/test-floor', no: '0.9', fr: "L'étage de test", en: 'The test floor', keywords: 'test sous-sol basement essai trial' },
+  // 6 Sales and invoicing
+  { id: 'sales/new', no: '6.1', fr: 'Créer une facture', en: 'Creating an invoice', room: 'clients', tab: 'new', module: 'clients', keywords: 'facture invoice tva vat wht retenue withholding devise currency taux rate numéro number' },
+  { id: 'sales/lifecycle', no: '6.2', fr: 'Brouillon, validation, comptabilisation', en: 'Draft, validation, posting', room: 'clients', tab: 'invoices', module: 'clients', keywords: 'statut status brouillon draft valider validate comptabiliser post payée paid modifier edit supprimer delete' },
+  { id: 'sales/print', no: '6.3', fr: 'Aperçu, impression et lien de la facture', en: 'Preview, printing and the invoice link', room: 'clients', tab: 'invoices', module: 'clients', keywords: 'pdf imprimer print qr lien link aperçu preview' },
+  { id: 'sales/credit-notes', no: '6.4', fr: 'Les avoirs', en: 'Credit notes', room: 'clients', tab: 'invoices', module: 'clients', keywords: 'avoir credit note annuler cancel corriger correct' },
+  { id: 'sales/layout', no: '6.5', fr: 'Le modèle de facture', en: 'The invoice layout', room: 'clients', tab: 'letterhead', module: 'clients', keywords: 'en-tête letterhead logo adresse address capital' },
+  { id: 'sales/customers', no: '6.6', fr: 'Les fiches clients', en: 'Customer records', room: 'clients', tab: 'customers', module: 'clients', keywords: 'client customer fiche record compte auxiliaire sub-ledger code régime regime' },
+  { id: 'sales/aging', no: '6.7', fr: 'Balance âgée et relances', en: 'Aged receivables and reminders', room: 'clients', tab: 'aging', module: 'clients', keywords: 'balance âgée aging relance reminder dunning retard overdue' },
+  { id: 'sales/wht', no: '6.8', fr: 'La retenue à la source subie', en: 'Withholding tax suffered', room: 'clients', tab: 'withholding', module: 'clients', keywords: 'wht retenue withholding 7 % ras' },
+  // 7 Receipts and matching
+  { id: 'receipts/record', no: '7.1', fr: 'Enregistrer un encaissement', en: 'Recording a receipt', room: 'clients', tab: 'payments', module: 'clients', keywords: 'encaissement receipt paiement payment virement transfer lettrer letter' },
+  { id: 'receipts/lettering', no: '7.2', fr: 'Lettrer plus tard, délettrer', en: 'Lettering later, unlettering', room: 'clients', tab: 'payments', module: 'clients', keywords: 'lettrage lettering délettrer unletter acompte advance' },
+  { id: 'receipts/differences', no: '7.3', fr: 'Les écarts de règlement', en: 'Settlement differences', room: 'clients', tab: 'payments', module: 'clients', keywords: 'écart difference seuil threshold perte loss produit income trop-perçu overpayment 638 748' },
 ];
 
 /** The address of an article's text and of a picture (app/api/docs/[...path]/route.ts). */

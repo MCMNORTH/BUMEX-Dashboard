@@ -2,8 +2,8 @@
 // click, type, hover; outline what the reader is to use, with a number when the article counts them; crop.
 //
 // A target is a CSS selector, or { sel, text } (the first visible element matching sel whose text includes text; without
-// sel, the smallest visible element with that text), or { label } (an aria-label that includes it). In marks, a target
-// may carry n (the number drawn beside it) and pad.
+// sel, the smallest visible element with that text), or { label } (an aria-label that includes it); { within: target }
+// looks inside another target only. In marks, a target may carry n (the number drawn beside it) and pad.
 
 const READY = "document.readyState === 'complete' && Boolean(document.querySelector('.rail')) && document.body.innerText.length > 60 && !document.querySelector('.loading, [aria-busy=\"true\"]')";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -14,9 +14,11 @@ const INSTALL = `(() => {
   const visible = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
   const find = (t) => {
     if (typeof t === 'string') return [...document.querySelectorAll(t)].find(visible) || null;
-    let list = [...document.querySelectorAll(t.sel || (t.label ? '[aria-label]' : 'body *'))].filter(visible);
+    const root = t.within ? find(t.within) : document;
+    if (!root) return null;
+    let list = [...root.querySelectorAll(t.sel || (t.label ? '[aria-label]' : '*'))].filter(visible);
     if (t.label) list = list.filter((e) => (e.getAttribute('aria-label') || '').includes(t.label));
-    if (t.text) list = list.filter((e) => (e.innerText || e.textContent || '').trim().includes(t.text));
+    if (t.text) list = list.filter((e) => [].concat(t.text).every((x) => (e.innerText || e.textContent || '').includes(x)));
     if (t.sel) return list[0] || null;
     return list.sort((a, b) => { const x = a.getBoundingClientRect(), y = b.getBoundingClientRect(); return x.width * x.height - y.width * y.height; })[0] || null;
   };
@@ -57,23 +59,26 @@ const INSTALL = `(() => {
   return true;
 })()`;
 
-export function helpers(tab, { lang, cookies, view }) {
+export function helpers(tab, { lang, cookies, view, db }) {
   const js = (value) => JSON.stringify(value);
   const install = () => tab.evaluate(INSTALL);
   const self = {
     lang,
+    db, // the throwaway database, to read an id or a link the scenario needs
     say: (fr, en) => (lang === "fr" ? fr : en),
     sleep,
     tab,
-    async open(who, path = "/vanguard", ready) {
+    // bare: a page outside the app (the public invoice), no rail to wait for
+    async open(who, path = "/vanguard", ready, { bare = false } = {}) {
       if (!cookies[who]) throw new Error(`no session for ${who}`);
       await tab.signIn(cookies[who]);
       await tab.setCookie("bumex-locale", lang);
       // light theme, the drawer open with its labels (the person's choices, kept by the browser: lib/theme.ts, store.ts)
       await tab.go("/login");
-      await tab.evaluate("localStorage.setItem('bumex-theme', 'light'), localStorage.setItem('bumex-vanguard-prefs', JSON.stringify({ sidebarOpen: true, nav: 2 })), true");
+      // every shot starts from the same browser: nothing remembered from the one before (a help left open…)
+      await tab.evaluate("localStorage.clear(), sessionStorage.clear(), localStorage.setItem('bumex-theme', 'light'), localStorage.setItem('bumex-vanguard-prefs', JSON.stringify({ sidebarOpen: true, nav: 2 })), true");
       await tab.go(path);
-      if (!(await tab.until(READY, 30_000))) throw new Error(`${path} did not finish loading`);
+      if (!(await tab.until(bare ? "document.readyState === 'complete'" : READY, 30_000))) throw new Error(`${path} did not finish loading`);
       if (ready && !(await tab.until(typeof ready === "function" ? ready(self) : ready, 20_000))) throw new Error(`${path}: not ready (${ready})`);
       await sleep(700);
       await install();
@@ -148,6 +153,9 @@ export function helpers(tab, { lang, cookies, view }) {
       if ("width" in clip && "x" in clip) box = clip;
       else {
         const targets = clip.union ?? [clip.target ?? clip];
+        // the first target in sight (a card below the fold is scrolled to)
+        await tab.evaluate(`(() => { const e = window.__docs.find(${js(targets[0])}); if (e) e.scrollIntoView({ block: 'nearest' }); return true; })()`);
+        await sleep(250);
         const rects = (await Promise.all(targets.map((t) => tab.evaluate(`window.__docs.rect(${js(t)})`)))).filter(Boolean);
         if (!rects.length) throw new Error(`nothing to crop to: ${js(clip)}`);
         const left = Math.min(...rects.map((r) => r.x)), top = Math.min(...rects.map((r) => r.y));

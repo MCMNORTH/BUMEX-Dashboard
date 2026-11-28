@@ -1,11 +1,12 @@
 // The documentation's office (scripts/docs/shots.mjs), on top of the smoke test's (scripts/smoke/seed.mjs: its people
-// sign in, Mohamed Cheikh is the administrator the pictures are taken as): BUMEX Advisory, a floor of its own with a
+// sign in; the administrator the pictures are taken as, the smoke's mohamed.cheikh, is shown as El Havedh Mohamed Saleh): BUMEX Advisory, a floor of its own with a
 // fictional team, clients, missions, tickets and hours (written as the smoke seed writes them, by the database's
 // superuser), and books kept through the app's own engine calls as a person makes them (the server action that saves
 // every change of Vanguard): the chart, the fiscal year, a bank account and a cash desk, customers, invoices in every
 // state, a receipt, a statement to reconcile, a supplier invoice to approve, a draft entry. Nothing here is real.
 
 const ME = "mohamed.cheikh"; // an administrator: every module, every floor
+export const ADMIN_NAME = "El Havedh Mohamed Saleh"; // how the pictures show them
 const n = (k) => `00000000-0000-4000-9000-${String(k).padStart(12, "0")}`; // the docs' own ids (the smoke's are 8000)
 
 export const OFFICE = {
@@ -42,6 +43,8 @@ export async function seedOffice({ act, db, today = "2026-11-28" }) {
 
   const E = await id("select id from erp.entity where code = $1", [OFFICE.code]);
   // the administrator opens on this floor; the smoke's clients get names nobody owns
+  // the pictures' administrator bears the name asked for (2026-11-28)
+  await q("update work.person set full_name = $1 where email = 'mohamed.cheikh@bumex.mr'", [ADMIN_NAME]);
   // the administrator and the shareholder open on this floor; the administrator also sees the test floor (0.9); Mariem
   // (a manager: she may ask for a deletion, not decide it) works here too, to ask for one the administrator decides (0.8)
   await q("update work.person set default_entity_code = $1 where email in ('mohamed.cheikh@bumex.mr', 'sidi.associe@bumex.mr')", [OFFICE.code]);
@@ -168,22 +171,39 @@ export async function seedOffice({ act, db, today = "2026-11-28" }) {
   // invoices: posted and overdue (one beyond 90 days), posted and not yet due, validated, a draft
   const invoice = async (customerId, date, lines, { post = true, validate = true, dueDays = 30, engagementId } = {}) => {
     const state = await change("createInvoice", { entityId: E, customerId, engagementId, date, dueDays, currency: "MRU", bankAccountId: bank, lines });
-    const made = state.salesInvoices.filter((i) => i.entityId === E).sort((a, b) => String(a.createdAt ?? "").localeCompare(String(b.createdAt ?? ""))).at(-1);
+    const made = state.salesInvoices.find((i) => i.entityId === E && i.status === "draft" && i.customerId === customerId && i.date === date);
+    if (!made) throw new Error(`docs office: the invoice of ${date} was not found after its creation`);
     if (validate) await change("validateInvoice", made.id);
     if (post) await change("postInvoice", made.id);
     return made;
   };
-  const line = (description, quantity, unitPrice) => ({ description, quantity, unitPrice, serviceCategory: "advisory" });
+  const line = (description, quantity, unitPrice, more = {}) => ({ description, quantity, unitPrice, serviceCategory: "advisory", ...more });
+  const ras7 = await id("select id from erp.tax_code where entity_id = $1 and code = 'RAS-7'", [E]);
   await invoice(atlas, "2026-07-15", [line("Diagnostic financier — acompte à la commande", 1, 540000)], { engagementId: M.diag });
   const paid = await invoice(oasis, "2026-09-01", [line("Évaluation de la filiale — phase 1", 1, 300000), line("Frais de déplacement", 1, 25000)], { engagementId: M.valuation });
-  await invoice(sahara, "2026-09-20", [line("Revue des procédures de trésorerie", 6, 60000)], { dueDays: 45 });
-  await invoice(oasis, "2026-11-10", [line("Évaluation de la filiale — phase 2", 1, 280000)], { engagementId: M.valuation });
+  const nearlyPaid = await invoice(sahara, "2026-09-20", [line("Revue des procédures de trésorerie", 6, 60000)]);
+  const overpaid = await invoice(oasis, "2026-11-10", [line("Évaluation de la filiale — phase 2", 1, 280000)], { engagementId: M.valuation });
+  const withheld = await invoice(atlas, "2026-10-15", [line("Diagnostic financier — revue du besoin en fonds de roulement", 1, 400000, { withholdingCodeId: ras7 }), line("Frais de mission", 1, 30000)], { engagementId: M.diag });
+  const credited = await invoice(sahara, "2026-10-05", [line("Frais d'ouverture de dossier", 1, 50000)]);
   await invoice(sahara, "2026-11-24", [line("Assistance à la clôture annuelle", 4, 75000)], { post: false });
   const draft = await invoice(atlas, "2026-11-27", [line("Diagnostic financier — deuxième échéance", 1, 540000)], { post: false, validate: false, engagementId: M.diag });
+  const net = async (inv) => {
+    const state = (await act(ME, "reloadVanguardAction"))?.state;
+    return Number(state?.salesInvoices?.find((i) => i.id === inv.id)?.netPayable ?? 0);
+  };
 
-  // a receipt for one invoice (from the statement); the statement's other lines wait to be reconciled
-  const paidTotal = Number((await one("select total_txn from erp.sales_invoice where id = $1", [paid.id]).catch(() => null))?.total_txn ?? paid.totalTxn ?? 377000);
-  await change("recordPayment", { entityId: E, customerId: oasis, date: "2026-10-02", currency: "MRU", amountTxn: paidTotal, bankAccountId: bank, method: "transfer", reference: "VIR OASIS 0210", invoiceId: paid.id });
+  // receipts: one invoice paid in full (from the statement); one 300 short (a difference for the administrator); one
+  // overpaid by 200 (the same); one in part, far beyond the threshold; an advance not yet lettered
+  const paidTotal = await net(paid);
+  await change("recordPayment", { entityId: E, customerId: oasis, date: "2026-10-02", currency: "MRU", amountTxn: paidTotal, bankAccountId: bank, reference: "VIR OASIS 0210", allocations: [{ invoiceId: paid.id, amountTxn: paidTotal }] });
+  const shortTotal = await net(nearlyPaid);
+  await change("recordPayment", { entityId: E, customerId: sahara, date: "2026-11-06", currency: "MRU", amountTxn: shortTotal - 300, bankAccountId: bank, reference: "VIR SAHARA 0611", allocations: [{ invoiceId: nearlyPaid.id, amountTxn: shortTotal - 300 }] });
+  const overTotal = await net(overpaid);
+  await change("recordPayment", { entityId: E, customerId: oasis, date: "2026-11-20", currency: "MRU", amountTxn: overTotal + 200, bankAccountId: bank, reference: "VIR OASIS 2011", allocations: [{ invoiceId: overpaid.id, amountTxn: overTotal }] });
+  await change("recordPayment", { entityId: E, customerId: atlas, date: "2026-11-16", currency: "MRU", amountTxn: 250000, bankAccountId: bank, reference: "VIR ATLAS 1611", allocations: [{ invoiceId: withheld.id, amountTxn: 250000 }] });
+  await change("recordPayment", { entityId: E, customerId: sahara, date: "2026-11-18", currency: "MRU", amountTxn: 200000, bankAccountId: bank, reference: "VIR SAHARA ACOMPTE" });
+  // a credit note settles a fee invoice charged by mistake
+  await change("createCreditNote", credited.id, "Frais non dus : dossier ouvert en 2025", today);
   await change("importStatement", bank, [
     { date: "2026-10-02", amount: paidTotal, description: "VIR RECU GROUPE OASIS DISTRIBUTION", reference: "VIR OASIS 0210" },
     { date: "2026-10-31", amount: -4500, description: "FRAIS TENUE DE COMPTE OCTOBRE" },

@@ -27,6 +27,7 @@ const started = Date.now();
 const step = (what) => console.log(`\n▸ ${what}  (${Math.round((Date.now() - started) / 1000)} s)`);
 const VIEW = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844, mobile: true, touch: true };
+const WIDE = { width: 1920, height: 1000 }; // the pages with wide tables or forms (the invoices, the receipts)
 
 for (const p of parts) if (!SCENARIOS[p]) throw new Error(`no scenarios for ${p} (${Object.keys(SCENARIOS).join(", ")})`);
 
@@ -55,15 +56,18 @@ try {
             if (only && !shot.id.startsWith(only)) continue;
             const file = join(dir, `${shot.id}.webp`);
             try {
-              const view = shot.view === "phone" ? PHONE : VIEW;
+              const view = shot.view === "phone" ? PHONE : shot.view === "wide" ? WIDE : VIEW;
               await tab.viewport(view.width, view.height, view);
-              const stage = helpers(tab, { lang, cookies: env.cookies, view });
-              await stage.open(shot.who ?? "mohamed.cheikh", shot.go, shot.ready);
+              const stage = helpers(tab, { lang, cookies: env.cookies, view, db: env.db });
+              await stage.open(shot.who ?? "mohamed.cheikh", typeof shot.go === "function" ? await shot.go(stage) : shot.go, shot.ready, { bare: shot.bare });
               if (shot.act) await shot.act(stage);
               await stage.settle();
               const missing = shot.marks ? await stage.mark(typeof shot.marks === "function" ? shot.marks(stage) : shot.marks) : [];
               const clip = shot.clip ? await stage.region(typeof shot.clip === "function" ? shot.clip(stage) : shot.clip) : null;
               await tab.capture(file, { clip: clip ?? undefined });
+              // the smoke's name for the administrator must not show in a picture (they are El Havedh Mohamed Saleh here)
+              const oldName = await tab.evaluate("/Mohamed Cheikh|mohamed\\.cheikh/i.test(document.body.innerText)").catch(() => false);
+              if (oldName) missing.push("the smoke's administrator name is on the page");
               const errors = tab.takeErrors();
               const size = statSync(file).size;
               bytes += size;
