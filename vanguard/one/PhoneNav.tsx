@@ -52,7 +52,7 @@ function PhoneMore({ onClose }: { onClose: () => void }) {
   const { state, ui, t, setUi, setLang, openRoom } = useStore();
   const say = useSay();
   const theme = useThemePref();
-  const { entity, modules, work, reports, settings, open } = useNavItems();
+  const { entity, modules, work, reports, settings, docs, open } = useNavItems();
   useBackLayer(true, onClose); // the phone's Back closes the sheet
   const fys = useMemo(() => fiscalYearChoices(state.fiscalYears.map((f) => f.label), ui.fiscalYearLabel), [state.fiscalYears, ui.fiscalYearLabel]); // never blank (fiscal-years.ts)
   const go = (room: Room) => { onClose(); openRoom(room); };
@@ -80,6 +80,7 @@ function PhoneMore({ onClose }: { onClose: () => void }) {
         {modules.map((m) => <Row key={m.id} item={m} on={ui.room === m.room} pick={pick} />)}
         <Row item={reports} on={ui.room === reports.room} pick={pick} />
         <Row item={settings} on={ui.room === settings.room} pick={pick} />
+        <Row item={docs} on={ui.room === docs.room} pick={pick} />
         <h3>{say('Préférences', 'Preferences')}</h3>
         <div className="pm-prefs">
           <label>{say('Langue', 'Language')}</label>

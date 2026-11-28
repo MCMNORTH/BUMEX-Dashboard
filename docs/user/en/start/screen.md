@@ -1,0 +1,64 @@
+# The Vanguard screen
+
+Vanguard fits on one screen: the **navigation** on the left, the **title bar** at the top and the open page in the middle. This article walks through each part; the next ones cover search, notifications and the overview.
+
+**Who:** everyone. What each person sees depends on their access ([Roles and modules: who sees what](doc:start/access)).
+
+## The parts of the screen
+
+![The Vanguard screen, its parts numbered](shot:start-screen-tour)
+
+| No. | Part | What it does |
+|---|---|---|
+| 1 | **Menu** | Folds the navigation into a column of icons, or unfolds it with its labels. Your choice is kept. |
+| 2 | **Floor** | The entity you are working on (one subsidiary = one floor). Click it to change. |
+| 3 | **Search** | Finds a customer, an invoice, an account, an engagement, a ticket… [[Ctrl+K]] puts the cursor there. See [Searching](doc:start/search). |
+| 4 | **Fiscal year** | The fiscal year the finance modules show (trial balance, ledger, figures). |
+| 5 | **Language** | Switches between English and French (**FR** / **EN**). The whole screen changes language. |
+| 6 | **Theme** | Light or dark theme. |
+| 7 | **Notifications** | Your latest notifications; the number counts the unread ones. See [Notifications](doc:start/notifications). |
+| 8 | **My profile** | Your account: profile, preferences, password, sign out. |
+| 9 | **Refresh** | Says when the page was read, and reads it again. The data also updates on its own every 30 seconds. |
+| 10 | **Documentation** | This guide. |
+
+## The navigation
+
+The left column holds:
+
+- **Overview**: the floor's home page ([The floor's overview](doc:start/overview)).
+- **Work**: *My day*, *My work*, *Tasks*, *Time* and *Archives* — your work, whatever the floor.
+- **Modules**: *Accounting*, *Treasury*, *Clients*, *Engagements*, *Suppliers*, *Fixed assets*, *Human resources*, *Tax* and *Reports*.
+- At the bottom: **Documentation** and **Settings**.
+
+A number beside a module shows what is waiting: draft entries (Accounting), statement lines to reconcile (Treasury), overdue invoices (Clients), late engagements, supplier invoices to approve, overdue tasks, files to archive.
+
+A greyed-out module is not open to you on this floor: hover over it and it says so.
+
+## Changing floor
+
+1. Click the **floor** at the top of the navigation.
+
+   ![The list of floors](shot:start-screen-floors)
+2. Pick the floor. Each shows its number, its name, its activity and its lamps ([The floor's alerts and figures](doc:start/alerts)). A floor marked *not authorised* is not open to you.
+3. You stay on the same page (Tasks, Engagements, Reports…) when it exists on the new floor; otherwise Vanguard opens its overview.
+
+> [!tip] Good to know
+> - [[Esc]] closes the open page and goes back to the overview. The browser's **Back** button returns to the previous screen without leaving the app.
+> - Clicking **BUMEX Vanguard** brings you back to your home floor's overview.
+> - The floor Vanguard opens on is chosen in **Settings › My account**.
+
+## Using this documentation
+
+**Documentation**, at the bottom of the navigation, opens this guide in your language. You see only the articles of the modules open to you.
+
+![The documentation](shot:start-screen-docs)
+
+1. **Search the documentation** searches the titles, then the text of the articles from three letters.
+2. The **contents** list the articles by part; on a phone or a tablet, they open from **Contents**.
+3. **Open in Vanguard** opens the page the article describes.
+4. **Previous** and **Next** go from one article to the other. Click a screenshot to enlarge it.
+
+## See also
+
+- [Searching](doc:start/search)
+- [On a phone or a tablet](doc:start/phone)

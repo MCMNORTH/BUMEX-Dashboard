@@ -210,7 +210,7 @@ export function sync(): Promise<boolean> {
   return syncNext;
 }
 
-export const MODULE_ONLY: Room[] = ['tasks', 'archives', 'reports', 'settings', 'penthouse', 'myday', 'mywork', 'time', 'inbox', 'overview']; // [bumex-one] myday, time, inbox, overview
+export const MODULE_ONLY: Room[] = ['tasks', 'archives', 'reports', 'settings', 'penthouse', 'myday', 'mywork', 'time', 'inbox', 'overview', 'docs']; // [bumex-one] myday, time, inbox, overview, docs
 
 export const useStore = create<Store>((set, get) => ({
   state: EMPTY,

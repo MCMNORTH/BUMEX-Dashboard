@@ -52,7 +52,8 @@ export function useNavItems() {
     openRoom(item.room);
   };
   const settings: Item = { id: 'settings', icon: 'settings', label: t('nav_settings'), room: 'settings' };
-  return { entity, entityId, floors, atOverview, modules, work, reports, settings, open };
+  const docs: Item = { id: 'docs', icon: 'help', label: t('nav_docs'), room: 'docs' }; // [bumex-one] the user documentation (2026-11-28)
+  return { entity, entityId, floors, atOverview, modules, work, reports, settings, docs, open };
 }
 
 // [mobile] the floors, as the rail's flyout lists them (and the phone's "Plus" sheet)
@@ -70,7 +71,7 @@ export function FloorList({ onPick }: { onPick: () => void }) {
           disabled={!f.visible}
           onClick={() => {
             onPick();
-            setUi({ entityId: f.entity.id }); openRoom(f.entity.isHolding ? 'penthouse' : ['tasks', 'reports', 'settings', 'archives', 'overview', 'missions'].includes(ui.room ?? '') ? ui.room : 'overview'); // [bumex-one] the floor's overview first
+            setUi({ entityId: f.entity.id }); openRoom(f.entity.isHolding ? 'penthouse' : ['tasks', 'reports', 'settings', 'archives', 'overview', 'missions', 'docs'].includes(ui.room ?? '') ? ui.room : 'overview'); // [bumex-one] the floor's overview first
           }}
         >
           <span><b>{f.entity.isTest ? '−1' : state.entities.filter((e) => !e.isTest).length - f.entity.floorOrder}</b> {f.entity.name}<span className="small muted" style={{ marginLeft: 6 }}>{f.entity.activity}</span></span>
@@ -83,7 +84,7 @@ export function FloorList({ onPick }: { onPick: () => void }) {
 
 export function Sidebar() {
   const { ui, t, setUi, goTower, openRoom, state } = useStore();
-  const { entity, atOverview, modules, work, reports, settings, open } = useNavItems();
+  const { entity, atOverview, modules, work, reports, settings, docs, open } = useNavItems();
   const { tablet } = useScreen(); // [mobile] on a tablet the opened rail floats over the page (responsive.css)
   const say = useSay(); // Btn below is drawn with Sidebar's say (no hook of its own)
   const Btn = ({ item, on }: { item: Item; on: boolean }) => (
@@ -136,6 +137,7 @@ export function Sidebar() {
       </div>
       <div className="grow" />
       <div className="grp">
+        <Btn item={docs} on={ui.room === 'docs'} />{/* [bumex-one] */}
         <Btn item={settings} on={ui.room === 'settings'} />
       </div>
     </nav>

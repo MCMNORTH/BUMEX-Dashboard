@@ -15,6 +15,7 @@ import { MyWorkRoom } from '../one/MyWork'; // [bumex-one] everything the person
 import { TimeRoom } from '../one/Time'; // [bumex-one]
 import { Inbox } from '../one/Inbox'; // [bumex-one]
 import { OverviewRoom } from '../one/Overview'; // [bumex-one] the floor's overview
+import { DocsRoom } from '../one/Docs'; // [bumex-one] the user documentation
 import { ArchivesPanel } from './panels/Archives';
 import { ReportsPanel } from './panels/Reports';
 import { SettingsPanel } from './panels/Settings';
@@ -41,6 +42,7 @@ export function RoomContent({ room, entityId, tab, compact }: { room: Room; enti
     case 'time': return <TimeRoom initialTab={tab} />; // [bumex-one] BUMEX One's timesheet
     case 'inbox': return <Inbox />; // [bumex-one] BUMEX One's notifications
     case 'overview': return <OverviewRoom entityId={entityId} initialTab={tab} />; // [bumex-one] the floor at a glance
+    case 'docs': return <DocsRoom entityId={entityId} initialTab={tab} />; // [bumex-one] the user documentation
   }
 }
 

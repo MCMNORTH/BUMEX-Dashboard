@@ -24,6 +24,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Loaded by Node at run time rather than bundled: it reads its own files and Google credentials (lib/erp/db.ts).
   serverExternalPackages: ["@google-cloud/cloud-sql-connector"],
+  // The user documentation's articles and screenshots, read by its route (app/api/docs/[...path]/route.ts) behind the
+  // sign-in rather than served from public/.
+  outputFileTracingIncludes: { "/api/docs/[...path]": ["./docs/user/**/*"] },
   experimental: {
     // How long the browser reuses a page it already has. Each page sets its own
     // lifetime (`unstable_dynamicStaleTime`); Next uses this default for pages

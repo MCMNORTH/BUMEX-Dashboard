@@ -117,8 +117,7 @@ export async function browser(port, base) {
 
   let noWebgl = null;
   return {
-    // without WebGL the app shows its flat building (vanguard/store.ts): the rooms are the same, and Chrome does not
-    // draw the 3D one in software behind each of them
+    // without WebGL (the app has drawn no 3D since 2026-11-28: the check that it still opens its pages either way)
     async webgl(on) {
       if (on && noWebgl) await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: noWebgl });
       if (!on && !noWebgl) {
@@ -135,9 +134,8 @@ export async function browser(port, base) {
       if (cookie) await send("Network.setCookie", { name: "__session", value: cookie, domain: "127.0.0.1", path: "/" });
       await send("Network.setCookie", { name: "bumex-locale", value: "fr", domain: "127.0.0.1", path: "/" });
     },
-    // in the building's light rendering (?q=low, vanguard/store.ts): Chrome draws it without a GPU here
     async go(path) {
-      await send("Page.navigate", { url: `${base}${path}${path.includes("?") ? "&" : "?"}q=low` });
+      await send("Page.navigate", { url: `${base}${path}` });
       await sleep(400);
     },
     evaluate,
@@ -155,6 +153,18 @@ export async function browser(port, base) {
       const { result } = await send("Page.captureScreenshot", { format: "png" });
       writeFileSync(file, Buffer.from(result.data, "base64"));
     },
+    // a picture for the documentation (scripts/docs/shots.mjs): WebP, the whole screen or a part of it (clip: x, y,
+    // width, height in CSS pixels)
+    async capture(file, { clip, quality = 82 } = {}) {
+      const { result } = await send("Page.captureScreenshot", { format: "webp", quality, ...(clip ? { clip: { ...clip, scale: 1 } } : {}), captureBeyondViewport: false });
+      if (!result?.data) throw new Error("Chrome took no picture");
+      writeFileSync(file, Buffer.from(result.data, "base64"));
+    },
+    // the mouse over a point (a tooltip, a hover state)
+    async hover(x, y) {
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    },
+    send,
     // waits until the expression is true; false after the timeout
     async until(expression, timeout = 20_000) {
       const end = Date.now() + timeout;

@@ -13,6 +13,7 @@ This repository is the current Next.js application. BUMEX One's former pages wer
 - **Administration:** invitations, password recovery, roles, entity and module permissions, notifications, and audit history.
 - **Navigation:** pages, one per module, with the entities as floors in the sidebar. The optional 3D building was retired on 2026-11-28 (kept under the git tag `vault/3d-building`). Phones and tablets get responsive navigation and home-screen installation support.
 - **Interface:** Fluent 2 (as in Microsoft 365 and Dynamics 365) with the BUMEX navy as the brand colour, 2 px corners and compact controls, in light and dark themes; each person picks light, dark, or their system's theme (Settings, the account menu, or the title bar).
+- **Documentation:** a user guide in French and English with screenshots, at the bottom of the sidebar; each person sees the articles of the modules open to them (`docs/user/`, `vanguard/one/Docs.tsx`).
 - **Test floor:** a separately granted testing entity. Entering it switches the database session into test mode; real and test records stay apart, and test activity does not send email.
 
 ## Stack and architecture
@@ -53,6 +54,7 @@ Supabase is no longer the application's backend. Firestore is also no longer rea
 | `db/erp/migrations/` | Ordered PostgreSQL migrations, currently `0001`–`0017` |
 | `db/erp/test/`, `lib/**/test/`, `vanguard/**/test/` | Database guarantees, domain, integration, and UI-helper tests |
 | `scripts/smoke/` | Isolated end-to-end checks and desktop/tablet/phone screenshots |
+| `docs/user/`, `scripts/docs/` | The user documentation (Markdown per language, WebP screenshots) and the script that takes its screenshots on fictional data |
 | `messages/`, `lib/i18n/`, `vanguard/i18n.ts` | French and English translations |
 | `docs/plans/` | Feature plans and design decisions; check current code for subsequent changes |
 | `supabase/` | Historical SQL from the former backend; not the current migration path |
@@ -168,6 +170,7 @@ The variables' names are `OUTLOOK_*` rather than `MICROSOFT_*` because setting t
 | `npm run erp:migrate` | Apply pending SQL migrations in filename order |
 | `npm run erp:migrate -- --status` | List migration status |
 | `npm run smoke` | Build and check the application in an isolated environment |
+| `npm run docs:shots` | Retake the documentation's screenshots in the same isolated environment (`--only=<part>`, `--lang=fr`, `--no-build`) |
 
 Before a pull request, run type checking, lint, tests, and the production build. Before deployment, run the smoke suite as well.
 

@@ -62,6 +62,7 @@ export const SCREENS = [
   ["settings", "/vanguard?room=settings"],
   ["settings-account", "/vanguard?room=settings&tab=account"],
   ["settings-history", "/vanguard?room=settings&tab=history"],
+  ["docs", "/vanguard?room=docs&tab=doc%3Astart%2Fscreen"],
 ];
 
 // what sticks out of the screen sideways, outside any parent that scrolls or clips it; and whether the room itself

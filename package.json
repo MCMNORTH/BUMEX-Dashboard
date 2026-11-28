@@ -11,7 +11,8 @@
     "lint": "eslint",
     "test:erp": "vitest run lib/erp lib/work lib/tickets lib/timesheet lib/mail vanguard && node db/erp/test/guarantees.test.mjs && node db/erp/test/bumex-one.test.mjs && node db/erp/test/work.test.mjs",
     "erp:migrate": "node --env-file-if-exists=.env.local scripts/erp-migrate.mjs",
-    "smoke": "node scripts/smoke/run.mjs"
+    "smoke": "node scripts/smoke/run.mjs",
+    "docs:shots": "node scripts/docs/shots.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.4.0",

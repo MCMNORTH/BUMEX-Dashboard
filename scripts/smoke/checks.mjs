@@ -255,6 +255,18 @@ export async function runChecks({ act, db, base, authPort, cookies, openBrowser,
   res = await get("ahmed.ba", `/api/invoices/${id(1201)}/pdf`);
   check("…not for an employee", res.status !== 200 || !(res.headers.get("content-type") ?? "").includes("pdf"), { status: res.status });
 
+  // ---- the documentation's files (app/api/docs): signed-in people only, and only articles and screenshots -------------
+  {
+    const get = (path, who) => fetch(`${base}${path}`, { headers: who ? { Cookie: `__session=${cookies[who]}` } : {}, redirect: "manual" });
+    const anonymous = await get("/api/docs/fr/start/screen.md");
+    const article = await get("/api/docs/en/start/screen.md", "ahmed.ba");
+    const text = article.status === 200 ? await article.text() : "";
+    const picture = await get("/api/docs/shots/fr/start-screen-tour.webp", "ahmed.ba");
+    const outside = await Promise.all(["/api/docs/..%2F..%2Fpackage.json", "/api/docs/fr/start/..%2F..%2F..%2Fpackage.json", "/api/docs/fr/start/screen.txt", "/api/docs/shots/fr/x.png"].map((p) => get(p, "ahmed.ba").then((r) => r.status)));
+    check("the documentation's articles and screenshots are read signed in only, and nothing else of the server's files", anonymous.status === 401 && text.startsWith("# The Vanguard screen") && picture.status === 200 && picture.headers.get("content-type") === "image/webp" && outside.every((s) => s === 404),
+      { anonymous: anonymous.status, article: article.status, picture: picture.status, outside });
+  }
+
   // ---- permissions: who changes access, per-entity parts --------------------------------------------------------------
   const page = await act("mohamed.cheikh", "permissionsAction");
   check("the role modifier reads everyone's access", Array.isArray(page?.people) && page.people.some((p) => p.id === uid.salma && p.access?.role === "staff"), page?.people?.length);
@@ -463,7 +475,7 @@ export async function runChecks({ act, db, base, authPort, cookies, openBrowser,
       `/vanguard?room=tasks&tab=board%3A${A}`, "/vanguard?room=time", "/vanguard?room=inbox", "/vanguard?room=clients&tab=customers", "/vanguard?room=clients&tab=contracts",
       `/vanguard?room=clients&tab=client%3A${C.snim}`, `/vanguard?room=clients&tab=contract%3A${id(701)}`, "/vanguard?room=hr&tab=people", `/vanguard?room=hr&tab=person%3A${uid.ahmed}`,
       "/vanguard?room=archives&tab=documents", "/vanguard?room=reports&tab=archive", "/vanguard?room=reports&tab=activity", "/vanguard?room=settings&tab=account",
-      "/vanguard?room=settings&tab=history", "/vanguard?room=accounting", "/vanguard?room=bank",
+      "/vanguard?room=settings&tab=history", "/vanguard?room=accounting", "/vanguard?room=bank", "/vanguard?room=docs", "/vanguard?room=docs&tab=doc%3Astart%2Falerts",
     ];
     for (const who of ["mariem.sow", "ahmed.ba", "sidi.associe", "mohamed.cheikh"]) {
       await tab.signIn(cookies[who]);
@@ -486,6 +498,18 @@ export async function runChecks({ act, db, base, authPort, cookies, openBrowser,
       }
       check(`${who}: ${rooms.length} rooms and tabs open without an error`, broken.length === 0, broken.length ? broken.slice(0, 3) : `${Math.round((Date.now() - began) / 1000)} s`);
     }
+    // the documentation (2026-11-28): at the bottom of the rail, an article with its pictures, read behind the sign-in
+    await tab.signIn(cookies["ahmed.ba"]);
+    await tab.go("/vanguard?room=overview");
+    await tab.until("[...document.querySelectorAll('.rail .sb-item')].some((b) => b.innerText.includes('Documentation'))", 20_000);
+    await tab.evaluate("[...document.querySelectorAll('.rail .sb-item')].find((b) => b.innerText.includes('Documentation')).click(), true");
+    const docsShown = await tab.until("document.querySelector('.doc h1')?.innerText === \"L'écran de Vanguard\" && document.querySelectorAll('.doc-nav .doc-list button').length >= 9 && Boolean(document.querySelector('.doc-body table'))", 20_000);
+    await tab.evaluate("[...document.querySelectorAll('.doc-nav .doc-list button')].find((b) => b.innerText.includes('Alertes')).click(), true");
+    const pictured = await tab.until("document.querySelector('.doc h1')?.innerText.startsWith('Alertes') && [...document.querySelectorAll('.doc-shot img')].some((i) => i.complete && i.naturalWidth > 600)", 20_000);
+    await tab.evaluate("(() => { const i = document.querySelector('.doc-search input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'gardé'); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
+    // "gardé" is in no title nor key word: only the text of 0.1 has it ("Votre choix est gardé")
+    const docsSearched = await tab.until("(() => { const found = [...document.querySelectorAll('.doc-nav .doc-list button')].map((b) => b.innerText); return found.length >= 1 && found.some((t) => t.includes(\"L'écran\")) && !found.some((t) => t.includes('Rechercher')); })()", 10_000);
+    check("the Documentation opens from the rail on its first article, another one with its screenshots, and its search reads the articles' text", docsShown && pictured && docsSearched && tab.takeErrors().length === 0, { docsShown, pictured, docsSearched });
     // the ticket page, as Jira lays it out
     await tab.signIn(cookies["mariem.sow"]);
     await tab.go(`/vanguard?room=tasks&tab=${encodeURIComponent(`ticket:${T.t1}`)}`);
