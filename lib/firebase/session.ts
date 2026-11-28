@@ -8,8 +8,10 @@ import type { AuthUser } from "@/types/auth";
 
 export const SESSION_COOKIE_NAME = "__session";
 
-// Firebase session cookies can live up to 14 days.
-const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 14;
+// A session lasts a working day (it was 14 days, Firebase's maximum, until 2026-11-28): a computer left signed in, or a
+// cookie taken from it, opens the app for 12 hours at most. Disabled accounts and revoked sessions are refused at once
+// (getSessionUser).
+const SESSION_MAX_AGE_SECONDS = 60 * 60 * 12;
 
 type IdentityToolkitError = { error?: { message?: string } };
 

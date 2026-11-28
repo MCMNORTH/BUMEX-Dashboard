@@ -1,5 +1,25 @@
 import type { NextConfig } from "next";
 
+// [2026-11-28] Content-Security-Policy, reported only for now: the browser blocks nothing but sends what would have been
+// blocked to /api/csp-report (app/api/csp-report/route.ts, the server's logs). Once the logs stay clean it becomes
+// "Content-Security-Policy". Everything the app loads is its own (the 3D sky is drawn, not fetched); inline scripts and
+// styles are Next's and the screens'; images may come from an address (an entity's logo). Production only: the dev
+// server evaluates code and would fill the logs.
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "report-uri /api/csp-report",
+].join("; ");
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Loaded by Node at run time rather than bundled: it reads its own files and Google credentials (lib/erp/db.ts).
@@ -75,6 +95,7 @@ const nextConfig: NextConfig = {
             key: "Strict-Transport-Security",
             value: "max-age=63072000; includeSubDomains; preload",
           },
+          ...(process.env.NODE_ENV === "production" ? [{ key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy }] : []),
         ],
       },
     ];

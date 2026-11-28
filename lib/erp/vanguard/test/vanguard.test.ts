@@ -12,6 +12,7 @@ import type { ErpTransaction } from "@/lib/erp/db";
 import { DomainError, groupFigures, withIdSource, type DraftInput, type State } from "@/lib/erp/engine";
 import { testFloorBooks } from "@/lib/erp/test-floor";
 import { vanguardCommands } from "@/lib/erp/vanguard/commands";
+import * as throttle from "@/lib/auth/throttle";
 import * as domain from "@/lib/erp/vanguard/domain";
 import { vanguardErrorMessage } from "@/lib/erp/vanguard/errors";
 import { loadVanguardState, syncVanguardState, type VanguardMarks, type VanguardPerson } from "@/lib/erp/vanguard/load";
@@ -884,3 +885,31 @@ describe("the modules", () => {
     expect(gone.state.customers.some((c) => c.id === prospect.id)).toBe(false);
   });
 });
+
+describe("sign-in limits (0022, lib/auth/throttle.ts)", () => {
+  it("refuses an address after 5 failures in 15 minutes, a caller after 20; a success clears the address; resets: 3 an hour", async () => {
+    const ip = "198.51.100.7";
+    expect(await asSystem(() => throttle.signInCheck(tx, "guess@bumex.mr", ip))).toEqual({ ok: true });
+    for (let i = 0; i < 5; i++) await asSystem(() => throttle.signInFailed(tx, "Guess@bumex.mr", ip));
+    const locked = await asSystem(() => throttle.signInCheck(tx, "guess@bumex.mr", ip));
+    expect(locked).toMatchObject({ ok: false });
+    expect(locked.ok === false && locked.retryMinutes).toBeGreaterThanOrEqual(14);
+    // another address from the same caller is still let in, until the caller's own limit
+    expect(await asSystem(() => throttle.signInCheck(tx, "other@bumex.mr", ip))).toEqual({ ok: true });
+    for (let i = 0; i < 15; i++) await asSystem(() => throttle.signInFailed(tx, `x${i}@bumex.mr`, ip));
+    expect(await asSystem(() => throttle.signInCheck(tx, "other@bumex.mr", ip))).toMatchObject({ ok: false });
+    expect(await asSystem(() => throttle.signInCheck(tx, "other@bumex.mr", "203.0.113.9"))).toEqual({ ok: true });
+    // a success clears the address's failures (the caller's stay)
+    await asSystem(() => throttle.signInSucceeded(tx, "guess@bumex.mr"));
+    expect(await asSystem(() => throttle.signInCheck(tx, "guess@bumex.mr", "203.0.113.9"))).toEqual({ ok: true });
+    // reset links: 3 an hour for an address
+    const sent = [];
+    for (let i = 0; i < 4; i++) sent.push(await asSystem(() => throttle.resetRequested(tx, "reset@bumex.mr", "203.0.113.10")));
+    expect(sent).toEqual([true, true, true, false]);
+    // the addresses are not kept in clear, and no person's session reads the table
+    const keys = await asSystem(() => tx.query<{ key: string }>("select key from work.auth_attempt"));
+    expect(keys.some((k) => k.key.includes("@"))).toBe(false);
+    await expect(as("aicha", () => tx.query("select count(*)::int as n from work.auth_attempt"))).resolves.toEqual([{ n: 0 }]);
+  });
+});
+

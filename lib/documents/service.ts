@@ -22,8 +22,9 @@ import type {
   DocumentTransferPreview,
   DocumentUploader,
 } from "@/types/document";
+import { documentFileProblem } from "@/lib/documents/file-rules";
 
-export const MAX_DOCUMENT_FILE_SIZE = 10 * 1024 * 1024;
+export { MAX_DOCUMENT_FILE_SIZE } from "@/lib/documents/file-rules";
 
 type DocumentRow = {
   id: string;
@@ -263,14 +264,10 @@ function parseDocumentPayload(values: DocumentFormValues) {
   };
 }
 
+// the size and the kind of file (lib/documents/file-rules.ts, 2026-11-28)
 function validateFile(file: File) {
-  if (!file || file.size === 0) {
-    throw new Error("Please choose a file to upload.");
-  }
-
-  if (file.size > MAX_DOCUMENT_FILE_SIZE) {
-    throw new Error("Files must be 10 MB or smaller.");
-  }
+  const problem = documentFileProblem(file);
+  if (problem) throw new Error(problem);
 }
 
 /**

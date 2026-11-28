@@ -8,6 +8,7 @@ import { sendMail } from "@/lib/email/server";
 import { adminAuth } from "@/lib/firebase/admin";
 import { hasFirebaseEnv } from "@/lib/firebase/config";
 import { clearSession, createPasswordSession } from "@/lib/firebase/session";
+import { callerAddress, signInCheck, signInFailed, signInSucceeded, withThrottle } from "@/lib/auth/throttle";
 import { createPerson, getPersonProfile } from "@/lib/work/people";
 
 export type AuthActionState = {
@@ -73,15 +74,30 @@ export async function signInAction(
     };
   }
 
+  // too many failures for this address, or from this caller (lib/auth/throttle.ts, 2026-11-28)
+  const ip = await callerAddress();
+  const gate = await withThrottle((tx) => signInCheck(tx, email, ip), { ok: true } as const);
+  if (!gate.ok) {
+    return {
+      error: `Too many failed attempts. Try again in ${gate.retryMinutes} minute${gate.retryMinutes > 1 ? "s" : ""}.`,
+    };
+  }
+
   let userId: string;
 
   try {
     userId = await createPasswordSession(email, password);
   } catch (error) {
+    // only a wrong address or password counts: an unconfirmed address or Google's own refusal is not a guess
+    if (error instanceof Error && error.message === "Invalid login credentials") {
+      await withThrottle((tx) => signInFailed(tx, email, ip), undefined);
+    }
     return {
       error: getReadableAuthError(error),
     };
   }
+
+  await withThrottle((tx) => signInSucceeded(tx, email), undefined);
 
   const ownProfile = await getPersonProfile(userId).catch(() => null);
 

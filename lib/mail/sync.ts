@@ -2,6 +2,7 @@ import "server-only";
 
 import { insertActivity } from "@/lib/activity/service";
 import { getStoragePath, insertDocument, MAX_DOCUMENT_FILE_SIZE } from "@/lib/documents/service";
+import { documentFileProblem } from "@/lib/documents/file-rules";
 import { storage } from "@/lib/firebase/storage";
 import { analyzeEmail, checkVerdict, RetryLater, type AiResult, type EmailForAi } from "@/lib/mail/ai";
 import { mailAiModel } from "@/lib/mail/config";
@@ -389,7 +390,10 @@ async function attachFiles(run: Run, row: store.MailMessageRow, mailbox: ReturnT
   for (const attachment of attachments.filter((a) => !a.isInline)) {
     const name = (attachment.name || "piece-jointe").slice(0, 200);
     const isFile = (attachment["@odata.type"] ?? "#microsoft.graph.fileAttachment").toLowerCase().includes("fileattachment");
-    if (!isFile || (attachment.size ?? 0) > MAX_DOCUMENT_FILE_SIZE || imported >= MAX_FILES) {
+    // [2026-11-28] the same kinds of file as an upload (lib/documents/file-rules.ts): a web page, an SVG, a script or a
+    // program sent by e-mail is listed as not imported
+    const refused = documentFileProblem({ name, type: attachment.contentType ?? undefined, size: Math.max(1, attachment.size ?? 1) }) !== null;
+    if (!isFile || refused || (attachment.size ?? 0) > MAX_DOCUMENT_FILE_SIZE || imported >= MAX_FILES) {
       notImported.push(name);
       continue;
     }
