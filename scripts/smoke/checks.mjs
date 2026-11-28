@@ -437,7 +437,7 @@ export async function runChecks({ act, db, base, authPort, cookies, openBrowser,
     await tab.until("Boolean(document.querySelector('.app .main')) && document.body.innerText.length > 150", 25_000);
     await new Promise((resolve) => setTimeout(resolve, 1500));
     const flatOnly = await tab.evaluate("!document.querySelector('.stage') && !document.querySelector('canvas') && !document.querySelector('.hright .seg')");
-    check("without the 3D option, Vanguard opens flat: no building, no switch (WebGL on)", flatOnly && tab.takeErrors().length === 0);
+    check("Vanguard is its pages: no building, no Tower/Flat switch (WebGL on)", flatOnly && tab.takeErrors().length === 0);
     check("…the floors are chosen from the rail only (no entity list beside the page)", await tab.evaluate("!document.querySelector('.page > .nav')"));
     const railWork = await tab.evaluate("[...document.querySelectorAll('.rail .grp')].map((g) => [...g.querySelectorAll('.sb-item')].map((b) => b.getAttribute('aria-label')))");
     const workGroup = railWork?.find((g) => g.length === 5 && /Ma journée|My day/.test(g[0]));
@@ -452,8 +452,10 @@ export async function runChecks({ act, db, base, authPort, cookies, openBrowser,
     check("…and \"My account\" opens the settings on that tab", await tab.until("/Paramètres|Settings/.test(document.querySelector('.page-main .sheet-head')?.innerText ?? '') && !document.querySelector('[role=menu]')") && tab.takeErrors().length === 0);
     await tab.signIn(cookies["mariem.sow"]);
     await tab.go("/vanguard");
-    const drawn = await tab.until("(() => { const c = document.querySelector('canvas'); return Boolean(c) && (c.getContext('webgl2') ?? c.getContext('webgl')) !== null; })()", 30_000);
-    check("the building is drawn in 3D (WebGL)", drawn && tab.takeErrors().length === 0);
+    // the 3D building was retired on 2026-11-28 (git tag vault/3d-building): the option once given changes nothing
+    await tab.until("Boolean(document.querySelector('.app .main')) && document.body.innerText.length > 150", 25_000);
+    const stillFlat = await tab.evaluate("!document.querySelector('canvas') && !document.querySelector('.stage') && !document.querySelector('.hright .seg')");
+    check("…even with the former 3D option, the pages only", stillFlat && tab.takeErrors().length === 0);
     await tab.webgl(false);
     const rooms = [
       "/vanguard", "/vanguard?room=overview", `/vanguard?room=overview&tab=person%3A${uid.ahmed}`, "/vanguard?room=myday", "/vanguard?room=mywork", `/vanguard?room=missions&tab=mission%3A${A}`, "/vanguard?room=missions&tab=week",
@@ -492,7 +494,7 @@ export async function runChecks({ act, db, base, authPort, cookies, openBrowser,
     check("the ticket page shows its key, details, attachments, links and activity (with the estimate in its history)", page && historyShown && tab.takeErrors().length === 0, { page, historyShown });
     // the floor's overview: the first page of flat mode; a person opens on their page
     await tab.go("/vanguard");
-    const overviewShown = await tab.until("document.querySelectorAll('.ov-figs .ov-fig').length === 7 && [...document.querySelectorAll('.ov-team tbody tr')].some((r) => r.innerText.includes('Ahmed Ba'))", 25_000);
+    const overviewShown = await tab.until("document.querySelectorAll('.ov-figs .ov-fig').length >= 7 /* the tickets' 7, and who is present (2026-11-28) */ && [...document.querySelectorAll('.ov-team tbody tr')].some((r) => r.innerText.includes('Ahmed Ba'))", 25_000);
     await tab.evaluate("[...document.querySelectorAll('.ov-team tbody tr')].find((r) => r.innerText.includes('Ahmed Ba')).click()");
     const personShown = await tab.until("Boolean(document.querySelector('.pv-week .pv-days')) && document.body.innerText.includes('À venir') && document.body.innerText.includes('Circularisation clients')", 25_000);
     check("flat mode opens on the floor's overview; a person opens on their page with their week, current and next tickets", overviewShown && personShown && tab.takeErrors().length === 0, { overviewShown, personShown });
@@ -677,7 +679,7 @@ export async function runChecks({ act, db, base, authPort, cookies, openBrowser,
     await tab.go("/vanguard?room=settings&tab=access");
     const listed = await tab.until("document.body.innerText.includes('Modificateurs') && document.body.innerText.includes('Salma Fall')");
     await tab.evaluate("[...document.querySelectorAll('button')].find((b) => b.innerText.includes('Mariem Sow'))?.click()");
-    const editor = await tab.until("document.body.innerText.includes('Modificateur de rôles') && document.body.innerText.includes('Bâtiment 3D') && document.body.innerText.includes('BUMEX Testing') && document.body.innerText.includes('Étage de test · sous-sol') && document.querySelectorAll('table input[type=checkbox]').length > 60");
+    const editor = await tab.until("document.body.innerText.includes('Modificateur de rôles') && document.body.innerText.includes('BUMEX Testing') && document.body.innerText.includes('Étage de test · sous-sol') && document.querySelectorAll('table input[type=checkbox]').length > 60");
     check("the Permissions tab lists everyone and opens a person's grid", listed && editor && tab.takeErrors().length === 0);
     // a dropdown, by the keyboard: typed to search from the closed field, Enter picks the best match
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

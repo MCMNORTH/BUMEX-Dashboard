@@ -15,7 +15,7 @@ import { useSay } from '../one/say';
 // [bumex-one] bilingual: every text follows the person's language, say('français', 'English') (vanguard/one/say.ts, 2026-11-21)
 
 export function Header() {
-  const { ui, state, t, setUi, goTower, goHome, goFloor, openRoom, setLang, focusRoom, openArchive } = useStore();
+  const { ui, state, t, setUi, goHome, goFloor, openRoom, setLang, openArchive } = useStore();
   const say = useSay();
   const [q, setQ] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -42,10 +42,7 @@ export function Header() {
         }
         const s = useStore.getState();
         if (s.ui.flyout) { s.setUi({ flyout: null }); return; }
-        if (s.ui.room) s.openRoom(null);
-        else if (s.ui.rackFocus) s.setUi({ rackFocus: false, archiveId: null });
-        else if (s.ui.focusRoom) s.focusRoom(null);
-        else if (s.ui.view === 'floor') s.goTower();
+        if (s.ui.room) s.openRoom(null); // [bumex-one] the pages only: Escape closes the open page (the 3D steps retired, 2026-11-28)
       }
       // ("F" switched Flat/3D: removed on 2026-11-02, it fired while typing in the rich-text editors; the header's buttons do it)
     };
@@ -63,7 +60,7 @@ export function Header() {
     for (const i of state.salesInvoices) if (mode(i.entityId) && i.number?.toLowerCase().includes(s)) out.push({ label: i.number!, sub: `${say('Facture', 'Invoice')} · ${state.customers.find((c) => c.id === i.customerId)?.name}`, go: () => enter(i.entityId, 'clients', 'invoices') });
     for (const a of state.accounts) if (mode(a.entityId) && (a.code.startsWith(s) || a.nameFr.toLowerCase().includes(s)) && a.entityId === (ui.entityId ?? a.entityId)) out.push({ label: `${a.code} ${a.nameFr}`, sub: `${say('Compte', 'Account')} · ${state.entities.find((e) => e.id === a.entityId)?.name}`, go: () => enter(a.entityId, 'accounting', 'gl') });
     for (const e of state.engagements) if (mode(e.entityId) && (e.name.toLowerCase().includes(s) || e.code.toLowerCase().includes(s))) out.push({ label: e.name, sub: `${say('Mission', 'Engagement')} · ${e.code}${e.status === 'completed' ? say(' · terminée', ' · completed') : ''}`, go: () => { setUi({ focusEngagementId: e.id }); enter(e.entityId, 'missions'); } });
-    for (const a of state.archives) { const eng = state.engagements.find((e) => e.id === a.engagementId); if (mode(a.entityId) && (a.reference.toLowerCase().includes(s) || a.label.toLowerCase().includes(s))) out.push({ label: `${a.reference} · ${eng?.name ?? ''}`, sub: `Archive · ${a.bay}·${a.shelf}·${a.slot}`, go: () => { goFloor(a.entityId); openArchive(a.id, true); } }); }
+    for (const a of state.archives) { const eng = state.engagements.find((e) => e.id === a.engagementId); if (mode(a.entityId) && (a.reference.toLowerCase().includes(s) || a.label.toLowerCase().includes(s))) out.push({ label: `${a.reference} · ${eng?.name ?? ''}`, sub: `Archive · ${a.bay}·${a.shelf}·${a.slot}`, go: () => { goFloor(a.entityId); openArchive(a.id); } }); }
     for (const tk of state.tasks) { const key = (tk as { ticket?: { key?: string } }).ticket?.key ?? ''; /* [bumex-one] a ticket's key too (AUD-142) */ if (mode(tk.entityId) && (tk.title.toLowerCase().includes(s) || key.toLowerCase().startsWith(s))) out.push({ label: key ? `${key} · ${tk.title}` : tk.title, sub: `${say('Tâche', 'Task')} · ${tk.assignee} · ${tk.dueDate}`, go: () => { setUi({ focusTaskId: tk.id }); enter(tk.entityId, 'tasks', 'all'); } }); }
     return out.slice(0, 12);
   }, [q, state, ui.entityId, goFloor, openRoom, setUi, openArchive, say]);
@@ -87,33 +84,7 @@ export function Header() {
         <span><b>BUMEX</b> <span>Vanguard</span></span>
       </div>
       <nav className="crumbs" aria-label={say("Fil d'Ariane", 'Breadcrumb')}>
-        {ui.view === 'flat' ? (
-          <>
-            {entity && <span className="cur">{entity.name}</span>}
-          </>
-        ) : (
-          <>
-            <button onClick={goTower}>{t('nav_overview')}</button>
-            {ui.view === 'floor' && entity && (
-              <>
-                <span aria-hidden="true">›</span>
-                {ui.room || ui.focusRoom ? <button onClick={() => { openRoom(null); focusRoom(null); }}>{entity.name}</button> : <span className="cur">{entity.name}</span>}
-              </>
-            )}
-            {ui.view === 'floor' && ui.focusRoom && !ui.room && (
-              <>
-                <span aria-hidden="true">›</span>
-                <span className="cur">{roomLabel(ui.focusRoom as Room)}</span>{/* [bumex-one] a work room (My work…) has a nav_ label, not a room_ one */}
-              </>
-            )}
-            {ui.room && (
-              <>
-                <span aria-hidden="true">›</span>
-                <span className="cur">{roomLabel(ui.room)}</span>
-              </>
-            )}
-          </>
-        )}
+        {entity && <span className="cur">{entity.name}</span>}
       </nav>
       <div className="search">
         <label htmlFor="search" style={{ position: 'absolute', left: -9999 }}>{say('Rechercher', 'Search')}</label>
@@ -139,16 +110,6 @@ export function Header() {
             </option>
           )) : <option value="">{ui.lang === 'en' ? NO_FISCAL_YEAR[1] : NO_FISCAL_YEAR[0]}</option>}
         </Select>
-        {ui.scene3d && ( // [bumex-one] the building is the person's option (0010)
-          <div className="seg" role="group" aria-label="Mode">
-            <button className={`btn dark ${ui.view !== 'flat' ? 'on' : ''}`} disabled={!ui.webgl} title={ui.webgl ? '' : t('no_webgl')} onClick={() => setUi({ view: 'tower', room: null, focusRoom: null, rackFocus: false, transition: 'none' })}>
-              {t('tower')}
-            </button>
-            <button className={`btn dark ${ui.view === 'flat' ? 'on' : ''}`} onClick={() => setUi({ view: 'flat' })}>
-              {t('flat')}
-            </button>
-          </div>
-        )}
         <button className="btn dark" onClick={() => setLang(ui.lang === 'fr' ? 'en' : 'fr')} aria-label={say('Langue', 'Language')}>
           {t('lang')}
         </button>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { addDays, canOpenRoom, floorSignals, type Id } from '@bumex/domain';
+import { addDays, alerts, canOpenRoom, floorSignals, type Id } from '@bumex/domain';
+import { ALERT_PAGE, alertText } from './alert-text'; // the alerts the 3D command bar showed (2026-11-28)
 import { floorOverviewAction, type FloorOverview, type OverviewPerson } from '@/lib/erp/vanguard/overview-actions';
 import { useStore } from '../store';
 import { useBackLayer } from './back'; // [mobile]
@@ -115,8 +116,13 @@ function FloorOverviewBody({ entityId, onPerson }: { entityId: Id; onPerson: (id
     const may = (room: Room) => canOpenRoom(state, entityId, room);
     if (!may('accounting') && !may('bank') && !may('clients')) return null;
     const f = floorSignals(state, entityId);
-    return { f, cash: may('bank') || may('accounting'), receivables: may('clients'), drafts: may('accounting') };
+    // the year's revenue and result, receivables and payables: what the 3D floor panel showed (retired 2026-11-28), to
+    // whoever may open the accounting or the treasury, as it did
+    return { f, cash: may('bank') || may('accounting'), receivables: may('clients'), drafts: may('accounting'), books: may('accounting') || may('bank') };
   }, [state, entityId]);
+  // what needs someone on this floor, each in the room the person may open
+  const floorAlerts = useMemo(() => alerts(state, entityId).filter((a) => ALERT_PAGE[a.code] && canOpenRoom(state, entityId, ALERT_PAGE[a.code][0])), [state, entityId]);
+  const floor = state.entities.find((e) => e.id === entityId);
 
   const names = new Map<string, string>([...(data?.people ?? []).map((p) => [p.id, p.name] as [string, string]), ...tickets.flatMap((x) => (x.ticket.assignee_id ? [[x.ticket.assignee_id, x.assignee] as [string, string]] : []))]);
   const ctx = {
@@ -137,6 +143,7 @@ function FloorOverviewBody({ entityId, onPerson }: { entityId: Id; onPerson: (id
         <Figure label={say('À estimer', 'To estimate')} value={unestimated.length} tone={unestimated.length ? 'warn' : undefined} onClick={list('unestimated')} />
         <Figure label={say('À rendre cette semaine', 'Due this week')} value={thisWeek.length} onClick={list('week')} />
         <Figure label={say('Terminés · 7 jours', 'Done · 7 days')} value={doneWeek.length} tone="good" onClick={list('done')} />
+        {floor && floor.staffTotal > 0 && <Figure label={say("Présents aujourd'hui", 'Present today')} value={`${floor.staffPresent} / ${floor.staffTotal}`} />}
       </div>
 
       <Block title={say('Équipe', 'Team')} count={people.length}
@@ -219,6 +226,23 @@ function FloorOverviewBody({ entityId, onPerson }: { entityId: Id; onPerson: (id
               {money.cash && <button className="ov-fig" onClick={() => openRoom('bank')}><span className="ov-fig-v"><Money v={money.f.cash} /></span><span className="ov-fig-l">{say('Trésorerie', 'Cash')}</span></button>}
               {money.receivables && <button className={`ov-fig ${money.f.overdueCount ? 'warn' : ''}`} onClick={() => openRoom('clients', 'invoices')}><span className="ov-fig-v"><Money v={money.f.overdue} /></span><span className="ov-fig-l">{say(`Créances échues · ${money.f.overdueCount}`, `Overdue receivables · ${money.f.overdueCount}`)}</span></button>}
               {money.drafts && <button className="ov-fig" onClick={() => openRoom('accounting')}><span className="ov-fig-v">{money.f.drafts}</span><span className="ov-fig-l">{say('Écritures en brouillon', 'Draft entries')}</span></button>}
+              {money.books && <button className="ov-fig" onClick={() => openRoom('accounting', 'tb')}><span className="ov-fig-v"><Money v={money.f.revenue} /></span><span className="ov-fig-l">{say("Chiffre d'affaires · exercice", 'Revenue · year')}</span></button>}
+              {money.books && <button className={`ov-fig ${money.f.result < 0 ? 'crit' : ''}`} onClick={() => openRoom('accounting', 'tb')}><span className="ov-fig-v"><Money v={money.f.result} /></span><span className="ov-fig-l">{say('Résultat · exercice', 'Result · year')}</span></button>}
+              {money.books && <button className="ov-fig" onClick={() => openRoom('clients', 'aging')}><span className="ov-fig-v"><Money v={money.f.receivables} /></span><span className="ov-fig-l">{say('Créances clients', 'Receivables')}</span></button>}
+              {money.books && <button className="ov-fig" onClick={() => openRoom('suppliers', 'payables')}><span className="ov-fig-v"><Money v={money.f.payables} /></span><span className="ov-fig-l">{say('Dettes fournisseurs', 'Payables')}</span></button>}
+            </div>
+          </Block>
+        )}
+
+        {floorAlerts.length > 0 && (
+          <Block title={say('Alertes', 'Alerts')} count={floorAlerts.length} tone={floorAlerts.some((a) => a.kind === 'crit') ? 'crit' : 'warn'}>
+            <div className="mw-rows">
+              {floorAlerts.map((a) => (
+                <div key={a.code} className="ov-act click" onClick={() => { const [room, tab] = ALERT_PAGE[a.code]; openRoom(room as Room, tab); }}>
+                  <span className={`dot ${a.kind === 'crit' ? 'crit' : a.kind === 'warn' ? 'warn' : ''}`} />
+                  <div className="grow small">{alertText(a, say)}</div>
+                </div>
+              ))}
             </div>
           </Block>
         )}

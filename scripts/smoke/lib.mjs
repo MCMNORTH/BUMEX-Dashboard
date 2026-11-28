@@ -46,8 +46,10 @@ export function actions(base, buildDir, cookies) {
       body = new FormData();
       for (const [k, v] of Object.entries(form)) {
         for (const one of [].concat(v)) {
-          if (one instanceof Blob) body.append(`1_${k}`, one, one.name ?? "file");
-          else body.append(`1_${k}`, one);
+          // React's reply encoding (react-server-dom, Next 16.4): a FormData's fields are "_<part>_<name>", the part
+          // referenced as "$K<part>" (before 16.4: "<part>_<name>")
+          if (one instanceof Blob) body.append(`_1_${k}`, one, one.name ?? "file");
+          else body.append(`_1_${k}`, one);
         }
       }
       body.append("0", JSON.stringify(prev === undefined ? ["$K1"] : [prev, "$K1"]));

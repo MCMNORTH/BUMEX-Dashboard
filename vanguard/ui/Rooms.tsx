@@ -44,29 +44,6 @@ export function RoomContent({ room, entityId, tab, compact }: { room: Room; enti
   }
 }
 
-// The 2D panel that slides over the 3D scene. The archive panel stays narrow so the rack remains visible.
-export function Sheet() {
-  const { ui, t, openRoom, setUi } = useStore();
-  useEffect(() => {
-    document.body.style.cursor = '';
-  }, []);
-  if (!ui.room || !ui.entityId) return null;
-  return (
-    <>
-      <div className="sheet-back" onClick={() => openRoom(null)} />
-      <section className="sheet" role="dialog" aria-label={t(`room_${ui.room}`) === `room_${ui.room}` ? t(`nav_${ui.room}`) : t(`room_${ui.room}`)}>
-        {/* [bumex-one] Fluent's drawer corner (2026-11-19): flat pages, close; the room's header keeps their room (styles.css) */}
-        <div className="sheet-tools">
-          <button className="btn sm ghost" onClick={() => setUi({ view: 'flat' })}>{t('flat')}</button>
-          <button className="btn sm ghost sheet-close" onClick={() => openRoom(null)} aria-label={t('close')} title={t('close')}><Icon name="close" size={16} /></button>
-        </div>
-        <TestFloorBanner entityId={ui.entityId} />
-        <RoomContent room={ui.room} entityId={ui.entityId} tab={ui.tab} />
-      </section>
-    </>
-  );
-}
-
 // Flat mode: the same panels as full pages; the rail carries the floors and the modules.
 // [bumex-one] the test floor (the basement, 0011) says so on every room: what is done there stays there. In test mode
 // (0013) every room shows only test data, the cross-floor ones too (My day, My work…): the banner says so, with the way out.

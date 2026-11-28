@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { allFloors, floorSignals, canOpenRoom, taskStats, archiveQueue } from '@bumex/domain';
-import { useStore, MODULE_ROOM } from '../store';
+import { useStore } from '../store';
 import type { Room } from '../i18n';
 import { Icon } from './common';
 import { MyDayButton } from '../one/MyDay'; // [bumex-one]
@@ -17,7 +17,7 @@ export interface Item { id: string; icon: string; label: string; badge?: number;
 // [mobile] what the rail shows and how an item opens, shared with the phone's bottom bar and its "Plus" sheet
 // (one/PhoneNav.tsx)
 export function useNavItems() {
-  const { state, ui, t, setUi, openRoom, focusRoom } = useStore();
+  const { state, ui, t, openRoom } = useStore();
   const floors = useMemo(() => allFloors(state), [state]);
   const entityId = ui.entityId ?? state.entities.find((e) => e.code === 'AUD')!.id;
   const entity = state.entities.find((e) => e.id === entityId)!;
@@ -25,7 +25,7 @@ export function useNavItems() {
   const ts = useMemo(() => taskStats(state, entityId), [state, entityId]);
   const toArchive = archiveQueue(state, entityId).length;
   const allowed = (r: string) => canOpenRoom(state, entityId, r);
-  const atOverview = (ui.view === 'tower' && !ui.room) || (ui.view === 'flat' && (ui.room === 'overview' || !ui.room)); // [bumex-one] flat: the floor's overview
+  const atOverview = ui.room === 'overview' || !ui.room; // [bumex-one] the floor's overview (the pages only since 2026-11-28)
   const modules: Item[] = entity.isHolding
     ? [{ id: 'penthouse', icon: 'penthouse', label: t('room_penthouse'), room: 'penthouse', off: !allowed('penthouse') }]
     : [
@@ -48,17 +48,7 @@ export function useNavItems() {
   const reports: Item = { id: 'reports', icon: 'reports', label: t('nav_reports'), room: 'reports' };
   const open = (item: Item) => {
     if (item.off || !item.room) return;
-    if (ui.view === 'tower') {
-      // from the exterior, a module takes you into the floor first, then opens the panel over its room
-      setUi({ view: 'floor', transition: 'to-floor', focusRoom: MODULE_ROOM[item.room] ?? (item.room as string), room: item.room, tab: null, rackFocus: item.room === 'archives' });
-      return;
-    }
     if (ui.room === item.room) { openRoom(null); return; }
-    if (ui.view === 'floor') {
-      const target = MODULE_ROOM[item.room] ?? item.room;
-      if (target !== 'penthouse' && !['tasks', 'reports', 'settings'].includes(target as string)) focusRoom(target as string);
-      if (item.room === 'archives') setUi({ rackFocus: true });
-    }
     openRoom(item.room);
   };
   const settings: Item = { id: 'settings', icon: 'settings', label: t('nav_settings'), room: 'settings' };
@@ -80,9 +70,7 @@ export function FloorList({ onPick }: { onPick: () => void }) {
           disabled={!f.visible}
           onClick={() => {
             onPick();
-            if (ui.view === 'flat') { setUi({ entityId: f.entity.id }); openRoom(f.entity.isHolding ? 'penthouse' : ['tasks', 'reports', 'settings', 'archives', 'overview', 'missions'].includes(ui.room ?? '') ? ui.room : 'overview'); return; } // [bumex-one] the floor's overview first
-            goFloor(f.entity.id);
-            if (f.entity.isHolding) openRoom('penthouse');
+            setUi({ entityId: f.entity.id }); openRoom(f.entity.isHolding ? 'penthouse' : ['tasks', 'reports', 'settings', 'archives', 'overview', 'missions'].includes(ui.room ?? '') ? ui.room : 'overview'); // [bumex-one] the floor's overview first
           }}
         >
           <span><b>{f.entity.isTest ? '−1' : state.entities.filter((e) => !e.isTest).length - f.entity.floorOrder}</b> {f.entity.name}<span className="small muted" style={{ marginLeft: 6 }}>{f.entity.activity}</span></span>
@@ -115,13 +103,13 @@ export function Sidebar() {
     {tablet && ui.sidebarOpen && <div className="rail-back" onClick={() => setUi({ sidebarOpen: false })} />}
     <nav className={`rail ${ui.sidebarOpen ? 'open' : ''}`} aria-label="Navigation">
       <div className="grp">
-        <button className={`sb-item sb-entity ${(ui.view === 'floor' && !ui.room) || ui.flyout === 'floors' ? 'on' : ''}`} onClick={() => setUi({ flyout: ui.flyout === 'floors' ? null : 'floors' })} aria-label={t('nav_floors')} aria-haspopup="menu" aria-expanded={ui.flyout === 'floors'}>
+        <button className={`sb-item sb-entity ${ui.flyout === 'floors' ? 'on' : ''}`} onClick={() => setUi({ flyout: ui.flyout === 'floors' ? null : 'floors' })} aria-label={t('nav_floors')} aria-haspopup="menu" aria-expanded={ui.flyout === 'floors'}>
           <span className="ent-logo" aria-hidden="true">{entity.code.slice(0, 3)}</span>
           <span className="lbl"><b>{entity.name}</b><small>{where}</small></span>
           <span className="chev" aria-hidden="true"><Icon name="chevronDown" size={16} /></span>
           <span className="tip">{t('nav_floors')} · {entity.name}</span>
         </button>
-        <button className={`sb-item ${atOverview ? 'on' : ''}`} onClick={() => { if (ui.view === 'flat') openRoom('overview'); else goTower(); }} aria-label={t('nav_overview')}>
+        <button className={`sb-item ${atOverview ? 'on' : ''}`} onClick={() => openRoom('overview')} aria-label={t('nav_overview')}>
           <Icon name="overview" filled={atOverview} />
           <span className="lbl">{t('nav_overview')}</span>
           <span className="tip">{t('nav_overview')}<kbd>{say('Échap', 'Esc')}</kbd></span>

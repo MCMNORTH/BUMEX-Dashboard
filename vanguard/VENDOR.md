@@ -126,7 +126,15 @@ notifications' bell, the account menu, `.bumex-page`, which Vanguard's styleshee
 and type of the whole app are Vanguard's (`app/globals.css`). Someone without Vanguard access (removed by an
 administrator) sees a "no access" page (`components/vanguard/no-access.tsx`).
 
-Libraries: React 19 / Next 16 here, so `@react-three/fiber` 9, `@react-three/drei` 10 and `@react-three/postprocessing`
-3 instead of their 8 / 9 / 2 (same APIs for what Vanguard uses: Canvas, useFrame, useThree, ContactShadows,
-EffectComposer, N8AO, SMAA); `three` 0.170 and `zustand` 5 as theirs; `xlsx` 0.20.3 from SheetJS (the npm 0.18.5 has
-known vulnerabilities).
+**The 3D building was retired on 2026-11-28** (asked by the user: no longer needed). `three/` (the scene, the tower,
+the floors, the archive rack), `ui/Hud.tsx`, `ui/RackHud.tsx`, `ui/CommandBar.tsx`, the Sheet over the scene
+(`ui/Rooms.tsx`), the Tower/Flat switch (`ui/Header.tsx`), the 3D quality settings (`ui/panels/Settings.tsx`) and the
+3D paths of `store.ts`, `ui/Sidebar.tsx`, `ui/panels/Archives.tsx`, `Reports.tsx`, `Tasks.tsx`, `Other.tsx` are gone, with
+the packages `three`, `@react-three/*` and `postprocessing`. The flat pages are the app. What only the 3D screens
+showed moved to the Overview page (`one/Overview.tsx`): the alerts (`one/alert-text.ts`), the floor's revenue, result,
+receivables, payables and staff present; `worstSignal` lives in `one/FloorLamps.tsx`. The rows above that name
+`three/` files describe what was done to them then. The last version with the building is the git tag
+`vault/3d-building`.
+
+Libraries: React 19 / Next 16 here; `zustand` 5 as theirs; `xlsx` 0.20.3 from SheetJS (the npm 0.18.5 has known
+vulnerabilities).

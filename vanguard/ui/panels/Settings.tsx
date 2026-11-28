@@ -20,7 +20,7 @@ type Tab = 'general' | 'account' | 'access' | 'rates' | 'deletions' | 'history';
 const MODULE_LABEL: Record<string, [string, string]> = { accounting: ['Comptabilité', 'Accounting'], bank: ['Trésorerie', 'Treasury'], clients: ['Clients', 'Clients'], suppliers: ['Fournisseurs', 'Suppliers'], missions: ['Missions', 'Missions'], assets: ['Immobilisations', 'Fixed assets'], hr: ['Ressources humaines', 'Human resources'], tax: ['Fiscalité', 'Tax'], archives: ['Archives', 'Archives'], tasks: ['Tâches', 'Tasks'], reports: ['Rapports', 'Reports'], penthouse: ['Holding · consolidé', 'Holding · consolidated'] };
 
 export function SettingsPanel({ initialTab }: { initialTab?: string | null }) {
-  const { state, ui, t, setUi, setLang, setQuality, reset, openRoom, toast } = useStore();
+  const { state, ui, t, setUi, setLang, reset, openRoom, toast } = useStore();
   const admin = state.session.managesAccess === true; // [bumex-one] the role modifiers (0009)
   const say = useSay(); // [bumex-one]
   const tabs: { id: Tab; label: string }[] = [{ id: 'general', label: say('Général', 'General') }, { id: 'account', label: say('Mon compte', 'My account') }, ...(admin ? [{ id: 'access' as Tab, label: say('Permissions', 'Permissions') }] : []), { id: 'rates', label: say('Taux de change', 'Exchange rates') }, { id: 'deletions', label: say(`Demandes de suppression · ${pendingDeletions(state).length}`, `Deletion requests · ${pendingDeletions(state).length}`) }, { id: 'history', label: say('Historique', 'History') }];
@@ -79,11 +79,7 @@ export function SettingsPanel({ initialTab }: { initialTab?: string | null }) {
         </div>
         <div className="card set-display">{/* [mobile] hidden on a phone, which has no building (responsive.css) */}
           <h2>{t('set_display')}</h2>
-          <div className="small muted" style={{ marginBottom: 6 }}>{t('set_quality_sub')}</div>
-          <Toggle label={t('set_shadows')} value={ui.quality.shadows} onChange={(v) => setQuality({ shadows: v })} />
-          <Toggle label={t('set_ao')} value={ui.quality.ao} onChange={(v) => setQuality({ ao: v })} />
-          <Toggle label={t('set_people')} value={ui.quality.people} onChange={(v) => setQuality({ people: v })} />
-          <Toggle label={t('nav_tasks')} sub={t('bar_tasks') + ' · ' + t('expand').toLowerCase()} value={ui.barOpen} onChange={(v) => setUi({ barOpen: v })} />
+          {/* [bumex-one] the 3D quality and the command bar left with the building (2026-11-28) */}
           <Toggle label={t('expand') + ' · ' + t('nav_modules').toLowerCase()} value={ui.sidebarOpen} onChange={(v) => setUi({ sidebarOpen: v })} />
         </div>
         <div className="card">

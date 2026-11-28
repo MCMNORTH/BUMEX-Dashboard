@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { groupFigures, archiveEngagement, planningCalendar, fmt, r2, type Id } from '@bumex/domain';
 import { useStore } from '../../store';
 import { Chip, D, STATUS_KIND, STATUS_FR, StatusChip, Tabs } from '../common';
-import { worstSignal } from '../../three/Building';
+import { FloorLamps, worstSignal } from '../../one/FloorLamps'; // [bumex-one] the lamps say what they are; the 3D building retired (2026-11-28)
 import { PlanningView, AvailabilityView } from './Planning';
 import { MissionList } from '../../one/MissionList'; // [bumex-one] missions are BUMEX One's projects: cards or a list
 import { useSay } from '../../one/say'; // [bumex-one]
@@ -11,7 +11,6 @@ import { MissionPanel } from '../../one/Mission'; // [bumex-one] a mission's pag
 import { CalendarView } from '../../one/Calendar'; // [bumex-one] BUMEX One's Calendar
 import { MilestonesView } from '../../one/Milestones'; // [bumex-one] BUMEX One's Roadmap
 import { PageRefresh } from '../../one/PageRefresh'; // [bumex-one] ↻ at the right of the header (2026-11-22)
-import { FloorLamps } from '../../one/FloorLamps'; // [bumex-one] the lamps say what they are
 // [bumex-one] bilingual: every text follows the person's language, say('français', 'English') (vanguard/one/say.ts, 2026-11-21)
 
 type MissionsTab = 'board' | 'week' | 'calendar' | 'milestones' | 'billing' | 'planning' | 'availability'; // [bumex-one] week, calendar, milestones, billing
@@ -91,7 +90,7 @@ function Billing({ entityId }: { entityId: Id }) {
                   <td><D iso={e.completedAt ?? e.deadline} /></td>
                   <td className="num">{fmt(e.fixedFee ?? 0, 0)}</td>
                   <td>{arc ? <Chip kind={arc.status === 'retrieved' ? 'warn' : arc.status === 'pending_destruction' ? 'crit' : 'good'}>{arc.reference} · {arc.bay}·{arc.shelf}·{arc.slot}</Chip> : <Chip kind="warn">{t('arc_queue')}</Chip>}</td>
-                  <td>{arc ? <button className="btn sm" onClick={() => openArchive(arc.id, true)}>{t('rack_view')}</button> : <button className="btn sm primary" onClick={() => apply((s) => { const [s1, rec] = archiveEngagement(s, { engagementId: e.id }); window.setTimeout(() => openArchive(rec.id, true), 0); return s1; }, t('arc_archive_now'))}>{t('arc_archive_now')}</button>}</td>
+                  <td>{arc ? <button className="btn sm" onClick={() => openArchive(arc.id)}>{t('rack_view')}</button> : <button className="btn sm primary" onClick={() => apply((s) => { const [s1, rec] = archiveEngagement(s, { engagementId: e.id }); window.setTimeout(() => openArchive(rec.id), 0); return s1; }, t('arc_archive_now'))}>{t('arc_archive_now')}</button>}</td>
                 </tr>
               );
             })}

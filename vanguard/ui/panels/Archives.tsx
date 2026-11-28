@@ -29,7 +29,7 @@ export function ArchivesPanel({ entityId, compact = false, initialTab }: { entit
   const statusLabel = (s: ArchiveStatus) => t(`arc_${s === 'archived' ? 'archived' : s === 'retrieved' ? 'retrieved' : s === 'pending_destruction' ? 'pending' : 'destroyed'}`);
   const place = (r: { bay: number; shelf: number; slot: number }) => `${r.bay}·${r.shelf}·${r.slot}`;
   const isPartner = state.session.role === 'partner' || state.session.role === 'admin';
-  const openEngagement = (id: Id) => { setUi({ focusEngagementId: id }); if (ui.view === 'floor') useStore.getState().focusRoom('missions'); openRoom('missions'); };
+  const openEngagement = (id: Id) => { setUi({ focusEngagementId: id }); openRoom('missions'); };
   // [bumex-one] two parts: the boxes, as delivered, and BUMEX One's documents (vanguard/one/Documents.tsx)
   const say = useSay();
   const [part, setPart] = useState<'boxes' | 'documents'>(initialTab === 'documents' ? 'documents' : 'boxes');
@@ -42,11 +42,6 @@ export function ArchivesPanel({ entityId, compact = false, initialTab }: { entit
         <h1>{t('arc_title')}</h1>
         {parts}
         <span className="muted small">{layout.used} / {RACK_CAPACITY} {t('arc_used')}</span>
-        {ui.view === 'floor' && !compact && (
-          <div className="hright">
-            <button className="btn sm primary" onClick={() => setUi({ rackFocus: true, focusRoom: 'clients' })}><Icon name="archives" size={14} /> {say('Mode étagère', 'Shelf mode')}</button>
-          </div>
-        )}
         <PageRefresh />
       </div>
       <div className="sheet-body">
@@ -71,7 +66,7 @@ export function ArchivesPanel({ entityId, compact = false, initialTab }: { entit
                 <span><b>{e.code}</b> · {e.name} <span className="muted small">· {state.customers.find((c) => c.id === e.customerId)?.name}</span></span>
                 <span className="toolbar">
                   <Select className="in" style={{ width: 'auto', height: 27 }} value={boxKind} onChange={(ev) => setBoxKind(ev.target.value as ArchiveKind)}><option value="box">{t('arc_box')}</option><option value="binder">{t('arc_binder')}</option></Select>
-                  <button className="btn sm primary" onClick={() => apply((s) => { const [s1, rec] = archiveEngagement(s, { engagementId: e.id, kind: boxKind }); window.setTimeout(() => openArchive(rec.id, false), 0); return s1; }, t('arc_archive_now'))}>{t('arc_archive_now')}</button>
+                  <button className="btn sm primary" onClick={() => apply((s) => { const [s1, rec] = archiveEngagement(s, { engagementId: e.id, kind: boxKind }); window.setTimeout(() => openArchive(rec.id), 0); return s1; }, t('arc_archive_now'))}>{t('arc_archive_now')}</button>
                 </span>
               </div>
             ))}
@@ -84,7 +79,7 @@ export function ArchivesPanel({ entityId, compact = false, initialTab }: { entit
                 <thead><tr><th>{t('arc_ref')}</th><th>{t('tsk_engagement')}</th>{!compact && <th>{t('customer')}</th>}{!compact && <th>{t('arc_date')}</th>}{!compact && <th>{t('arc_place')}</th>}<th>{t('status')}</th></tr></thead>
                 <tbody>
                   {rows.map((r) => (
-                    <tr key={r.record.id} className={`click ${sel?.record.id === r.record.id ? 'sel' : ''}`} onClick={() => openArchive(r.record.id, false)}>
+                    <tr key={r.record.id} className={`click ${sel?.record.id === r.record.id ? 'sel' : ''}`} onClick={() => openArchive(r.record.id)}>
                       <td className="mono" style={{ whiteSpace: 'nowrap' }}><b>{r.record.reference}</b><div className="small muted">{r.record.kind === 'box' ? say(`${r.record.boxCount} ${t('arc_box').toLowerCase()}${r.record.boxCount > 1 ? 's' : ''}`, `${r.record.boxCount} ${r.record.boxCount > 1 ? 'boxes' : 'box'}`) : t('arc_binder')}{compact ? ` · ${place(r.record)} · ${fmtDate(r.record.archivedAt)}` : ''}</div></td>
                       <td>{r.engagement.name}<div className="small muted">{r.engagement.code}{compact && r.customer ? ` · ${r.customer.name}` : ''}</div></td>
                       {!compact && <td>{r.customer?.name ?? '—'}</td>}
@@ -103,7 +98,7 @@ export function ArchivesPanel({ entityId, compact = false, initialTab }: { entit
               <div className="card arc-detail" style={{ borderColor: 'var(--blue)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <h2 style={{ margin: 0 }} className="mono">{sel.record.reference}</h2>
-                  <button className="btn sm ghost" onClick={() => openArchive(null, false)} aria-label={t('close')}><Icon name="close" size={16} /></button>
+                  <button className="btn sm ghost" onClick={() => openArchive(null)} aria-label={t('close')}><Icon name="close" size={16} /></button>
                 </div>
                 <p style={{ fontSize: 15, fontWeight: 600, margin: '8px 0 10px' }}>{sel.engagement.name}</p>
                 <div className="kv">
@@ -121,7 +116,6 @@ export function ArchivesPanel({ entityId, compact = false, initialTab }: { entit
                 </div>
                 {sel.record.notes && <div className="banner info" style={{ marginTop: 10 }}>{sel.record.notes}</div>}
                 <div className="actions" style={{ marginTop: 12 }}>
-                  {ui.view === 'floor' && <button className="btn sm" onClick={() => setUi({ rackFocus: true, focusRoom: 'clients', archiveId: sel.record.id })}>{say("Voir sur l'étagère", 'Show on the shelf')}</button>}
                   <button className="btn sm" onClick={() => openEngagement(sel.engagement.id)}>{t('arc_open_eng')}</button>
                   {(sel.record.status === 'archived' || sel.record.status === 'pending_destruction') && <button className="btn sm" onClick={() => apply((s) => retrieveArchive(s, sel.record.id), `${t('arc_retrieved')} · ${sel.record.reference}`)}>{t('arc_retrieve')}</button>}
                   {sel.record.status === 'retrieved' && <button className="btn sm primary" onClick={() => apply((s) => returnArchive(s, sel.record.id), `${t('arc_archived')} · ${sel.record.reference}`)}>{t('arc_return')}</button>}

@@ -124,7 +124,6 @@ export function PermissionsPanel() {
                 <b style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</b>
                 <span style={{ display: 'flex', gap: 3, flex: 'none' }}>
                   {p.access?.managesAccess && <Chip kind="good">{say('Rôles', 'Roles')}</Chip>}
-                  {p.access?.view3d && <Chip kind="dim">3D</Chip>}
                   {testCode && p.access?.parts[testCode] && <Chip kind="warn">TEST</Chip>}
                   {p.neverSignedIn && <Chip kind="warn">{say('Invité', 'Invited')}</Chip>}
                   {!p.access && <Chip kind="dim">{p.removed ? say('Retiré', 'Removed') : '—'}</Chip>}
@@ -158,7 +157,7 @@ export function PermissionsPanel() {
               </tbody>
             </table></div>
           )}
-          {showRoles && <div className="small muted" style={{ marginTop: 6 }}>{say("Missions, tâches et temps : ouverts à tous, selon le rôle et les missions de chacun. Bâtiment 3D : désactivé par défaut, pour tous les rôles. Seuls les administrateurs « modificateurs de rôles » changent les accès.", "Missions, tasks and time: open to everyone, by their role and missions. 3D building: off by default, for every role. Only administrators who are 'role modifiers' change access.")}</div>}
+          {showRoles && <div className="small muted" style={{ marginTop: 6 }}>{say("Missions, tâches et temps : ouverts à tous, selon le rôle et les missions de chacun. Seuls les administrateurs « modificateurs de rôles » changent les accès.", "Missions, tasks and time: open to everyone, by their role and missions. Only administrators who are 'role modifiers' change access.")}</div>}
         </div>
       </div>
     </div>
@@ -262,10 +261,6 @@ function Editor({ person, data, onSaved }: { person: PermissionPerson; data: Per
           <label className="small" style={{ display: 'flex', gap: 5, alignItems: 'center', height: 28, opacity: group ? 1 : 0.45 }} title={say('Vue consolidée du groupe (associés, RAF, administrateurs) : lit les comptes de toutes les entités', "The group's consolidated view (partners, finance lead, administrators): reads every entity's books")}>
             <input type="checkbox" checked={group && draft.consolidation} disabled={!group} onChange={(e) => setDraft({ ...draft, consolidation: e.target.checked })} />
             {say('Consolidation du groupe', 'Group consolidation')}
-          </label>
-          <label className="small" style={{ display: 'flex', gap: 5, alignItems: 'center', height: 28 }} title={say("Le bâtiment en 3D ; sans cette option, les pages à plat uniquement (par défaut). Les données sont les mêmes", 'The building in 3D; without this option, the flat pages only (the default). The data is the same')}>
-            <input type="checkbox" checked={draft.view3d} onChange={(e) => setDraft({ ...draft, view3d: e.target.checked })} />
-            {say('Bâtiment 3D', '3D building')}
           </label>
         </div>
 

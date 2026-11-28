@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'; // [bumex-one] useEffect
 import { floorSignals, groupFigures, trialBalance, cashForecast, verifyChain, loanSummaries, planningCalendar, yearDepreciation, headcount, withholdingStatement, vatStatement, pendingDeletions, fmt, r2, type Id } from '@bumex/domain';
-import { useStore, MODULE_ROOM } from '../../store';
+import { useStore } from '../../store';
 import type { Room } from '../../i18n';
 import { Icon, Tabs } from '../common';
 import { ActivityReports } from '../../one/ActivityReports'; // [bumex-one] BUMEX One's activity reports, same room
@@ -35,7 +35,6 @@ export function ReportsPanel({ entityId }: { entityId: Id }) {
   const vat = useMemo(() => vatStatement(state, entityId, state.today.slice(0, 4) + '-01-01', state.today), [state, entityId]);
   const pendingDel = pendingDeletions(state, entityId).length;
   const go = (room: Room, tab?: string) => {
-    if (ui.view === 'floor') { const target = MODULE_ROOM[room] ?? room; if (!['penthouse', 'tasks', 'reports', 'settings'].includes(target as string)) useStore.getState().focusRoom(target as string); }
     if (room === 'penthouse') { const hold = state.entities.find((e) => e.isHolding)!; if (hold.id !== entityId) setUi({ entityId: hold.id }); }
     openRoom(room, tab ?? null);
   };

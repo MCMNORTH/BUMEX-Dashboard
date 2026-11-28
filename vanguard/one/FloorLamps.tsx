@@ -30,3 +30,14 @@ export function FloorLamps({ f }: { f: FloorSignals }) {
   if (!lamps.length) return null;
   return <span className="sigs">{lamps.map((l) => <Lamp key={l.letter} kind={l.kind} letter={l.letter} title={l.title} />)}</span>;
 }
+
+// A floor's worst signal (the group report's chip). [bumex-one] Moved here from the 3D building (three/Building.tsx),
+// retired on 2026-11-28.
+export type Worst = 'good' | 'warn' | 'crit' | 'off';
+export function worstSignal(f: FloorSignals): Worst {
+  if (!f.visible) return 'off';
+  const s = [f.cashSignal, f.overdueSignal, f.engagementSignal, f.draftSignal];
+  if (s.includes('crit')) return 'crit';
+  if (s.includes('warn')) return 'warn';
+  return 'good';
+}

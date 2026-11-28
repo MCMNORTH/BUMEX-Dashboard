@@ -500,6 +500,9 @@
 .vanguard .ov-money > .ov-fig { flex: 1 1 150px; }
 .vanguard .ov-act { display: flex; gap: 8px; align-items: flex-start; padding: 7px 4px; border-bottom: 1px solid var(--line); }
 .vanguard .ov-act:last-child { border-bottom: none; }
+/* the Overview's alerts (they were the 3D command bar's, 2026-11-28): a coloured dot by urgency */
+.vanguard .ov-act .dot { width: 8px; height: 8px; border-radius: var(--r); flex: none; margin-top: 5px; background: var(--c-blue); }
+.vanguard .ov-act .dot.crit { background: var(--c-red); } .vanguard .ov-act .dot.warn { background: var(--c-amber); }
 .vanguard .mw-ticket.click, .vanguard .ov-act.click { cursor: pointer; }
 .vanguard .mw-ticket.click:hover, .vanguard .ov-act.click:hover { background: var(--ground); }
 .vanguard .pv-top { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; }

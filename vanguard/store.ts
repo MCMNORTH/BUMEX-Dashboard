@@ -13,8 +13,6 @@ import { mergeWork } from '@/lib/erp/vanguard/work-merge';
 import { record, type VanguardChange } from '@/lib/erp/vanguard/record';
 import type { VanguardData, VanguardResult } from '@/lib/erp/vanguard/run';
 
-export type View = 'tower' | 'floor' | 'flat';
-export type BarTab = 'tasks' | 'deadlines' | 'activity' | 'alerts';
 
 export interface Toast {
   kind: 'ok' | 'error' | 'info';
@@ -22,39 +20,20 @@ export interface Toast {
   at: number;
 }
 
-export interface Quality {
-  shadows: boolean;
-  ao: boolean;
-  people: boolean;
-}
-
+// [bumex-one] The pages only since 2026-11-28: the 3D building (its views, camera, quality, command bar and shelf mode)
+// was retired, kept under the git tag vault/3d-building.
 interface UI {
-  view: View;
   entityId: Id | null;
-  room: Room | null; // the module panel that is open (sheet in 3D, page in flat mode)
-  tab: string | null; // initial tab requested for that panel
-  focusRoom: string | null; // the 3D zone the camera is looking at (hotspot popover), without the panel open
+  room: Room | null; // the page that is open (none: the floor's overview)
+  tab: string | null; // initial tab requested for that page
   focusEngagementId: Id | null;
   focusTaskId: Id | null;
   archiveId: Id | null; // selected box on the rack
-  hoverArchiveId: Id | null;
-  rackFocus: boolean; // camera on the rack
   lang: Lang;
-  hoverFloor: Id | null;
-  hoverRoom: string | null;
   toast: Toast | null;
-  webgl: boolean; // [bumex-one] the building can be drawn: the person's option (scene3d) and a browser with WebGL
-  scene3d: boolean; // [bumex-one] the person's access gives the building in 3D (0010); without it, the flat pages only
   fiscalYearLabel: string;
-  transition: 'none' | 'to-floor' | 'to-tower';
   search: string;
   sidebarOpen: boolean;
-  barOpen: boolean;
-  barTab: BarTab;
-  quality: Quality;
-  sceneReady: boolean;
-  sceneError: string | null;
-  cameraBusy: boolean; // a camera flight is in progress
   flyout: 'floors' | null; // the sidebar's floor picker
   deletion: { table: string; rowId: Id; label: string; entityId?: Id } | null; // the confirmation dialog
   switching: 'test' | 'normal' | null; // [bumex-one] entering or leaving the test floor: the state is read again (0013)
@@ -73,16 +52,14 @@ interface Store {
   hydrateWork: (data: Extract<VanguardSync, { kind: 'work' }>) => void; // [bumex-one] the tickets, missions and history alone (sync)
   patchTask: (id: Id, change: (task: State['tasks'][number]) => State['tasks'][number]) => () => void; // [bumex-one] a ticket changed on screen before the server answers; returns the undo
   setUi: (patch: Partial<UI>) => void;
-  goTower: () => void;
+  goTower: () => void; // [bumex-one] the floor's overview: the open page closed (the tower's name kept for the callers)
   goHome: () => void; // [bumex-one] the logo: the person's default floor (0015)
   goFloor: (entityId: Id) => void;
   openRoom: (room: Room | null, tab?: string | null) => void;
-  focusRoom: (room: string | null) => void;
-  openArchive: (archiveId: Id | null, focus?: boolean) => void;
+  openArchive: (archiveId: Id | null) => void;
   setLang: (lang: Lang) => void;
   signIn: (userId: Id) => void;
   askDeletion: (d: { table: string; rowId: Id; label: string; entityId?: Id } | null) => void;
-  setQuality: (patch: Partial<Quality>) => void;
   reset: () => void;
   toast: (kind: Toast['kind'], text: string) => void;
 }
@@ -93,40 +70,25 @@ function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function webglAvailable(): boolean {
-  try {
-    const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
-  } catch {
-    return false;
-  }
-}
-
 // [bumex-one] NAV: the navigation is Fluent's drawer since 2026-11-19, open with its labels on a PC; a choice saved before
 // (the slim rail, folded by default) is not kept, the person's next one is
 const NAV = 2;
 
-function loadPrefs(): { quality: Quality; sidebarOpen: boolean; barOpen: boolean; flat: boolean } {
-  const def = { quality: { shadows: true, ao: true, people: true }, sidebarOpen: typeof window !== 'undefined' && !isPhoneOrTablet(), barOpen: false, flat: false };
-  // ?q=low (or #q=low) starts in the light rendering mode: tablets, laptops without a GPU, automated tests
-  const q = typeof location !== 'undefined' ? new URLSearchParams(location.search + '&' + location.hash.replace('#', '')).get('q') : null;
-  if (q === 'low') return { ...def, quality: { shadows: false, ao: false, people: false } };
+function loadPrefs(): { sidebarOpen: boolean } {
+  const def = { sidebarOpen: typeof window !== 'undefined' && !isPhoneOrTablet() };
   try {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return def;
     const p = JSON.parse(raw) as Partial<typeof def> & { nav?: number };
-    return { quality: { ...def.quality, ...(p.quality ?? {}) }, sidebarOpen: p.nav === NAV ? !!p.sidebarOpen : def.sidebarOpen, barOpen: !!p.barOpen, flat: !!p.flat };
+    return { sidebarOpen: p.nav === NAV ? !!p.sidebarOpen : def.sidebarOpen };
   } catch {
     return def;
   }
 }
 
 function savePrefs(ui: UI) {
-  // flat: the Tower/Flat choice, kept across refreshes (asked on 2026-11-02); only a choice the person could make (the
-  // building drawn) changes it, not the flat pages forced without it
-  if (ui.webgl) prefs.flat = ui.view === 'flat';
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ quality: ui.quality, sidebarOpen: ui.sidebarOpen, barOpen: ui.barOpen, flat: prefs.flat, nav: NAV }));
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ sidebarOpen: ui.sidebarOpen, nav: NAV }));
   } catch {
     /* ignore */
   }
@@ -145,9 +107,6 @@ const EMPTY: State = {
 };
 // BUMEX One's language (it keeps the two apps on the same one: components/vanguard/vanguard-app.tsx)
 const initialLang: Lang = typeof document !== 'undefined' && document.documentElement.lang === 'en' ? 'en' : 'fr';
-// the browser's; hydrate() adds the person's option. [mobile] A phone or a tablet never draws the building (asked on
-// 2026-10-30): the flat rooms only
-const webgl = typeof document !== 'undefined' ? webglAvailable() && !isPhoneOrTablet() : false;
 const prefs = loadPrefs();
 
 // The floor shown first: [bumex-one] the person's default entity (0015: their choice, else their home) when they see
@@ -259,32 +218,17 @@ export const useStore = create<Store>((set, get) => ({
   version: 0,
   marks: { audit: 0, seq: 0 },
   ui: {
-    view: 'flat', // [bumex-one] until hydrate() reads the person's option
     entityId: null,
     room: null,
     tab: null,
-    focusRoom: null,
     focusEngagementId: null,
     focusTaskId: null,
     archiveId: null,
-    hoverArchiveId: null,
-    rackFocus: false,
     lang: initialLang,
-    hoverFloor: null,
-    hoverRoom: null,
     toast: null,
-    webgl: false,
-    scene3d: false,
     fiscalYearLabel: String(new Date().getFullYear()),
-    transition: 'none',
     search: '',
     sidebarOpen: prefs.sidebarOpen,
-    barOpen: prefs.barOpen,
-    barTab: 'tasks',
-    quality: prefs.quality,
-    sceneReady: false,
-    sceneError: null,
-    cameraBusy: false,
     flyout: null,
     deletion: null,
     switching: null,
@@ -320,10 +264,7 @@ export const useStore = create<Store>((set, get) => ({
     if (!state.session.testMode && testModeAsked()) askTestMode(false);
     const entity = keep ? state.entities.find((e) => e.id === ui.entityId) : defaultEntity(state);
     const fiscalYearLabel = loadedAt ? ui.fiscalYearLabel : state.fiscalYears.find((f) => f.entityId === entity?.id && state.today >= f.start && state.today <= f.end)?.label ?? ui.fiscalYearLabel;
-    const scene3d = state.session.view3d === true;
-    const view: View = !(scene3d && webgl) ? 'flat' : loadedAt ? ui.view : prefs.flat ? 'flat' : 'tower';
-    set({ state, loadedAt: data.loadedAt, version: data.version, marks: data.marks ?? get().marks, ui: { ...ui, entityId: entity?.id ?? null, fiscalYearLabel, scene3d, webgl: scene3d && webgl, view, switching: null } });
-    if (!loadedAt && scene3d && !webgl && !isPhoneOrTablet()) get().toast('info', get().t('no_webgl'));
+    set({ state, loadedAt: data.loadedAt, version: data.version, marks: data.marks ?? get().marks, ui: { ...ui, entityId: entity?.id ?? null, fiscalYearLabel, switching: null } });
   },
   refreshIfChanged: () => {
     if (pending > 0 || checking) return;
@@ -346,18 +287,17 @@ export const useStore = create<Store>((set, get) => ({
   },
   setUi: (patch) => {
     set((s) => ({ ui: { ...s.ui, ...patch } }));
-    if ('quality' in patch || 'sidebarOpen' in patch || 'barOpen' in patch || 'view' in patch) savePrefs(get().ui);
+    if ('sidebarOpen' in patch) savePrefs(get().ui);
   },
-  goTower: () => set((s) => ({ ui: { ...s.ui, view: s.ui.view === 'flat' ? 'flat' : 'tower', room: null, tab: null, focusRoom: null, hoverRoom: null, archiveId: null, rackFocus: false, transition: 'to-tower' } })),
+  goTower: () => set((s) => ({ ui: { ...s.ui, room: null, tab: null, archiveId: null } })),
   goHome: () => {
     const home = homeEntityId(get().state);
     if (home && home !== get().ui.entityId) get().goFloor(home);
     get().goTower();
   },
-  goFloor: (entityId) => set((s) => ({ ui: { ...s.ui, view: s.ui.view === 'flat' ? 'flat' : 'floor', entityId, room: null, tab: null, focusRoom: null, hoverFloor: null, archiveId: null, rackFocus: false, transition: 'to-floor' } })),
-  openRoom: (room, tab = null) => set((s) => ({ ui: { ...s.ui, room, tab, focusRoom: room && !MODULE_ONLY.includes(room) ? room : s.ui.focusRoom, hoverRoom: null, rackFocus: room === 'archives' ? s.ui.rackFocus : false, focusTaskId: room === 'tasks' ? s.ui.focusTaskId : null, focusEngagementId: room === 'missions' ? s.ui.focusEngagementId : null } })),
-  focusRoom: (room) => set((s) => ({ ui: { ...s.ui, focusRoom: room, rackFocus: false, archiveId: room === 'clients' ? s.ui.archiveId : null } })),
-  openArchive: (archiveId, focus = true) => set((s) => ({ ui: { ...s.ui, archiveId, room: archiveId || s.ui.room === 'archives' ? 'archives' : s.ui.room, rackFocus: focus && s.ui.view === 'floor' ? true : s.ui.rackFocus, focusRoom: s.ui.view === 'floor' ? 'clients' : s.ui.focusRoom } })),
+  goFloor: (entityId) => set((s) => ({ ui: { ...s.ui, entityId, room: null, tab: null, archiveId: null } })),
+  openRoom: (room, tab = null) => set((s) => ({ ui: { ...s.ui, room, tab, focusTaskId: room === 'tasks' ? s.ui.focusTaskId : null, focusEngagementId: room === 'missions' ? s.ui.focusEngagementId : null } })),
+  openArchive: (archiveId) => set((s) => ({ ui: { ...s.ui, archiveId, room: archiveId || s.ui.room === 'archives' ? 'archives' : s.ui.room } })),
   setLang: (lang) => {
     set((s) => ({ ui: { ...s.ui, lang }, t: makeT(lang) }));
   },
@@ -366,10 +306,6 @@ export const useStore = create<Store>((set, get) => ({
     get().toast('info', get().ui.lang === 'fr' ? 'Votre compte et vos accès ERP viennent de BUMEX One.' : 'Your account and ERP access come from BUMEX One.');
   },
   askDeletion: (d) => set((s) => ({ ui: { ...s.ui, deletion: d } })),
-  setQuality: (patch) => {
-    set((s) => ({ ui: { ...s.ui, quality: { ...s.ui.quality, ...patch } } }));
-    savePrefs(get().ui);
-  },
   // [bumex-one] Reads the database again.
   reset: () => {
     void reload().then((ok) => get().toast(ok ? 'ok' : 'error', get().ui.lang === 'fr' ? (ok ? 'Données rechargées' : 'Serveur injoignable') : ok ? 'Data reloaded' : 'Server unreachable'));
@@ -386,9 +322,6 @@ export const useStore = create<Store>((set, get) => ({
 export function useT() {
   return useStore((s) => s.t);
 }
-
-// Which 3D room a module lives in (the camera focuses there when the module opens from the sidebar).
-export const MODULE_ROOM: Partial<Record<Room, Room>> = { archives: 'clients', tasks: 'missions', reports: 'accounting' };
 
 // [bumex-one] Entering or leaving the test floor, from wherever the floor is chosen (the rail, the tower, the search…),
 // switches the session's mode (0013): the state is read again in the new mode, under an overlay (App.tsx), so no

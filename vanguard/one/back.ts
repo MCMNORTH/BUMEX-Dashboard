@@ -93,11 +93,7 @@ export function useRoomHistory() {
       if (keyOf(target) !== keyOf({ entityId: s.ui.entityId, room: s.ui.room, tab: s.ui.tab }) || (s.ui.tab ?? null) !== target.tab) {
         restoring = true;
         try {
-          if (s.ui.view === 'flat') s.setUi({ entityId: target.entityId ?? s.ui.entityId, room: target.room, tab: target.tab });
-          else {
-            if (target.entityId && target.entityId !== s.ui.entityId) s.goFloor(target.entityId);
-            s.openRoom(target.room, target.tab);
-          }
+          s.setUi({ entityId: target.entityId ?? s.ui.entityId, room: target.room, tab: target.tab });
         } finally {
           restoring = false;
         }

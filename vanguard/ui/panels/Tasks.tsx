@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { taskStats, createTask, startTask, completeTask, reopenTask, addDays, fmtDate, daysBetween, type Id, type Task, type TaskPriority } from '@bumex/domain';
-import { useStore, MODULE_ROOM } from '../../store';
+import { useStore } from '../../store';
 import type { Room } from '../../i18n';
 import { Tabs, Chip, Field, D, Icon, DeleteButton } from '../common';
 import { Select } from '../Select';
@@ -34,7 +34,6 @@ export function TasksPanel({ entityId, initialTab }: { entityId: Id; initialTab?
   const openLinked = (task: Task) => {
     const room = (task.module === 'closing' ? 'accounting' : task.module) as Room;
     if (task.engagementId) setUi({ focusEngagementId: task.engagementId });
-    if (ui.view === 'floor') { const target = MODULE_ROOM[room] ?? room; if (!['tasks', 'reports', 'settings', 'penthouse'].includes(target as string)) useStore.getState().focusRoom(target as string); }
     openRoom(room, task.module === 'closing' ? 'closing' : null);
   };
   return (

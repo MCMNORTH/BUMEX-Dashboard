@@ -11,7 +11,7 @@ This repository is the current Next.js application. BUMEX One's former pages wer
 - **Missions and teams:** clients, contracts, milestones, calendars, planning, workload, and weekly timesheets with manager review.
 - **ERP:** accounting, sales, purchases, banking, loans, fixed assets, tax, payroll, reports, and physical archives. Earlier BUMEX One finance records remain available as a read-only archive.
 - **Administration:** invitations, password recovery, roles, entity and module permissions, notifications, and audit history.
-- **Navigation:** flat pages by default; an optional 3D office building represents entities as floors and modules as rooms. Phones and tablets use the flat interface, with responsive navigation and home-screen installation support.
+- **Navigation:** pages, one per module, with the entities as floors in the sidebar. The optional 3D building was retired on 2026-11-28 (kept under the git tag `vault/3d-building`). Phones and tablets get responsive navigation and home-screen installation support.
 - **Interface:** Fluent 2 (as in Microsoft 365 and Dynamics 365) with the BUMEX navy as the brand colour, 2 px corners and compact controls, in light and dark themes; each person picks light, dark, or their system's theme (Settings, the account menu, or the title bar).
 - **Test floor:** a separately granted testing entity. Entering it switches the database session into test mode; real and test records stay apart, and test activity does not send email.
 
@@ -21,7 +21,6 @@ This repository is the current Next.js application. BUMEX One's former pages wer
 | --- | --- |
 | Application | Next.js 16 App Router, React 19, TypeScript |
 | Interface | Tailwind CSS 4, Vanguard CSS, Zustand, Radix UI, dnd-kit |
-| Optional 3D view | Three.js, React Three Fiber, Drei, postprocessing |
 | Authentication | Firebase Auth, verified server-side through an HTTP-only session cookie |
 | Business data | PostgreSQL, using the `erp` and `work` schemas |
 | File storage | Firebase Storage; document metadata lives in PostgreSQL |
@@ -44,7 +43,7 @@ Supabase is no longer the application's backend. Firestore is also no longer rea
 | `app/` | Routes, authentication pages, server actions, and API handlers |
 | `components/vanguard/` | Next.js shell, client loading, and Vanguard initialization |
 | `vanguard/one/` | Integrated work screens: missions, tickets, time, people, clients, permissions, and more |
-| `vanguard/ui/`, `vanguard/three/` | ERP panels, shared controls, and the optional 3D building |
+| `vanguard/ui/` | ERP panels and shared controls |
 | `vanguard/store.ts` | Client state, navigation, queued ERP changes, and refresh logic |
 | `lib/erp/engine/` | TypeScript domain engine for accounting and ERP modules |
 | `lib/erp/vanguard/` | State loading, command recording/replay, persistence, and room-specific actions |

@@ -1,22 +1,13 @@
-import { Suspense, lazy } from 'react';
 import { useStore } from './store';
 import { Header } from './ui/Header';
 import { Sidebar } from './ui/Sidebar';
-import { CommandBar } from './ui/CommandBar';
-import { TowerHud, FloorHud } from './ui/Hud';
-import { RackHud } from './ui/RackHud';
-import { Sheet, FlatLayout } from './ui/Rooms';
+import { FlatLayout } from './ui/Rooms';
 import { DeleteDialog } from './ui/common';
-import { Sk } from './one/skeleton'; // [bumex-one] the loading shimmer (2026-11-20)
 import { AskHost } from './one/ask'; // [bumex-one] the questions in Fluent's dialog, not the browser's (2026-11-20)
 import { TicketMenuHost } from './one/TicketMenu'; // [bumex-one] a ticket's menu on a right click, anywhere (2026-11-22)
 import { useRoomHistory } from './one/back'; // [mobile] Back goes back one screen
 import { PhoneNav } from './one/PhoneNav'; // [mobile]
 import { useScreen } from './one/screen'; // [mobile]
-import emblemImage from './assets/emblem.png'; // [bumex-one] Next imports images as objects
-const emblem = emblemImage.src;
-
-const Scene = lazy(() => import('./three/Scene').then((m) => ({ default: m.Scene })));
 
 function Toast() {
   const toast = useStore((s) => s.ui.toast);
@@ -43,45 +34,17 @@ function ModeSwitch() {
   );
 }
 
-// [bumex-one] the scene's place under Fluent's shimmer while the 3D engine loads (one/skeleton.tsx, 2026-11-20)
-function SceneFallback() {
-  const fr = useStore((s) => s.ui.lang !== 'en');
-  return (
-    <div className="sk-scene" role="status" aria-busy="true">
-      <Sk />
-      <div className="sk-scene-cap"><img src={emblem} alt="" />{fr ? 'Chargement du moteur 3D…' : 'Loading the 3D engine…'}</div>
-    </div>
-  );
-}
-
+// [bumex-one] The pages only: the 3D building (the tower, the floors, the command bar, the shelf mode) was retired on
+// 2026-11-28, kept under the git tag vault/3d-building; what only it showed is on the Overview page.
 export function App() {
-  const view = useStore((s) => s.ui.view);
-  const room = useStore((s) => s.ui.room);
-  const webgl = useStore((s) => s.ui.webgl);
-  const barOpen = useStore((s) => s.ui.barOpen);
-  const rackFocus = useStore((s) => s.ui.rackFocus);
-  const flat = view === 'flat' || !webgl;
   useRoomHistory();
   const { phone } = useScreen();
-  const shelfMode = view === 'floor' && rackFocus; // the rack fills the screen; the archive table is one click away
   return (
     <div className="app">
       <Header />
       <div className="main">
         <Sidebar />
-        {flat ? (
-          <FlatLayout />
-        ) : (
-          <div className={`stage with-bar ${barOpen ? 'bar-open' : ''}`}>
-            <Suspense fallback={<SceneFallback />}>
-              <Scene />
-            </Suspense>
-            {view === 'tower' ? <TowerHud /> : (!room || shelfMode) && <FloorHud />}
-            {shelfMode && <RackHud />}
-            {room && !shelfMode && <Sheet />}
-            <CommandBar />
-          </div>
-        )}
+        <FlatLayout />
       </div>
       {phone && <PhoneNav />}
       <DeleteDialog />
