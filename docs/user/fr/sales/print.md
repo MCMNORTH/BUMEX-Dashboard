@@ -24,7 +24,10 @@ La page montre l'en-tête de l'étage, le client, les lignes, les totaux, le mon
 ![La page de la facture, ouverte par son lien](shot:sales-public-page)
 
 > [!warn] Attention
-> Le lien n'expire pas et s'ouvre sans compte, y compris pour un brouillon (titré *brouillon*). Ne l'envoyez qu'au client concerné. La page ne montre que cette facture.
+> - Le lien s'ouvre sans compte : ne l'envoyez qu'au client concerné. La page ne montre que cette facture.
+> - Un **brouillon** n'a ni lien ni code QR : sa page affiche *Facture non disponible*. **Imprimer / PDF** l'imprime depuis Vanguard.
+> - Le lien reste valable tant que la facture est due, puis 365 jours après son dernier mouvement (échéance, relance, encaissement, avoir) ; ensuite la page affiche *Lien expiré*.
+> - Une facture qui porte un avoir l'annonce en tête de page ; entièrement créditée, elle est titrée *Annulée*.
 
 ## Voir aussi
 

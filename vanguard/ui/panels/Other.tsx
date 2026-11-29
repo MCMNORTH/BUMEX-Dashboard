@@ -19,7 +19,8 @@ export function MissionsPanel({ entityId, initialTab }: { entityId: Id; initialT
   const { state, t } = useStore();
   const say = useSay(); // [bumex-one]
   const [tab, setTab] = useState<MissionsTab>((initialTab as MissionsTab) || 'board');
-  useEffect(() => { if (initialTab) setTab(initialTab as MissionsTab); }, [initialTab]);
+  // [bumex-one] the tab cleared (Back, Escape: one/back.ts) closes a mission's page, back to the list
+  useEffect(() => { if (initialTab) setTab(initialTab as MissionsTab); else setTab((was) => (was.startsWith('mission:') ? 'board' : was)); }, [initialTab]);
   const cal = planningCalendar(state, entityId, state.today, 1);
   const tabs = [
     { id: 'board' as MissionsTab, label: 'Missions' },

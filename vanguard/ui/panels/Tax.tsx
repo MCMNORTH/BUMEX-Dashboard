@@ -250,9 +250,10 @@ function Rules({ entityId }: { entityId: Id }) {
   const vatCodes = state.taxCodes.filter((x) => x.entityId === entityId && x.kind === 'vat');
   const rules = state.taxRules.filter((r) => r.entityId === entityId);
   const find = (regime: CounterpartyRegime | null, cat: string | null) => rules.find((r) => r.regime === regime && r.serviceCategory === cat);
-  const set = (regime: CounterpartyRegime | null, cat: string | null, taxCodeId: string) => { if (taxCodeId) apply((s) => setTaxRule(s, { entityId, regime, serviceCategory: cat, taxCodeId }), say('Règle enregistrée', 'Rule saved')); };
+  // [bumex-one] "— (inherits)" clears the cell (the rule removed: the line inherits from the level above)
+  const set = (regime: CounterpartyRegime | null, cat: string | null, taxCodeId: string) => { if (taxCodeId) apply((s) => setTaxRule(s, { entityId, regime, serviceCategory: cat, taxCodeId }), say('Règle enregistrée', 'Rule saved')); else if (find(regime, cat)) apply((s) => setTaxRule(s, { entityId, regime, serviceCategory: cat, taxCodeId: null }), say('Règle retirée : la cellule hérite', 'Rule removed: the cell inherits')); };
   // [bumex-one] Cell: an inner component; its text uses the `say` of Rules (no hook here)
-  const Cell = ({ regime, cat }: { regime: CounterpartyRegime | null; cat: string | null }) => { const r = find(regime, cat); return <td><Select className="in" value={r?.taxCodeId ?? ''} onChange={(e) => set(regime, cat, e.target.value)}><option value="">{say('— (hérite)', '— (inherits)')}</option>{vatCodes.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.rate * 100} %</option>)}</Select></td>; };
+  const Cell = ({ regime, cat }: { regime: CounterpartyRegime | null; cat: string | null }) => { const r = find(regime, cat); return <td><Select className="in" value={r?.taxCodeId ?? ''} onChange={(e) => set(regime, cat, e.target.value)}><option value="">{say('— (hérite)', '— (inherits)')}</option>{vatCodes.map((c) => <option key={c.id} value={c.id}>{c.code} · {Math.round(c.rate * 10000) / 100} %</option>)}</Select></td>; };
   return (
     <>
       <WideNote />{/* [mobile] */}

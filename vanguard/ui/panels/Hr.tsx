@@ -3,11 +3,13 @@ import {
   headcount, addEmployee, updateEmployee, simulatePayroll, postPayroll, payrollStatement, payrollRulesFor, setPayrollRules, computePayLine, CATEGORY_FR, planningCalendar, accountBalance, effectiveExemptions,
   fmt, r2, parseAmount, type Id, type Employee, type EmployeeCategory, type PayrollRules, type PayrollRegime,
   canUseModule, // [bumex-one]
+  cancelPayroll, canPost, // [bumex-one] 0023
 } from '@bumex/domain';
 import { useStore } from '../../store';
 import { Tabs, Field, Chip, D, Money, DeleteButton, downloadXlsx, entryRef } from '../common';
 import { People } from '../../one/People'; // [bumex-one] BUMEX One's team, for everyone
 import { useSay } from '../../one/say'; // [bumex-one]
+import { textAsk } from '../../one/ask'; // [bumex-one] 0023: a payroll cancelled
 // [bumex-one] bilingual: every text follows the person's language, say('français', 'English') (vanguard/one/say.ts, 2026-11-21)
 
 type Tab = 'people' | 'employees' | 'sheet' | 'headcount' | 'payroll' | 'statements' | 'rules'; // [bumex-one] people
@@ -51,7 +53,7 @@ export function HrPanel({ entityId, initialTab }: { entityId: Id; initialTab?: s
       <div className="sheet-body">
         {tab === 'people' && <People key={personId ?? ''} entityId={entityId} onOpen={open} personId={personId} />}
         {tab === 'employees' && <Employees entityId={entityId} onOpen={open} />}
-        {tab === 'sheet' && <Sheet entityId={entityId} employeeId={employeeId} onSaved={(id) => setEmployeeId(id)} />}
+        {tab === 'sheet' && hrModule && <Sheet entityId={entityId} employeeId={employeeId} onSaved={(id) => setEmployeeId(id)} />}
         {tab === 'headcount' && <HeadcountView entityId={entityId} />}
         {tab === 'payroll' && <Payroll entityId={entityId} />}
         {tab === 'statements' && <Statements entityId={entityId} />}
@@ -227,6 +229,9 @@ function Payroll({ entityId }: { entityId: Id }) {
   const emp = (id: Id) => state.employees.find((e) => e.id === id);
   const entity = state.entities.find((e) => e.id === entityId)!;
   const entry = posted?.journalEntryId ? state.entries.find((e) => e.id === posted.journalEntryId) : undefined;
+  // [bumex-one] 0023: a month posted with a mistake is cancelled (its entry reversed), then posted again
+  const cancelled = state.payrollRuns.filter((r) => r.entityId === entityId && r.month === month && r.status === 'reversed');
+  const cancel = () => { if (!posted) return; void textAsk({ title: say(`Annuler la paie ${month}`, `Cancel the ${month} payroll`), message: say(`L'écriture ${entryRef(state, entry)} est extournée à sa date ; le mois peut ensuite être comptabilisé à nouveau, avec les fiches corrigées.`, `Entry ${entryRef(state, entry)} is reversed at its date; the month can then be posted again, with the corrected records.`), label: say("Motif de l'annulation", 'Reason for the cancellation'), required: true, confirm: say('Annuler la paie', 'Cancel the payroll'), danger: true }).then((reason) => { if (reason) apply((s) => cancelPayroll(s, entityId, month, reason), say(`Paie ${month} annulée`, `Payroll ${month} cancelled`)); }); };
   const exportXlsx = () => sim && downloadXlsx(`paie-${entity.code}-${month}.xlsx`, [{ name: `Paie ${month}`, rows: [['Matricule', 'Collaborateur', 'Brut', `${rules.labels.social} salarié`, `${rules.labels.health} salarié`, 'Base imposable', rules.labels.tax, 'Net', `${rules.labels.social} employeur`, `${rules.labels.health} employeur`], ...sim.lines.map((l) => [emp(l.employeeId)?.code ?? '', `${emp(l.employeeId)?.firstName ?? ''} ${emp(l.employeeId)?.lastName ?? ''}`, l.gross, l.cnssEmployee, l.cnamEmployee, l.taxable, l.its, l.net, l.cnssEmployer, l.cnamEmployer]), ['', 'Total', sim.totals.gross, sim.totals.cnssEmployee, sim.totals.cnamEmployee, '', sim.totals.its, sim.totals.net, sim.totals.cnssEmployer, sim.totals.cnamEmployer]] }], toast);
   const t = sim?.totals;
   return (
@@ -264,6 +269,8 @@ function Payroll({ entityId }: { entityId: Id }) {
               <button className="btn primary" style={{ marginTop: 10, width: '100%', justifyContent: 'center' }} disabled={!sim || !sim.lines.length} onClick={() => apply((s) => postPayroll(s, entityId, month, date || undefined), say(`Paie ${month} comptabilisée`, `Payroll ${month} posted`))}>{say('Comptabiliser la paie', 'Post payroll')} {month}</button>
             </>
           )}
+          {posted && canPost(state) && <button className="btn" style={{ marginTop: 10, width: '100%', justifyContent: 'center' }} onClick={cancel}>{say('Annuler la paie', 'Cancel the payroll')} {month}</button>}
+          {cancelled.map((r) => <div key={r.id} className="small muted" style={{ marginTop: 8 }}>{say(`Paie annulée : écriture ${entryRef(state, state.entries.find((e) => e.id === r.journalEntryId))} extournée.`, `Payroll cancelled: entry ${entryRef(state, state.entries.find((e) => e.id === r.journalEntryId))} reversed.`)}</div>)}
           {entry && (
             <>
               <h2 style={{ marginTop: 12 }}>{say('Écriture', 'Journal entry')} {entryRef(state, entry)}</h2>
@@ -308,7 +315,7 @@ function Statements({ entityId }: { entityId: Id }) {
       </div>
       <aside className="side">
         <div className="card">
-          <h2>{say('Restant dû (soldes des comptes)', 'Outstanding (account balances)')}</h2>
+          <h2>{say('Restant dû au', 'Outstanding on')} <D iso={state.today} /> {say('(soldes des comptes)', '(account balances)')}</h2>
           <div className="kv">{due.map((d) => <span key={d.l} style={{ display: 'contents' }}><span className="k">{say(d.l, d.en)}{d.b ? <span className="mono muted"> · {d.b.acc.code}</span> : ''}</span><Money v={d.b?.balance ?? 0} /></span>)}</div>
           <div className="small muted" style={{ marginTop: 8 }}>{say(`Déclaration ${rules.labels.social} / ${rules.labels.health} : part salariale + part patronale du mois ; ${rules.labels.tax} : montant retenu. Les soldes ci-dessus baissent avec les règlements saisis en trésorerie.`, `${rules.labels.social} / ${rules.labels.health} return: employee share + employer share for the month; ${rules.labels.tax}: amount withheld. The balances above go down as payments are entered in Treasury.`)}</div>
         </div>

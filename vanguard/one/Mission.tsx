@@ -36,7 +36,7 @@ const HEALTH: Record<string, [string, string, 'good' | 'warn' | 'crit']> = {
   at_risk: ['À risque', 'At risk', 'crit'],
   delayed: ['En retard', 'Delayed', 'crit'],
 };
-const BREAKDOWN: [keyof ProjectView['project']['statusBreakdown'], string, string][] = [['backlog', 'En attente', 'Backlog'], ['todo', 'À faire', 'To do'], ['in_progress', 'En cours', 'In progress'], ['review', 'En revue', 'Review'], ['blocked', 'Bloqué', 'Blocked'], ['done', 'Terminé', 'Done']];
+const BREAKDOWN: [keyof ProjectView['project']['statusBreakdown'], string, string][] = [['backlog', 'En attente', 'Backlog'], ['todo', 'À faire', 'To do'], ['in_progress', 'En cours', 'In progress'], ['review', 'En revue', 'In review'], ['blocked', 'Bloqué', 'Blocked'], ['done', 'Terminé', 'Done']];
 const NO_DUE_DATE = '9999-12-31';
 const dmy = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—');
 const pair = <T extends string>(list: [T, string, string][], key: string, say: Say) => {

@@ -2,6 +2,7 @@
 
 import { requireRouteAccess } from "@/lib/auth/server";
 import { getOverviewDashboardData, getSignOffTickets, type OverviewDashboardData } from "@/lib/overview/service";
+import { nextDeadlines } from "@/lib/overview/upcoming";
 import { getTickets } from "@/lib/tickets/service";
 import { asPerson, select } from "@/lib/work/db";
 import { loadOf, type Load } from "@/lib/work/load";
@@ -20,7 +21,9 @@ export type MyDayData = Pick<OverviewDashboardData, "unavailable" | "attentionPr
 
 export async function myDayAction(): Promise<MyDayData> {
   const auth = await requireRouteAccess("overview");
-  const data = await getOverviewDashboardData(auth.role, auth.profile.id);
+  // without the finance (the ERP keeps the books now): its deadlines are not read, so they never take the places of
+  // the missions' and tickets' in the list of eight (lib/overview/upcoming.ts)
+  const data = await getOverviewDashboardData(auth.role, auth.profile.id, { finance: false });
   return {
     unavailable: data.unavailable,
     kpis: {
@@ -33,7 +36,7 @@ export async function myDayAction(): Promise<MyDayData> {
     attentionTickets: data.attentionTickets,
     myTickets: data.myTickets,
     signOff: data.signOff,
-    upcoming: data.upcoming.filter((item) => item.kind === "project" || item.kind === "ticket"),
+    upcoming: nextDeadlines(data.upcoming, ["project", "ticket"]),
     workload: data.workload,
     me: auth.profile.id,
   };
@@ -72,7 +75,7 @@ export async function myWorkAction(): Promise<MyWorkData> {
         tx,
         `select n.id, n.type, n.title, n.body, n.subject_type as "subjectType", n.subject_id as "subjectId", n.created_at as at
            from work.notification n
-          where n.user_id = $1 and not n.is_read and n.archived_at is null and n.type in ('mention', 'comment')
+          where n.user_id = $1 and not n.is_read and n.archived_at is null and n.type in ('mention', 'comment') -- a ticket created or changed is a 'status_change' (0026)
           order by n.created_at desc limit 12`,
         [me],
       ),

@@ -6,10 +6,24 @@ import type { InvoiceSheetData } from "@/vanguard/one/InvoiceSheet";
 // An invoice read by its link (its QR code, /i/<token>, migration 0018), for anyone who has the link: the invoice, its
 // lines, its entity's letterhead, its customer and the bank printed on it, nothing else. The token is a random uuid
 // per invoice; the server reads for nobody in particular ("invoice-link"), every entity visible, like an invitation.
+// What the link serves (2026-11-29; it served any invoice, drafts included, forever):
+// - a draft: nothing of it ("not issued yet"): a draft is not an invoice sent to anyone;
+// - an issued invoice (validated, posted, paid) while it is still owed, then for a year after its last event (its due
+//   date, its last reminder, receipt or credit note): after that, "this link has expired";
+// - its credit notes, so the page says when it was cancelled or reduced by one.
+// The token stays the uuid the QR codes already printed carry (a signed token would need a secret the browser that
+// draws the QR code does not have, and would break every invoice already sent); the expiry is checked here, server side.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type LinkedInvoice = { data: Omit<InvoiceSheetData, "url">; customerCountry: string | null };
+export const LINK_VALIDITY_DAYS = 365;
+
+export type LinkedCredit = { notes: { number: string; date: string; ttc: number }[]; ttc: number; full: boolean };
+export type LinkedInvoice = { data: Omit<InvoiceSheetData, "url">; customerCountry: string | null; credit?: LinkedCredit };
+export type InvoiceLink = { kind: "invoice"; invoice: LinkedInvoice } | { kind: "draft" } | { kind: "expired"; until: string };
+
+const isoToday = () => new Date().toISOString().slice(0, 10);
+const plusDays = (iso: string, days: number) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
 
 type InvoiceRow = {
   id: string; entity_id: string; number: string | null; status: string; date: string; due_date: string; currency: string; payment_mode: string;
@@ -18,19 +32,26 @@ type InvoiceRow = {
   e_name: string; e_country: string; e_address: string | null; e_phone: string | null; e_fax: string | null; e_email: string | null; e_web: string | null;
   e_nif: string | null; e_capital: number | null; e_capital_currency: string | null; e_logo: string | null;
   c_name: string; c_address: string | null; c_nif: string | null; c_country: string | null;
+  paid: number; last_event: string;
 };
 type LineRow = { line_no: number; description: string; quantity: number; unit_price: number; tax_rate: number | null; line_ht: number; wht_rate: number | null };
 type BankRow = { bank_name: string | null; account_holder: string | null; iban: string | null; bic: string | null; account_number: string | null; rib: string | null };
 
 const opt = <T,>(v: T | null | undefined) => (v === null || v === undefined || v === "" ? undefined : v);
 
-export async function findInvoiceByLink(token: string): Promise<LinkedInvoice | null> {
+export async function findInvoiceLink(token: string): Promise<InvoiceLink | null> {
   if (typeof token !== "string" || !UUID.test(token) || !isErpDatabaseConfigured()) return null;
-  return withErpSystemSession("invoice-link", (tx) => readInvoiceByLink(tx, token));
+  return withErpSystemSession("invoice-link", (tx) => readInvoiceLink(tx, token));
+}
+
+// the invoice itself, when its link serves it (none: unknown, a draft, expired)
+export async function readInvoiceByLink(tx: ErpTransaction, token: string, today?: string): Promise<LinkedInvoice | null> {
+  const link = await readInvoiceLink(tx, token, today);
+  return link?.kind === "invoice" ? link.invoice : null;
 }
 
 // in a system session (erp.open_system_session)
-export async function readInvoiceByLink(tx: ErpTransaction, token: string): Promise<LinkedInvoice | null> {
+export async function readInvoiceLink(tx: ErpTransaction, token: string, today = isoToday()): Promise<InvoiceLink | null> {
   if (typeof token !== "string" || !UUID.test(token)) return null;
   const [inv] = await tx.query<InvoiceRow>(
     `select i.id, i.entity_id, i.number, i.status::text as status, i.invoice_date::text as date, i.due_date::text as due_date, i.currency::text as currency,
@@ -40,7 +61,11 @@ export async function readInvoiceByLink(tx: ErpTransaction, token: string): Prom
             coalesce(i.net_payable, i.total_ttc)::float8 as net_payable, i.bank_account_id, i.withholding_code_id,
             e.name as e_name, e.country::text as e_country, e.address_lines as e_address, e.phone as e_phone, e.fax as e_fax, e.email as e_email,
             e.web as e_web, e.nif as e_nif, e.capital_amount::float8 as e_capital, e.capital_currency::text as e_capital_currency, e.logo_url as e_logo,
-            c.name as c_name, c.nif as c_nif, c.country::text as c_country,
+            c.name as c_name, c.nif as c_nif, c.country::text as c_country, coalesce(i.amount_paid_txn, 0)::float8 as paid,
+            greatest(i.due_date, i.last_dunning_date,
+                     (select max(p.payment_date) from erp.allocation a join erp.customer_payment p on p.id = a.payment_id
+                       where a.side = 'ar' and a.document_id = i.id),
+                     (select max(n.note_date) from erp.credit_note n where n.original_invoice_id = i.id and n.status <> 'cancelled'))::text as last_event,
             coalesce(nullif(trim(c.address_lines), ''),
                      (select nullif(concat_ws(E'\\n', nullif(trim(w.address), ''), nullif(trim(w.city), '')), '') from work.client w where w.id = c.client_id)) as c_address
        from erp.sales_invoice i
@@ -50,6 +75,16 @@ export async function readInvoiceByLink(tx: ErpTransaction, token: string): Prom
     [token],
   );
   if (!inv) return null;
+  if (inv.status === "draft") return { kind: "draft" };
+  const owed = inv.status !== "cancelled" && inv.net_payable - inv.paid > 0.004;
+  const until = plusDays(inv.last_event, LINK_VALIDITY_DAYS);
+  if (!owed && today > until) return { kind: "expired", until };
+  const credits = await tx.query<{ number: string | null; date: string; ttc: number }>(
+    `select number, note_date::text as date, total_ttc::float8 as ttc from erp.credit_note
+      where original_invoice_id = $1 and status <> 'cancelled' order by note_date, created_at`,
+    [inv.id],
+  );
+  const creditTtc = Math.round(credits.reduce((a, c) => a + c.ttc, 0) * 100) / 100;
   const lines = await tx.query<LineRow>(
     `select line_no, description, quantity::float8 as quantity, unit_price::float8 as unit_price, tax_rate_snapshot::float8 as tax_rate, line_ht::float8 as line_ht,
             withholding_rate::float8 as wht_rate
@@ -78,7 +113,7 @@ export async function readInvoiceByLink(tx: ErpTransaction, token: string): Prom
   );
   const data: LinkedInvoice["data"] = {
     number: opt(inv.number),
-    status: inv.status,
+    status: credits.length && creditTtc >= inv.total_ttc - 0.004 ? "cancelled" : inv.status, // credited in full: printed cancelled
     date: inv.date,
     dueDate: inv.due_date,
     currency: inv.currency,
@@ -100,5 +135,8 @@ export async function readInvoiceByLink(tx: ErpTransaction, token: string): Prom
       ? { bankName: bank.bank_name, accountHolder: opt(bank.account_holder), iban: opt(bank.iban), bic: opt(bank.bic), accountNumber: opt(bank.account_number), rib: opt(bank.rib) }
       : undefined,
   };
-  return { data, customerCountry: inv.c_country };
+  const credit: LinkedCredit | undefined = credits.length
+    ? { notes: credits.map((c) => ({ number: c.number ?? "", date: c.date, ttc: c.ttc })), ttc: creditTtc, full: creditTtc >= inv.total_ttc - 0.004 }
+    : undefined;
+  return { kind: "invoice", invoice: { data, customerCountry: inv.c_country, credit } };
 }

@@ -3,7 +3,7 @@ import { addTicketLinkAction, removeTicketLinkAction, searchTicketsAction, ticke
 import { ARCHIVED_STAGE_VALUE, evaluateTransition, findStage, getActiveStages, getCompletedStage, getCompletionRule, getSignOffStage, missingEstimate } from '@/lib/tickets/workflow';
 import { EstimateAsk } from './EstimateAsk';
 import { moveTicketStageAction, removeTicketAction, updateTicketFieldAction, type TicketField, createSubtaskAction, toggleSubtaskAction, renameSubtaskAction, setSubtaskOwnerAction, setSubtaskDueDateAction, reorderSubtasksAction, deleteSubtaskAction } from '@/app/(app)/tickets/actions';
-import { changeDocumentAction, saveDocumentAction } from '@/app/(app)/documents/actions';
+import { attachToTicketAction, removeTicketAttachmentAction } from '@/app/(app)/documents/actions';
 import { remainingHours } from '@/lib/work/load';
 import { useStore } from '../store';
 import { Icon } from '../ui/common';
@@ -11,7 +11,7 @@ import { Select, Suggest } from '../ui/Select';
 import { PRIORITY, TYPES, reload } from './Tasks';
 import { type Result, type Run, type Say } from './Conversation';
 import { useSay } from './say';
-import { ticketMenu } from './TicketMenu';
+import { openTicket, ticketMenu } from './TicketMenu';
 import { Markdown } from './markdown';
 import { LINK_WORDS, ago } from './ticket-history';
 import { TicketActivity } from './TicketActivity';
@@ -83,15 +83,16 @@ export function TicketPanel({ id, onClose, backLabel }: { id: string; onClose: (
 
   const { ticket } = view;
   const setField = (field: TicketField, value: string | string[] | null, done?: string) => run(() => updateTicketFieldAction(ticket.id, field, value), done);
-  const attach = async (files: FileList | null) => {
+  // picked or dropped files, one by one, as the ticket's attachments: whoever may attach to the ticket (its assignee,
+  // its reporter, the mission's managers, an admin) without the Documents area (documents/actions.ts)
+  const attach = async (files: FileList | File[] | null) => {
     const list = [...(files ?? [])];
-    if (!list.length) return;
+    if (!list.length || !view.canAttach) return;
     await run(async () => {
       for (const file of list) {
         const form = new FormData();
-        for (const [k, v] of Object.entries({ title: file.name.replace(/\.[^.]+$/, '') || file.name, description: '', document_type: 'other', related_type: 'task', related_id: ticket.id, visibility: 'internal' })) form.set(k, v);
         form.set('file', file);
-        const result = await saveDocumentAction(form);
+        const result = await attachToTicketAction(ticket.id, form);
         if (result.error) return result;
       }
     }, list.length > 1 ? say(`${list.length} pièces jointes ajoutées`, `${list.length} attachments added`) : say('Pièce jointe ajoutée', 'Attachment added'));
@@ -116,7 +117,7 @@ export function TicketPanel({ id, onClose, backLabel }: { id: string; onClose: (
           )}
           <Description view={view} busy={busy} say={say} onSave={(text) => setField('description', text)} />
           <SourceEmail view={view} say={say} />
-          <Attachments view={view} busy={busy} say={say} run={run} onAdd={() => fileRef.current?.click()} />
+          <Attachments view={view} busy={busy} say={say} run={run} onAdd={() => fileRef.current?.click()} onDrop={(files) => void attach(files)} />
           <Subtasks view={view} busy={busy} run={run} say={say} open={adding === 'subtask'} onOpened={() => setAdding(null)} />
           <Links view={view} busy={busy} run={run} say={say} open={adding === 'link'} onOpened={() => setAdding(null)} />
           <TicketActivity view={view} busy={busy} run={run} say={say} />
@@ -275,13 +276,26 @@ function SourceEmail({ view, say }: { view: TicketView; say: Say }) {
 
 const sizeText = (bytes: number | null, say: Say) => (!bytes ? '—' : bytes > 1048576 ? `${(bytes / 1048576).toFixed(1).replace('.', say(',', '.'))} ${say('Mo', 'MB')}` : `${Math.max(1, Math.round(bytes / 1024))} ${say('Ko', 'KB')}`);
 
-function Attachments({ view, busy, say, run, onAdd }: { view: TicketView; busy: boolean; say: Say; run: Run; onAdd: () => void }) {
+// files dragged from the computer (not text or a link dragged from the page)
+const hasFiles = (e: React.DragEvent) => [...e.dataTransfer.types].includes('Files');
+
+function Attachments({ view, busy, say, run, onAdd, onDrop }: { view: TicketView; busy: boolean; say: Say; run: Run; onAdd: () => void; onDrop: (files: File[]) => void }) {
   const [kind, setKind] = useState<'all' | 'images' | 'docs'>('all');
+  // files dropped anywhere on the section, the drop zone lit while they are over it (a counter: the children's
+  // enter and leave events come in pairs)
+  const [over, setOver] = useState(0);
   if (view.role === 'shareholder') return null;
+  const drop = view.canAttach && !busy ? {
+    onDragEnter: (e: React.DragEvent) => { if (hasFiles(e)) { e.preventDefault(); setOver((n) => n + 1); } },
+    onDragOver: (e: React.DragEvent) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } },
+    onDragLeave: (e: React.DragEvent) => { if (hasFiles(e)) setOver((n) => Math.max(0, n - 1)); },
+    onDrop: (e: React.DragEvent) => { if (!hasFiles(e)) return; e.preventDefault(); setOver(0); onDrop([...e.dataTransfer.files]); },
+  } : {};
   const isImage = (mime: string | null) => Boolean(mime?.startsWith('image/'));
   const shown = view.attachments.filter((a) => kind === 'all' || (kind === 'images') === isImage(a.mime));
   const date = (iso: string) => new Date(iso).toLocaleDateString(say('fr-FR', 'en-GB'), { day: '2-digit', month: 'short', year: 'numeric' });
   return (
+    <div className={`tk-attach ${over > 0 ? 'drop-over' : ''}`} {...drop}>
     <Section title={say('Pièces jointes', 'Attachments')} count={view.attachments.length}
       extra={<>
         {view.attachments.length > 0 && <div className="seg-mini">{(['all', 'images', 'docs'] as const).map((k) => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k === 'all' ? say('Tout', 'All') : k === 'images' ? say('Images', 'Images') : say('Documents', 'Documents')}</button>)}</div>}
@@ -296,15 +310,17 @@ function Attachments({ view, busy, say, run, onAdd }: { view: TicketView; busy: 
                 <td><a className="tk-file" href={`/api/documents/${a.id}/download`} target="_blank" rel="noreferrer"><span className={`ficon ${isImage(a.mime) ? 'img' : ''}`} aria-hidden="true" />{a.fileName ?? a.title}</a>{a.by && <span className="small muted"> · {a.by}</span>}</td>
                 <td className="small">{date(a.at)}</td>
                 <td className="num small">{sizeText(a.size, say)}</td>
-                <td className="num">{view.canAttach && <button className="btn sm ghost" disabled={busy} onClick={() => { void confirmAsk({ title: say(`Supprimer « ${a.fileName ?? a.title} » ?`, `Delete "${a.fileName ?? a.title}"?`), confirm: say('Supprimer', 'Delete'), danger: true }).then((ok) => { if (ok) void run(() => changeDocumentAction(a.id, 'delete'), say('Pièce jointe supprimée', 'Attachment deleted')); }); }} aria-label={say('Supprimer', 'Delete')}><Icon name="close" size={13} /></button>}</td>
+                <td className="num">{view.canAttach && <button className="btn sm ghost" disabled={busy} onClick={() => { void confirmAsk({ title: say(`Supprimer « ${a.fileName ?? a.title} » ?`, `Delete "${a.fileName ?? a.title}"?`), confirm: say('Supprimer', 'Delete'), danger: true }).then((ok) => { if (ok) void run(() => removeTicketAttachmentAction(a.id), say('Pièce jointe supprimée', 'Attachment deleted')); }); }} aria-label={say('Supprimer', 'Delete')}><Icon name="close" size={13} /></button>}</td>
               </tr>
             ))}
           </tbody>
         </table>
       ) : view.canAttach
-        ? <button className="tk-drop" onClick={onAdd}>{say('Déposez un fichier ici ou cliquez pour en ajouter', 'Drop a file here or click to add one')}</button>
+        ? <button className={`tk-drop ${over > 0 ? 'over' : ''}`} disabled={busy} onClick={onAdd}>{say('Déposez un fichier ici ou cliquez pour en ajouter', 'Drop a file here or click to add one')}</button>
         : <span className="small muted">{say('Aucune pièce jointe.', 'No attachment.')}</span>}
+      {view.canAttach && view.attachments.length > 0 && over > 0 && <div className="tk-drop over" aria-hidden="true">{say('Déposez les fichiers pour les joindre', 'Drop the files to attach them')}</div>}
     </Section>
+    </div>
   );
 }
 
@@ -361,7 +377,6 @@ function Subtasks({ view, busy, run, say, open, onOpened }: { view: TicketView; 
 const KINDS: [TicketLinkKind, 'out' | 'in'][] = [['blocks', 'out'], ['blocks', 'in'], ['relates', 'out'], ['action_item', 'out'], ['action_item', 'in'], ['duplicates', 'out'], ['duplicates', 'in']];
 
 function Links({ view, busy, run, say, open, onOpened }: { view: TicketView; busy: boolean; run: Run; say: Say; open: boolean; onOpened: () => void }) {
-  const { openRoom } = useStore();
   const [form, setForm] = useState(false);
   const [choice, setChoice] = useState('blocks:out');
   const [query, setQuery] = useState('');
@@ -403,8 +418,8 @@ function Links({ view, busy, run, say, open, onOpened }: { view: TicketView; bus
           {links.map((l) => (
             <div key={l.id} {...ticketMenu({ id: l.ticket.id, key: l.ticket.key, title: l.ticket.title })} className="tk-link">
               <TypeIcon type={l.ticket.type} say={say} />
-              <button className="linkish mono" onClick={() => openRoom('tasks', `ticket:${l.ticket.id}`)}>{l.ticket.key ?? '—'}</button>
-              <button className="linkish grow tk-link-t" onClick={() => openRoom('tasks', `ticket:${l.ticket.id}`)}>{l.ticket.title}</button>
+              <button className="linkish mono" onClick={() => openTicket(l.ticket.id)}>{l.ticket.key ?? '—'}</button>
+              <button className="linkish grow tk-link-t" onClick={() => openTicket(l.ticket.id)}>{l.ticket.title}</button>
               <StageLozenge name={l.ticket.stageName} status={l.ticket.status} />
               <Avatar name={l.ticket.assigneeName} size={22} />
               <PriorityIcon priority={l.ticket.priority} say={say} />
@@ -632,7 +647,7 @@ function Details({ view, busy, say, setField, onLogged }: { view: TicketView; bu
         <dt>{say('Mission', 'Mission')}</dt>
         <dd>
           {canManage
-            ? <Select recent="missions" className="in tk-fieldsel" value={ticket.project_id} disabled={busy} onChange={(e) => { const projectId = e.target.value; void confirmAsk({ title: say('Déplacer le ticket vers cette mission ?', 'Move the ticket to this mission?'), message: say('Il reprend à la première étape de son tableau.', "It restarts at its board's first stage."), confirm: say('Déplacer', 'Move') }).then((ok) => { if (ok) void setField('project_id', projectId); }); }} aria-label={say('Mission', 'Mission')}>{view.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
+            ? <Select recent="missions" className="in tk-fieldsel" value={ticket.project_id} disabled={busy} onChange={(e) => { const projectId = e.target.value; void confirmAsk({ title: say('Déplacer le ticket vers cette mission ?', 'Move the ticket to this mission?'), message: say('Il passe à l’étape par défaut du tableau de cette mission.', "It moves to the default stage of that mission's board."), confirm: say('Déplacer', 'Move') }).then((ok) => { if (ok) void setField('project_id', projectId); }); }} aria-label={say('Mission', 'Mission')}>{view.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
             : <button className="linkish" onClick={() => openRoom('missions', `mission:${ticket.project_id}`)}>{ticket.projectName ?? '—'}</button>}
         </dd>
         {ticket.clientName && <><dt>{say('Client', 'Client')}</dt><dd>{ticket.clientName}</dd></>}

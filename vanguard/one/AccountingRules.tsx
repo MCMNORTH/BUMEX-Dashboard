@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { setAccountingOptions, setAccountMapping, settlementTolerance, findAccountByCode, EDITABLE_MAPPINGS, PARTNER_ROLES, parseAmount, type Id, type EditableMapping } from '@bumex/domain';
+import { setAccountingOptions, setAccountMapping, settlementTolerance, approvalThresholds, findAccountByCode, EDITABLE_MAPPINGS, PARTNER_ROLES, parseAmount, type Id, type EditableMapping } from '@bumex/domain';
 import { useStore } from '../store';
 import { Field } from '../ui/common';
 import { Suggest } from '../ui/Select';
@@ -7,7 +7,8 @@ import { useSay } from './say';
 
 // [bumex-one] Comptabilité › Journaux · tiers, on Sidaty's corrections (2026-11-23; lib/erp/engine/chart.ts):
 // - the entity's management rules: the tolerance of the small settlement differences the administrator decides, and
-//   whether who prepared a supplier invoice may approve it (one accountant);
+//   whether who prepared a supplier invoice may approve it (one accountant), and from what amount a supplier invoice
+//   waits for a manager's or a partner's approval (0023);
 // - the accounts the new operations post to (BUMEX SA's set by migration 0021).
 
 export function ManagementRules({ entityId }: { entityId: Id }) {
@@ -17,8 +18,12 @@ export function ManagementRules({ entityId }: { entityId: Id }) {
   const func = entity?.functionalCurrency ?? 'MRU';
   const [tolerance, setTolerance] = useState(String(settlementTolerance(state, entityId)));
   const [preparer, setPreparer] = useState(!!entity?.preparerMayApprove);
+  const [manager, setManager] = useState(String(approvalThresholds(state, entityId).manager));
+  const [partner, setPartner] = useState(String(approvalThresholds(state, entityId).partner));
   const allowed = PARTNER_ROLES.includes(state.session.role);
   const value = parseAmount(tolerance);
+  const managerValue = parseAmount(manager), partnerValue = parseAmount(partner);
+  const thresholdsOk = managerValue !== null && partnerValue !== null && managerValue >= 0 && partnerValue >= managerValue;
   return (
     <div className="card">
       <h2>{say('Règles de gestion', 'Management rules')}</h2>
@@ -29,9 +34,14 @@ export function ManagementRules({ entityId }: { entityId: Id }) {
         {say('Le préparateur peut approuver ses factures fournisseurs (un seul comptable)', 'The preparer may approve their own supplier invoices (a single accountant)')}
       </label>
       <div className="small muted" style={{ marginTop: 4 }}>{say('Désactivé par défaut : la séparation des tâches reste la règle. Les seuils choisissent toujours qui approuve.', 'Off by default: separation of duties stays the rule. The thresholds still choose who approves.')}</div>
+      <div className="grid2" style={{ marginTop: 10 }}>
+        <Field label={say(`Approbation manager dès (TTC, ${func})`, `Manager approval from (incl. tax, ${func})`)}><input className="in num" value={manager} onChange={(e) => setManager(e.target.value)} disabled={!allowed} aria-invalid={!thresholdsOk || undefined} /></Field>
+        <Field label={say(`Approbation associé dès (TTC, ${func})`, `Partner approval from (incl. tax, ${func})`)}><input className="in num" value={partner} onChange={(e) => setPartner(e.target.value)} disabled={!allowed} aria-invalid={!thresholdsOk || undefined} /></Field>
+      </div>
+      <div className="small muted" style={{ marginTop: 4 }}>{say("Une facture fournisseur en dessous du premier seuil est comptabilisée dès sa saisie ; au-delà, elle attend un manager, puis un associé. Les factures déjà saisies gardent leur approbateur.", 'A supplier invoice below the first threshold is posted on entry; above it, it waits for a manager, then a partner. Invoices already entered keep their approver.')}</div>
       <div className="actions" style={{ marginTop: 10 }}>
         {!allowed && <span className="small muted" style={{ marginRight: 'auto' }}>{say('Associé, RAF ou administrateur', 'Partner, finance manager or administrator')}</span>}
-        <button className="btn primary" disabled={!allowed || value === null} onClick={() => apply((s) => setAccountingOptions(s, entityId, { settlementTolerance: value ?? undefined, preparerMayApprove: preparer }), say('Règles de gestion enregistrées', 'Management rules saved'))}>{say('Enregistrer', 'Save')}</button>
+        <button className="btn primary" disabled={!allowed || value === null || !thresholdsOk} onClick={() => apply((s) => setAccountingOptions(s, entityId, { settlementTolerance: value ?? undefined, preparerMayApprove: preparer, approvalManager: managerValue ?? undefined, approvalPartner: partnerValue ?? undefined }), say('Règles de gestion enregistrées', 'Management rules saved'))}>{say('Enregistrer', 'Save')}</button>
       </div>
     </div>
   );

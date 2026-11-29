@@ -27,9 +27,10 @@ const STAGE_ID_PATTERN = /^[a-z0-9_]{1,40}$/;
 
 type BuiltInStage = StageCategory | "done";
 
+// "En revue" / "In review": the name the boards (0014), the lists and the history use (2026-11-29)
 const builtInStageNames: Record<Locale, Record<BuiltInStage, string>> = {
-  en: { backlog: "Backlog", todo: "To do", in_progress: "In progress", review: "Review", blocked: "Blocked", done: "Done" },
-  fr: { backlog: "En attente", todo: "À faire", in_progress: "En cours", review: "En révision", blocked: "Bloqué", done: "Terminé" },
+  en: { backlog: "Backlog", todo: "To do", in_progress: "In progress", review: "In review", blocked: "Blocked", done: "Done" },
+  fr: { backlog: "En attente", todo: "À faire", in_progress: "En cours", review: "En revue", blocked: "Bloqué", done: "Terminé" },
 };
 
 export function getStageCategoryLabel(category: TicketStatus, locale: Locale) {
@@ -93,7 +94,7 @@ export function getNewBoardWorkflow(projectId: string, locale: Locale = "en"): B
     stages: [
       builtInStage("todo", 0, fr ? "À faire" : "To do", true),
       builtInStage("in_progress", 1, fr ? "En cours" : "In progress", false),
-      builtInStage("review", 2, fr ? "En révision" : "In review", false),
+      builtInStage("review", 2, fr ? "En revue" : "In review", false),
       builtInStage("done", 3, fr ? "Terminé" : "Done", false),
     ],
     transitions: {},

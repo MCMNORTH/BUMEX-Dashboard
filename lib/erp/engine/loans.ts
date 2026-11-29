@@ -127,7 +127,8 @@ export function addLoan(state: State, input: LoanInput): [State, Loan] {
 }
 
 // loan_instalment.v1 — Dr loan (capital) + Dr interest + Dr fees / Cr bank
-export function payInstalment(state: State, input: { loanId: Id; instalmentNo: number; date?: ISODate; bankAccountId?: Id }): [State, LoanPayment] {
+// [bumex-one] bankTransactionId: the statement line of the instalment, matched at once (2026-11-29)
+export function payInstalment(state: State, input: { loanId: Id; instalmentNo: number; date?: ISODate; bankAccountId?: Id; bankTransactionId?: Id }): [State, LoanPayment] {
   requirePost(state);
   const loan = state.loans.find((l) => l.id === input.loanId);
   if (!loan) throw new DomainError('not_found', 'Emprunt inconnu');
@@ -141,6 +142,11 @@ export function payInstalment(state: State, input: { loanId: Id; instalmentNo: n
   const bank = state.bankAccounts.find((b) => b.id === (input.bankAccountId ?? loan.bankAccountId));
   if (!bank) throw new DomainError('not_found', 'Compte bancaire inconnu');
   if (bank.currency !== loan.currency) throw new DomainError('currency', `Le compte ${bank.name} est en ${bank.currency}`);
+  if (input.bankTransactionId) { // [bumex-one]
+    const t = state.bankTransactions.find((x) => x.id === input.bankTransactionId);
+    if (!t || t.bankAccountId !== bank.id || t.status !== 'unmatched' || t.amount >= 0) throw new DomainError('state', 'Ligne de relevé inconnue, déjà traitée ou qui n\'est pas une sortie de ce compte');
+    if (Math.abs(t.amount + inst.total) > 0.004) throw new DomainError('amount', `La ligne de relevé (${-t.amount}) ne fait pas le montant de l'échéance (${inst.total})`);
+  }
   const date = input.date ?? inst.date;
   const entity = state.entities.find((e) => e.id === loan.entityId)!;
   const rate = fxRate(state, loan.currency, entity.functionalCurrency, date);
@@ -155,7 +161,8 @@ export function payInstalment(state: State, input: { loanId: Id; instalmentNo: n
   const [s3, posted] = postEntry(s2, draft.id);
   const payment: LoanPayment = { id, entityId: loan.entityId, loanId: loan.id, instalmentNo: inst.no, date, capital: inst.capital, interest: inst.interest, fees: inst.fees, total: inst.total, bankAccountId: bank.id, journalEntryId: posted.id };
   const closed = inst.no === schedule.length;
-  const s4: State = { ...s3, loanPayments: [...s3.loanPayments, payment], loans: closed ? s3.loans.map((l) => (l.id === loan.id ? { ...l, status: 'closed' as const } : l)) : s3.loans };
+  const txns = input.bankTransactionId ? s3.bankTransactions.map((t) => (t.id === input.bankTransactionId ? { ...t, status: 'matched' as const, journalEntryId: posted.id } : t)) : s3.bankTransactions; // [bumex-one]
+  const s4: State = { ...s3, bankTransactions: txns, loanPayments: [...s3.loanPayments, payment], loans: closed ? s3.loans.map((l) => (l.id === loan.id ? { ...l, status: 'closed' as const } : l)) : s3.loans };
   return [audit(s4, 'loan_payment', id, 'I', `Échéance ${inst.no} réglée · ${loan.reference} · ${inst.total} ${loan.currency}${closed ? ' · emprunt soldé' : ''}`, loan.entityId), payment];
 }
 

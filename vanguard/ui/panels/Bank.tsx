@@ -1,16 +1,19 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  bankSummary, suggestFor, matchToPayment, recordPayment, bookByRule, bookToSuspense, bookTransfer, assignStatementLine, applyBankRules, suspenseSummary, splitOf, unmatchStatementLine, importStatement, parseStatementCsv, cashForecast, loanSummaries, loanSchedule, addLoan, payInstalment, headcount,
+  bankSummary, suggestFor, matchToPayment, recordPayment, bookByRule, bookToSuspense, bookTransfer, assignStatementLine, applyBankRules, suspenseSummary, splitOf, unmatchStatementLine, importStatement, cashForecast, loanSummaries, loanSchedule, addLoan, payInstalment, headcount,
   addBankAccount, updateBankAccount, setBankAccountActive, favoritesFirst, setLoanSchedule, updateLoan, parseScheduleRows, checkManualSchedule,
   fmt, r2, addDays, parseAmount, type Id, type BankTransaction, type Currency, type Loan, type ManualInstalment, type BankAccount,
+  // [bumex-one] treasury fixes (2026-11-29): a line matched to a payment already posted, the import's report, the cash threshold
+  matchToSupplierPayment, matchToLoanPayment, setCashThreshold, readStatementCsv, checkStatementImport, PARTNER_ROLES, fmtDate, daysBetween, type MatchSuggestion, type State, type StatementReadIssue,
 } from '@bumex/domain';
 import { useStore } from '../../store';
 import { Tabs, Field, Chip, D, Money, DeleteButton, downloadXlsx, readXlsx, entryRef } from '../common';
 import { Select } from '../Select';
 import { WideNote } from '../../one/WideNote'; // [mobile]
-import { AssignLine, BankRules, propositionOf, type AssignMode } from '../../one/BankAssign'; // [bumex-one] a line to any account, rules on the label
+import { AssignLine, BankRules, propositionOf, matchLabel, type AssignMode } from '../../one/BankAssign'; // [bumex-one] a line to any account, rules on the label
 import { useSay } from '../../one/say';
-import { textAsk } from '../../one/ask'; // [bumex-one] the reason of an unmatching
+import { textAsk, confirmAsk } from '../../one/ask'; // [bumex-one] the reason of an unmatching; what a posting books, asked first
+import { confirmPosting, dryRun, lineText } from '../../one/BankConfirm'; // [bumex-one] 2026-11-29
 import { PageRefresh } from '../../one/PageRefresh'; // [bumex-one] ↻ at the right of the header (2026-11-22)
 // [bumex-one] bilingual: every text follows the person's language, say('français', 'English') (vanguard/one/say.ts, 2026-11-21)
 
@@ -47,7 +50,7 @@ export function BankPanel({ entityId, initialTab }: { entityId: Id; initialTab?:
 }
 
 function Accounts({ entityId }: { entityId: Id }) {
-  const { state, apply, t, openRoom } = useStore(); // [bumex-one] openRoom: Réglages › Taux de change
+  const { state, apply, t, openRoom, toast } = useStore(); // [bumex-one] openRoom: Réglages › Taux de change; toast: the threshold typed
   const say = useSay();
   const rows = bankSummary(state, entityId);
   const entity = state.entities.find((e) => e.id === entityId)!;
@@ -58,6 +61,19 @@ function Accounts({ entityId }: { entityId: Id }) {
   const star = (b: BankAccount) => apply((s) => updateBankAccount(s, b.id, { favorite: !b.favorite }), b.favorite ? say('Retiré des favoris', 'Removed from favorites') : say('Compte favori : proposé en premier sur les factures', 'Favorite account: offered first on invoices'));
   const total = r2(shown.reduce((a, r) => a + r.bookBalanceFunctional, 0));
   const [editId, setEditId] = useState<Id | null | 'new'>(null);
+  // [bumex-one] the cash threshold, set here (2026-11-29: it could be changed nowhere): partner, finance lead, administrator
+  const mayThreshold = PARTNER_ROLES.includes(state.session.role);
+  const editThreshold = async () => {
+    const typed = await textAsk({
+      title: say('Seuil du coffre', 'Cash threshold'),
+      message: say(`En dessous de ce montant (total des comptes, en ${entity.functionalCurrency}), la trésorerie passe en alerte : ici, sur la prévision à 13 semaines et sur l'étage (orange sous le seuil, rouge sous 70 %).`, `Below this amount (all accounts, in ${entity.functionalCurrency}), cash is in alert: here, on the 13-week forecast and on the floor (amber below the threshold, red below 70%).`),
+      label: say(`Seuil (${entity.functionalCurrency})`, `Threshold (${entity.functionalCurrency})`), value: String(entity.cashThreshold), required: true, confirm: say('Enregistrer', 'Save'),
+    });
+    if (typed === null) return;
+    const amount = parseAmount(typed);
+    if (amount === null) return void toast('error', say('Montant illisible', 'Unreadable amount'));
+    apply((s) => setCashThreshold(s, entityId, amount), say(`Seuil du coffre : ${fmt(amount)} ${entity.functionalCurrency}`, `Cash threshold: ${fmt(amount)} ${entity.functionalCurrency}`));
+  };
   return (
     <div className="cols">
       <div className="grow">
@@ -85,7 +101,7 @@ function Accounts({ entityId }: { entityId: Id }) {
                 );
               })}
             </tbody>
-            <tfoot><tr><td colSpan={5}>{say('Total contre-valeur', 'Total equivalent')} {entity.functionalCurrency}</td><td className="num">{fmt(total)}</td><td colSpan={3}>{say('Seuil du coffre : ', 'Cash threshold: ')}{fmt(entity.cashThreshold)} · <Chip kind={total >= entity.cashThreshold ? 'good' : 'crit'}>{total >= entity.cashThreshold ? say('Au-dessus', 'Above') : say('En dessous', 'Below')}</Chip></td></tr></tfoot>
+            <tfoot><tr><td colSpan={5}>{say('Total contre-valeur', 'Total equivalent')} {entity.functionalCurrency}</td><td className="num">{fmt(total)}</td><td colSpan={3}>{say('Seuil du coffre : ', 'Cash threshold: ')}{fmt(entity.cashThreshold)} · <Chip kind={total >= entity.cashThreshold ? 'good' : 'crit'}>{total >= entity.cashThreshold ? say('Au-dessus', 'Above') : say('En dessous', 'Below')}</Chip> <button className="btn sm" disabled={!mayThreshold} title={mayThreshold ? undefined : say('Associé, RAF ou administrateur', 'Partner, finance manager or administrator')} onClick={() => void editThreshold()}>{say('Modifier…', 'Change…')}</button></td></tr></tfoot>
           </table>
           <div className="small muted" style={{ padding: 10 }}>{say("Chaque opération d'un compte (encaissement, règlement, échéance d'emprunt, ligne de relevé) est comptabilisée sur le compte comptable et le journal attribués ici. L'écart entre le relevé et la comptabilité est la somme des lignes non rapprochées.", 'Every transaction on an account (receipt, payment, loan instalment, statement line) is posted to the GL account and journal assigned here. The difference between the statement and the books is the sum of the unreconciled lines.')}</div>
         </div>
@@ -166,7 +182,7 @@ function Recon({ entityId }: { entityId: Id }) {
   const openLine = (id: Id, as?: { mode: AssignMode; target?: Id }) => { setOpenAs(as); setOpen(open === id && !as ? null : id); };
   const done = state.bankTransactions.filter((x) => x.bankAccountId === bankId && x.status !== 'unmatched').sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 150);
   const unmatch = async (txn: BankTransaction) => {
-    const reason = await textAsk({ title: say('Dérapprocher la ligne', 'Unmatch the line'), message: say(`${txn.description} · ${fmt(txn.amount)} — ses écritures sont extournées (un encaissement lié reste, sans sa ligne)`, `${txn.description} · ${fmt(txn.amount)} — its entries are reversed (a linked receipt stays, without its line)`), label: say('Motif', 'Reason'), required: true, confirm: say('Dérapprocher', 'Unmatch'), danger: true });
+    const reason = await textAsk({ title: say('Dérapprocher la ligne', 'Unmatch the line'), message: say(`${txn.description} · ${fmt(txn.amount)} — ses écritures sont extournées (un encaissement, un règlement fournisseur ou une échéance d'emprunt lié reste, sans sa ligne)`, `${txn.description} · ${fmt(txn.amount)} — its entries are reversed (a linked receipt, supplier payment or loan instalment stays, without its line)`), label: say('Motif', 'Reason'), required: true, confirm: say('Dérapprocher', 'Unmatch'), danger: true }); // [bumex-one] the payments matched since 2026-11-29
     if (reason) apply((st) => unmatchStatementLine(st, txn.id, reason), say('Ligne dérapprochée, à traiter de nouveau', 'Line unmatched, to process again'));
   };
   const rows = state.bankTransactions.filter((x) => x.bankAccountId === bankId && x.status === 'unmatched').sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -178,10 +194,70 @@ function Recon({ entityId }: { entityId: Id }) {
   const bank = banks.find((b) => b.id === bankId);
   // [bumex-one] an internal transfer goes to any other account of the entity, the cash desks too
   const targets = favoritesFirst(state.bankAccounts.filter((b) => b.entityId === entityId && b.active !== false && b.id !== bankId));
-  const runRules = () => {
+  const runRules = async () => {
+    // [bumex-one] how many lines, for how much, to which accounts, asked first (2026-11-29)
+    let preview: [State, { booked: number; skipped: number }] | null = null;
+    try { preview = applyBankRules(state, bankId); } catch { preview = null; }
+    if (preview && preview[1].booked > 0) {
+      const after = preview[0];
+      const lines = after.bankTransactions.filter((t) => t.bankAccountId === bankId && t.status !== 'unmatched' && state.bankTransactions.find((b) => b.id === t.id)?.status === 'unmatched');
+      const total = r2(lines.reduce((a, t) => a + t.amount, 0));
+      const out = r2(lines.filter((t) => t.amount < 0).reduce((a, t) => a - t.amount, 0));
+      const inflow = r2(lines.filter((t) => t.amount > 0).reduce((a, t) => a + t.amount, 0));
+      const to = (t: BankTransaction) => [...new Set((after.entries.find((e) => e.id === t.journalEntryId)?.lines ?? []).filter((l) => !l.bankAccountId).map((l) => after.accounts.find((a) => a.id === l.accountId)?.code ?? '?'))].join(', ');
+      const shown = lines.slice(0, 10).map((t) => `${fmtDate(t.date)} · ${t.description} · ${fmt(t.amount)} → ${to(t)}`);
+      const ok = await confirmAsk({
+        title: say(`Comptabiliser ${lines.length} ligne(s) par les règles ?`, `Post ${lines.length} line(s) by the rules?`),
+        message: [
+          say(`${lines.length} ligne(s) · total ${fmt(total)} ${bank?.currency ?? ''} (sorties ${fmt(out)}, entrées ${fmt(inflow)}), chacune à sa date, banque contre le compte de sa règle :`, `${lines.length} line(s) · total ${fmt(total)} ${bank?.currency ?? ''} (out ${fmt(out)}, in ${fmt(inflow)}), each on its date, bank against its rule's account:`),
+          ...shown,
+          ...(lines.length > shown.length ? [say(`… et ${lines.length - shown.length} autre(s)`, `… and ${lines.length - shown.length} more`)] : []),
+          ...(preview[1].skipped ? [say(`${preview[1].skipped} ligne(s) refusée(s) (période verrouillée…) resteront à affecter une à une.`, `${preview[1].skipped} line(s) rejected (locked period…) will stay to assign one by one.`)] : []),
+        ].join('\n'),
+        confirm: say('Comptabiliser', 'Post'),
+      });
+      if (!ok) return;
+    }
     let done = { booked: 0, skipped: 0 };
     const ok = apply((s) => { const [s1, r] = applyBankRules(s, bankId); done = r; return s1; });
     if (ok) toast('ok', say(`${done.booked} ligne(s) comptabilisée(s) par les règles${done.skipped ? ` · ${done.skipped} refusée(s) (période verrouillée…) : à affecter une à une` : ''}`, `${done.booked} line(s) posted by the rules${done.skipped ? ` · ${done.skipped} rejected (locked period…): assign them one by one` : ''}`));
+  };
+  // [bumex-one] Every action of one click shows what it posts (amount, accounts or document, date) and asks first
+  // (2026-11-29, one/BankConfirm.ts); the same amount for several third parties is chosen in a list (`picked`).
+  const [picked, setPicked] = useState<Record<Id, Id>>({}); // a line → the invoice or payment chosen
+  const docOf = (o: MatchSuggestion) => (o.kind === 'invoice' ? o.invoice.id : o.payment.id);
+  const post = async (o: Parameters<typeof confirmPosting>[0], okMessage: string) => { if (await confirmPosting(o)) apply(o.run, okMessage); };
+  const matchLine = (txn: BankTransaction, m: MatchSuggestion) => {
+    const line = lineText(state, txn);
+    if (m.kind === 'invoice') {
+      const inv = m.invoice;
+      const open = r2(inv.netPayable - inv.amountPaidTxn);
+      return post({
+        title: say(`Encaisser ${fmt(txn.amount)} ${bank?.currency ?? ''} de ${m.party} ?`, `Record ${fmt(txn.amount)} ${bank?.currency ?? ''} from ${m.party}?`),
+        lead: [line, say(`Facture ${inv.number} · ${m.party} · du ${fmtDate(inv.date)} · reste dû ${fmt(open)} ${inv.currency}`, `Invoice ${inv.number} · ${m.party} · of ${fmtDate(inv.date)} · still owed ${fmt(open)} ${inv.currency}`)],
+        run: (st) => recordPayment(st, { entityId, customerId: inv.customerId, date: txn.date, currency: bank!.currency, amountTxn: txn.amount, bankAccountId: bankId, invoiceId: inv.id, bankTransactionId: txn.id, reference: txn.reference ?? inv.number }),
+        confirm: say('Encaisser et rapprocher', 'Record and reconcile'),
+        tail: [say('La facture est lettrée et la ligne rapprochée.', 'The invoice is matched and the line reconciled.')],
+      }, say('Encaissement comptabilisé, facture lettrée, ligne rapprochée', 'Receipt posted, invoice matched, line reconciled'));
+    }
+    const entry = state.entries.find((e) => e.id === m.payment.journalEntryId);
+    const already = say(`Rien de plus n'est comptabilisé : la ligne prend l'écriture déjà passée${entry ? ` (${entryRef(state, entry)})` : ''}.`, `Nothing more is posted: the line takes the entry already made${entry ? ` (${entryRef(state, entry)})` : ''}.`);
+    const lineId = txn.id, docId = m.payment.id;
+    const [title, doc, run] = m.kind === 'payment'
+      ? [say(`Rapprocher la ligne de l'encaissement ${m.payment.number} ?`, `Reconcile the line with receipt ${m.payment.number}?`), say(`Encaissement ${m.payment.number} · ${m.party} · ${fmtDate(m.payment.date)} · ${fmt(m.payment.amountTxn)} ${m.payment.currency}`, `Receipt ${m.payment.number} · ${m.party} · ${fmtDate(m.payment.date)} · ${fmt(m.payment.amountTxn)} ${m.payment.currency}`), (st: State) => matchToPayment(st, lineId, docId)]
+      : m.kind === 'supplierPayment'
+        ? [say(`Rapprocher la ligne du règlement ${m.payment.number} ?`, `Reconcile the line with payment ${m.payment.number}?`), say(`Règlement fournisseur ${m.payment.number} · ${m.party} · ${fmtDate(m.payment.date)} · ${fmt(m.payment.amount)} ${bank?.currency ?? ''}`, `Supplier payment ${m.payment.number} · ${m.party} · ${fmtDate(m.payment.date)} · ${fmt(m.payment.amount)} ${bank?.currency ?? ''}`), (st: State) => matchToSupplierPayment(st, lineId, docId)]
+        : [say(`Rapprocher la ligne de l'échéance ${m.payment.instalmentNo} de ${m.loan.reference} ?`, `Reconcile the line with instalment ${m.payment.instalmentNo} of ${m.loan.reference}?`), say(`Échéance ${m.payment.instalmentNo} de l'emprunt ${m.loan.reference} · ${m.party} · réglée le ${fmtDate(m.payment.date)} · ${fmt(m.payment.total)} ${m.loan.currency}`, `Instalment ${m.payment.instalmentNo} of loan ${m.loan.reference} · ${m.party} · paid on ${fmtDate(m.payment.date)} · ${fmt(m.payment.total)} ${m.loan.currency}`), (st: State) => matchToLoanPayment(st, lineId, docId)];
+    return post({ title, lead: [line, doc], run, confirm: say('Rapprocher', 'Reconcile'), nothingPosted: already }, say('Ligne rapprochée', 'Line reconciled'));
+  };
+  const transfer = (txn: BankTransaction, o: BankAccount) => {
+    const done = dryRun((st) => bookTransfer(st, txn.id, o.id));
+    const other = done?.after.bankTransactions.find((t) => t.bankAccountId === o.id && t.status !== 'unmatched' && done.before.bankTransactions.find((b) => b.id === t.id)?.status === 'unmatched');
+    return post({
+      title: txn.amount < 0 ? say(`Virement interne vers ${o.name} ?`, `Internal transfer to ${o.name}?`) : say(`Virement interne depuis ${o.name} ?`, `Internal transfer from ${o.name}?`),
+      lead: [lineText(state, txn)], run: (st) => bookTransfer(st, txn.id, o.id), confirm: say('Comptabiliser le virement', 'Post the transfer'),
+      tail: [other ? say(`La ligne de ${o.name} du ${fmtDate(other.date)} (${other.description}) est rapprochée aussi.`, `The line of ${o.name} of ${fmtDate(other.date)} (${other.description}) is reconciled too.`) : say(`Aucune ligne de ${o.name} n'est rapprochée avec elle.`, `No line of ${o.name} is reconciled with it.`)],
+    }, say('Virement interne comptabilisé, les lignes rapprochées', 'Internal transfer posted, the lines reconciled'));
   };
   const act = (txn: BankTransaction) => {
     if (view === 'parked') {
@@ -192,16 +268,20 @@ function Recon({ entityId }: { entityId: Id }) {
       return <td style={{ whiteSpace: 'nowrap' }}><span className="small muted">{entry ? entryRef(state, entry) : ''}</span>{' '}<button className="btn sm" onClick={() => unmatch(txn)}>{say('Dérapprocher…', 'Unmatch…')}</button></td>;
     }
     const s = suggestFor(state, txn);
+    // [bumex-one] what the line is matched to: the proposition, or the one chosen in the list (2026-11-29)
+    const options = s.kind === 'choose' ? s.options : [];
+    const m: MatchSuggestion | undefined = s.kind === 'choose' ? options.find((o) => docOf(o) === picked[txn.id]) : s.kind === 'payment' || s.kind === 'supplierPayment' || s.kind === 'loanPayment' || s.kind === 'invoice' ? s : undefined;
+    const dateOf = (o: MatchSuggestion) => (o.kind === 'invoice' ? o.invoice.date : o.payment.date);
     return (
       <td style={{ whiteSpace: 'nowrap' }}>
-        {s.kind === 'payment' && <button className="btn sm primary" onClick={() => apply((st) => matchToPayment(st, txn.id, s.payment.id), say('Ligne rapprochée', 'Line reconciled'))}>{say('Rapprocher', 'Reconcile')}</button>}
-        {s.kind === 'invoice' && <button className="btn sm primary" onClick={() => apply((st) => recordPayment(st, { entityId, customerId: s.invoice.customerId, date: txn.date, currency: bank!.currency, amountTxn: txn.amount, bankAccountId: bankId, invoiceId: s.invoice.id, bankTransactionId: txn.id, reference: txn.reference ?? s.invoice.number }), say('Encaissement comptabilisé, facture lettrée, ligne rapprochée', 'Receipt posted, invoice matched, line reconciled'))}>{say('Encaisser et rapprocher', 'Record payment and reconcile')}</button>}
-        {s.kind === 'assign' && <button className="btn sm primary" onClick={() => apply((st) => assignStatementLine(st, txn.id, [splitOf(s.rule, Math.abs(txn.amount))], s.rule.label), say('Comptabilisée par règle', 'Posted by rule'))}>{say('Comptabiliser', 'Post')}</button>}
-        {s.kind === 'rule' && <button className="btn sm primary" onClick={() => apply((st) => bookByRule(st, txn.id, s.mappingKey), say('Comptabilisée par règle', 'Posted by rule'))}>{say('Comptabiliser', 'Post')}</button>}
-        {/* [bumex-one] in the same currency at once; between two currencies, the form asks for the other side's real amount */}
-        {s.kind === 'transfer' && targets.map((o) => <button key={o.id} className="btn sm primary" style={{ marginRight: 4 }} onClick={() => (o.currency === bank?.currency ? apply((st) => bookTransfer(st, txn.id, o.id), say('Virement interne comptabilisé, les lignes rapprochées', 'Internal transfer posted, the lines reconciled')) : openLine(txn.id, { mode: 'transfer', target: o.id }))}>{txn.amount < 0 ? say('Virement vers', 'Transfer to') : say('Virement depuis', 'Transfer from')} {o.name}{o.currency !== bank?.currency ? '…' : ''}</button>)}
+        {s.kind === 'choose' && <Select className="in" style={{ width: 300, marginRight: 4 }} value={m ? docOf(m) : ''} onChange={(e) => { const v = e.target.value; setPicked((p) => ({ ...p, [txn.id]: v })); }} aria-label={say('Proposition à retenir', 'Candidate to keep')}><option value="">{say('— choisir —', '— choose —')}</option>{options.map((o) => <option key={docOf(o)} value={docOf(o)}>{matchLabel(o, say)} · {fmtDate(dateOf(o))}</option>)}</Select>}
+        {(m || s.kind === 'choose') && <button className="btn sm primary" disabled={!m} onClick={() => { if (m) void matchLine(txn, m); }}>{m?.kind === 'invoice' ? say('Encaisser et rapprocher', 'Record payment and reconcile') : say('Rapprocher', 'Reconcile')}</button>}
+        {s.kind === 'assign' && <button className="btn sm primary" onClick={() => void post({ title: say(`Comptabiliser la ligne par la règle « ${s.rule.label} » ?`, `Post the line by the rule “${s.rule.label}”?`), lead: [lineText(state, txn)], run: (st) => assignStatementLine(st, txn.id, [splitOf(s.rule, Math.abs(txn.amount))], s.rule.label), confirm: say('Comptabiliser', 'Post') }, say('Comptabilisée par règle', 'Posted by rule'))}>{say('Comptabiliser', 'Post')}</button>}
+        {s.kind === 'rule' && <button className="btn sm primary" onClick={() => void post({ title: say(`Comptabiliser la ligne (${s.label}) ?`, `Post the line (${s.label})?`), lead: [lineText(state, txn)], run: (st) => bookByRule(st, txn.id, s.mappingKey), confirm: say('Comptabiliser', 'Post') }, say('Comptabilisée par règle', 'Posted by rule'))}>{say('Comptabiliser', 'Post')}</button>}
+        {/* [bumex-one] in the same currency, asked first; between two currencies, the form asks for the other side's real amount */}
+        {s.kind === 'transfer' && targets.map((o) => <button key={o.id} className="btn sm primary" style={{ marginRight: 4 }} onClick={() => (o.currency === bank?.currency ? void transfer(txn, o) : openLine(txn.id, { mode: 'transfer', target: o.id }))}>{txn.amount < 0 ? say('Virement vers', 'Transfer to') : say('Virement depuis', 'Transfer from')} {o.name}{o.currency !== bank?.currency ? '…' : ''}</button>)}
         {' '}<button className={`btn sm ${s.kind === 'none' ? 'primary' : ''}`} onClick={() => openLine(txn.id)}>{say('Affecter…', 'Assign…')}</button>
-        {' '}<button className="btn sm" onClick={() => apply((st) => bookToSuspense(st, txn.id), say(`Mise en attente (${suspenseAccount?.code ?? '488'})`, `Moved to suspense (${suspenseAccount?.code ?? '488'})`))}>{say('Mettre en attente', 'Move to suspense')}</button>
+        {' '}<button className="btn sm" onClick={() => void post({ title: say(`Mettre la ligne en attente sur le ${suspenseAccount?.code ?? '488'} ?`, `Move the line to suspense (${suspenseAccount?.code ?? '488'})?`), lead: [lineText(state, txn)], run: (st) => bookToSuspense(st, txn.id), confirm: say('Mettre en attente', 'Move to suspense'), tail: [say('À reclasser plus tard depuis « En attente ».', 'To reclassify later from “In suspense”.')] }, say(`Mise en attente (${suspenseAccount?.code ?? '488'})`, `Moved to suspense (${suspenseAccount?.code ?? '488'})`))}>{say('Mettre en attente', 'Move to suspense')}</button>
         {' '}<DeleteButton table="bank_transaction" rowId={txn.id} label={`${txn.date} · ${txn.description} · ${fmt(txn.amount)}`} entityId={entityId} />{/* [bumex-one] a line imported by mistake */}
       </td>
     );
@@ -215,8 +295,8 @@ function Recon({ entityId }: { entityId: Id }) {
         <button className={`btn sm ${view === 'todo' ? 'on' : ''}`} onClick={() => { setView('todo'); setOpen(null); }}>{say('À traiter', 'To process')} · {rows.length}</button>
         <button className={`btn sm ${view === 'parked' ? 'on' : ''}`} onClick={() => { setView('parked'); setOpen(null); }}>{say('En attente', 'In suspense')}{suspenseAccount ? ` (${suspenseAccount.code})` : ''} · {parked.length}</button>
         <button className={`btn sm ${view === 'done' ? 'on' : ''}`} onClick={() => { setView('done'); setOpen(null); }}>{say('Rapprochées', 'Reconciled')}</button>
-        {view === 'todo' && byRule > 0 && <button className="btn sm primary" onClick={runRules}>{say('Comptabiliser par les règles', 'Post by rules')} · {byRule}</button>}
-        <span className="muted small">{view === 'todo' ? say('une ligne mise en attente compte comme écriture non comptabilisée sur la façade', 'a line moved to suspense counts as an unposted entry on the building facade') : view === 'parked' ? say('reclassées par une écriture d\'OD, le compte bancaire inchangé', 'reclassified by a miscellaneous entry, the bank account unchanged') : say('les 150 plus récentes ; dérapprocher extourne leurs écritures', 'the 150 latest; unmatching reverses their entries')}</span>
+        {view === 'todo' && byRule > 0 && <button className="btn sm primary" onClick={() => void runRules()}>{say('Comptabiliser par les règles', 'Post by rules')} · {byRule}</button>}
+        <span className="muted small">{view === 'todo' ? say("une ligne mise en attente passe sur le compte d'attente, à reclasser plus tard", 'a line moved to suspense goes to the suspense account, to reclassify later') /* [bumex-one] the façade retired with the 3D building (2026-11-28) */ : view === 'parked' ? say('reclassées par une écriture d\'OD, le compte bancaire inchangé', 'reclassified by a miscellaneous entry, the bank account unchanged') : say('les 150 plus récentes ; dérapprocher extourne leurs écritures', 'the 150 latest; unmatching reverses their entries')}</span>
       </div>
       {view === 'parked' && suspenseAccount && (
         <div className={`banner ${Math.abs(pendingTotal - suspense.balance) > 0.004 ? 'warn' : ''}`} style={{ margin: '0 10px 10px' }}>
@@ -244,35 +324,123 @@ function Recon({ entityId }: { entityId: Id }) {
   );
 }
 
+// [bumex-one] The import (2026-11-29, the documentation's findings): a file (CSV or text, read here, the same reader) or
+// a paste; the statement's closing balance, if typed, checked against the last one plus the new lines (a difference
+// imports only when accepted); and a report after it, naming every line left out and why (unreadable, already
+// imported). A line twice in the same file comes in twice: two identical operations (lib/erp/engine/bank.ts).
+type ImportReport = { bank: string; added: number; repeated: number; closing?: string; skipped: { line: number; text: string; why: string }[] };
+
+async function fileText(f: File): Promise<string> {
+  const buf = await f.arrayBuffer();
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return new TextDecoder('windows-1252').decode(buf); } // a bank's export is often Windows-1252
+}
+
 function Import({ entityId }: { entityId: Id }) {
-  const { state, apply } = useStore();
+  const { state, apply, toast } = useStore();
   const say = useSay();
   const banks = favoritesFirst(state.bankAccounts.filter((b) => b.entityId === entityId && b.active !== false && !b.isCash)); // [bumex-one] favourites first
   const [bankId, setBankId] = useState(banks[0]?.id ?? '');
+  const bank = banks.find((b) => b.id === bankId);
   const sample = `${addDays(state.today, 0).split('-').reverse().join('/')};VIR RECU CLIENT HOTEL M;150000\n${addDays(state.today, -1).split('-').reverse().join('/')};COMMISSION VIREMENT INTERNATIONAL;-6500\n${addDays(state.today, -1).split('-').reverse().join('/')};PRLV TELECOMS J;-71920`;
   const [text, setText] = useState('');
-  const parsed = useMemo(() => parseStatementCsv(text), [text]);
+  const [fileName, setFileName] = useState('');
+  const [closing, setClosing] = useState('');
+  const [accept, setAccept] = useState(false);
+  const [report, setReport] = useState<ImportReport | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const read = useMemo(() => readStatementCsv(text), [text]);
+  const parsed = useMemo(() => read.lines.map(({ date, description, amount, reference }) => ({ date, description, amount, reference })), [read]);
+  const check = useMemo(() => (bank && parsed.length ? checkStatementImport(state, bank.id, parsed) : null), [state, bank, parsed]);
+  const closingValue = closing.trim() ? parseAmount(closing) : null;
+  const closingBad = !!closing.trim() && closingValue === null;
+  const gap = check && closingValue !== null ? r2(closingValue - check.expected) : 0;
+  const differs = Math.abs(gap) > 0.004;
+  const why = (reason: StatementReadIssue['reason'] | 'duplicate') => ({
+    header: say("ligne d'en-tête, ignorée", 'header line, ignored'),
+    columns: say('illisible : moins de trois colonnes (date;libellé;montant)', 'unreadable: fewer than three columns (date;description;amount)'),
+    date: say('illisible : date non reconnue (JJ/MM/AAAA ou AAAA-MM-JJ)', 'unreadable: date not recognised (DD/MM/YYYY or YYYY-MM-DD)'),
+    amount: say('illisible : montant non reconnu', 'unreadable: amount not recognised'),
+    duplicate: say('doublon : déjà importée sur ce compte', 'duplicate: already imported on this account'),
+  })[reason];
+  const onFile = async (f: File | undefined) => {
+    if (fileRef.current) fileRef.current.value = '';
+    if (!f) return;
+    if (f.size > 5_000_000) return toast('error', say('Fichier trop lourd (5 Mo au plus)', 'File too large (5 MB at most)'));
+    try { setText(await fileText(f)); setFileName(f.name); setReport(null); } catch (e) { toast('error', e instanceof Error ? e.message : String(e)); }
+  };
+  const run = () => {
+    if (!bank || !check) return;
+    const skipped = [
+      ...read.skipped.map((x) => ({ line: x.line, text: x.text, why: why(x.reason) })),
+      ...check.duplicates.map((i) => ({ line: read.lines[i].line, text: `${fmtDate(read.lines[i].date)} · ${read.lines[i].description} · ${fmt(read.lines[i].amount)}`, why: why('duplicate') })),
+    ].sort((a, b) => a.line - b.line);
+    const n = check.fresh.length;
+    const ok = apply((s) => importStatement(s, bank.id, parsed, closingValue ?? undefined, differs ? { acceptDifference: true } : undefined), say(`${n} ligne(s) importée(s) · à rapprocher${skipped.length ? ` · ${skipped.length} écartée(s) : voir le compte rendu` : ''}`, `${n} line(s) imported · to reconcile${skipped.length ? ` · ${skipped.length} left out: see the report` : ''}`));
+    if (!ok) return;
+    setReport({ bank: `${bank.bankName} · ${bank.name}`, added: n, repeated: check.repeated.length, skipped, closing: closingValue === null ? undefined : differs ? say(`solde de clôture ${fmt(closingValue)} retenu malgré un écart de ${fmt(gap)}`, `closing balance ${fmt(closingValue)} kept despite a difference of ${fmt(gap)}`) : say(`solde de clôture ${fmt(closingValue)} : concorde`, `closing balance ${fmt(closingValue)}: agrees`) });
+    setText(''); setFileName(''); setClosing(''); setAccept(false);
+  };
   return (
     <div className="cols">
       <div className="grow">
         <div className="card">
-          <h2>{say('Coller un relevé (CSV : date;libellé;montant[;référence])', 'Paste a statement (CSV: date;description;amount[;reference])')}</h2>
-          <div style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
+          <h2>{say('Importer un relevé (CSV : date;libellé;montant[;référence])', 'Import a statement (CSV: date;description;amount[;reference])')}</h2>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <Select className="in" style={{ width: 300 }} value={bankId} onChange={(e) => setBankId(e.target.value)}>{banks.map((b) => <option key={b.id} value={b.id}>{b.favorite ? '★ ' : ''}{b.bankName} · {b.name} ({b.currency})</option>)}</Select>
-            <button className="btn sm" onClick={() => setText(sample)}>{say('Exemple', 'Example')}</button>
-            <span className="muted small">{say('Dates JJ/MM/AAAA ou AAAA-MM-JJ, montants signés, virgule ou point. Les doublons sont ignorés à la ré-importation.', 'Dates DD/MM/YYYY or YYYY-MM-DD, signed amounts, comma or point. Duplicates are ignored when importing again.')}</span>
+            <button className="btn sm" onClick={() => fileRef.current?.click()}>{say('Choisir un fichier…', 'Choose a file…')}</button>
+            <input ref={fileRef} type="file" accept=".csv,.txt,text/csv,text/plain" style={{ display: 'none' }} onChange={(e) => void onFile(e.target.files?.[0])} aria-label={say('Fichier du relevé', 'Statement file')} />
+            {fileName && <span className="small mono">{fileName}</span>}
+            <button className="btn sm" onClick={() => { setText(sample); setFileName(''); }}>{say('Exemple', 'Example')}</button>
+            <span className="muted small">{say('Un fichier CSV ou texte de la banque, ou le relevé collé ci-dessous. Dates JJ/MM/AAAA ou AAAA-MM-JJ, montants signés, virgule ou point. Une ligne illisible ou déjà importée est écartée et signalée.', "The bank's CSV or text file, or the statement pasted below. Dates DD/MM/YYYY or YYYY-MM-DD, signed amounts, comma or point. A line unreadable or already imported is left out and reported.")}</span>
           </div>
-          <textarea className="in" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={sample} aria-label={say('Relevé CSV', 'CSV statement')} />
+          <textarea className="in" rows={8} value={text} onChange={(e) => { setText(e.target.value); setFileName(''); }} placeholder={sample} aria-label={say('Relevé CSV', 'CSV statement')} />
+          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap', marginTop: 8 }}>
+            <Field label={say(`Solde de clôture du relevé (facultatif, ${bank?.currency ?? ''})`, `Statement closing balance (optional, ${bank?.currency ?? ''})`)}><input className="in num" style={{ width: 180 }} value={closing} onChange={(e) => { setClosing(e.target.value); setAccept(false); }} aria-invalid={closingBad || differs || undefined} /></Field>
+            {check && <span className="small muted">{say(`Solde précédent ${fmt(check.opening)} + lignes nouvelles ${fmt(check.total)} = ${fmt(check.expected)}`, `Previous balance ${fmt(check.opening)} + new lines ${fmt(check.total)} = ${fmt(check.expected)}`)}</span>}
+            {check && closingValue !== null && !differs && <Chip kind="good">{say('concorde', 'agrees')}</Chip>}
+          </div>
+          {closingBad && <div className="banner warn" style={{ marginTop: 8 }}>{say('Solde de clôture illisible', 'Closing balance unreadable')}</div>}
+          {check && differs && (
+            <div className="banner warn" style={{ marginTop: 8 }}>
+              {say(`Écart de ${fmt(gap)} entre le solde saisi et le solde précédent plus les lignes : des lignes manquent ou sont en trop, ou le solde précédent est faux.`, `Difference of ${fmt(gap)} between the balance typed and the previous balance plus the lines: lines are missing or extra, or the previous balance is wrong.`)}
+              <label className="small" style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 6 }}><input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} /> {say(`Importer quand même : le solde du relevé est porté à ${fmt(closingValue ?? 0)} (l'écart reste à expliquer)`, `Import anyway: the statement balance is set to ${fmt(closingValue ?? 0)} (the difference stays to explain)`)}</label>
+            </div>
+          )}
           <div className="actions" style={{ marginTop: 8 }}>
-            <span className="small muted" style={{ marginRight: 'auto' }}>{say(`${parsed.length} ligne(s) reconnue(s)`, `${parsed.length} line(s) recognized`)}</span>
-            <button className="btn primary" disabled={!parsed.length} onClick={() => { if (apply((s) => importStatement(s, bankId, parsed), say(`${parsed.length} ligne(s) importée(s) · à rapprocher`, `${parsed.length} line(s) imported · to reconcile`))) setText(''); }}>{say('Importer', 'Import')}</button>
+            <span className="small muted" style={{ marginRight: 'auto' }}>
+              {say(`${parsed.length} ligne(s) reconnue(s)`, `${parsed.length} line(s) recognized`)}
+              {check?.duplicates.length ? say(` · ${check.duplicates.length} déjà importée(s)`, ` · ${check.duplicates.length} already imported`) : ''}
+              {read.skipped.length ? say(` · ${read.skipped.length} illisible(s)`, ` · ${read.skipped.length} unreadable`) : ''}
+            </span>
+            <button className="btn primary" disabled={!check || !check.fresh.length || closingBad || (differs && !accept)} onClick={run}>{say('Importer', 'Import')}</button>
           </div>
         </div>
+        {report && (
+          <div className="card" style={{ marginTop: 12 }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <h2 style={{ margin: 0 }}>{say("Compte rendu de l'import", 'Import report')}</h2>
+              <button className="btn sm" style={{ marginLeft: 'auto' }} onClick={() => setReport(null)}>{say('Fermer', 'Close')}</button>
+            </div>
+            <div className="small" style={{ margin: '6px 0' }}>
+              {say(`${report.added} ligne(s) importée(s) sur ${report.bank}, à rapprocher`, `${report.added} line(s) imported to ${report.bank}, to reconcile`)}
+              {report.repeated ? say(` · ${report.repeated} ligne(s) identique(s) à une précédente du même fichier, importée(s) aussi (deux opérations)`, ` · ${report.repeated} line(s) identical to an earlier one of the same file, imported too (two operations)`) : ''}
+              {report.closing ? ` · ${report.closing}` : ''}
+            </div>
+            {report.skipped.length ? (
+              <table>
+                <thead><tr><th>{say('Ligne du fichier', 'File line')}</th><th>{say('Contenu', 'Content')}</th><th>{say('Écartée parce que', 'Left out because')}</th></tr></thead>
+                <tbody>{report.skipped.map((x) => <tr key={`${x.line}|${x.why}`}><td className="mono">{x.line}</td><td className="small mono">{x.text}</td><td className="small">{x.why}</td></tr>)}</tbody>
+              </table>
+            ) : <div className="small muted">{say('Aucune ligne écartée.', 'No line left out.')}</div>}
+          </div>
+        )}
       </div>
       <aside className="side">
         <div className="card">
           <h2>{say('Aperçu', 'Preview')}</h2>
-          <table><tbody>{parsed.slice(0, 10).map((l, i) => <tr key={i}><td><D iso={l.date} /></td><td className="small">{l.description}</td><td className="num">{fmt(l.amount)}</td></tr>)}</tbody></table>
+          <table><tbody>{read.lines.slice(0, 12).map((l, i) => <tr key={i}><td><D iso={l.date} /></td><td className="small">{l.description}{check?.duplicates.includes(i) ? <> <Chip kind="dim">{say('déjà importée', 'already imported')}</Chip></> : check?.repeated.includes(i) ? <> <Chip kind="warn">{say('2ᵉ fois dans le fichier', '2nd time in the file')}</Chip></> : null}</td><td className="num">{fmt(l.amount)}</td></tr>)}</tbody></table>
+          {read.lines.length > 12 && <div className="small muted">{say(`… ${read.lines.length - 12} autre(s)`, `… ${read.lines.length - 12} more`)}</div>}
+          {read.skipped.length > 0 && <div className="small" style={{ marginTop: 8 }}><b>{say('Écartées :', 'Left out:')}</b>{read.skipped.map((x) => <div key={x.line} className="muted">{say(`ligne ${x.line}`, `line ${x.line}`)} · {why(x.reason)}</div>)}</div>}
         </div>
       </aside>
     </div>
@@ -338,6 +506,9 @@ function Loans({ entityId }: { entityId: Id }) {
   const totalOutstanding = r2(summaries.filter((s) => s.loan.status === 'active').reduce((a, s) => a + s.outstanding, 0));
   const [payDate, setPayDate] = useState(state.today);
   const [editSchedule, setEditSchedule] = useState(false);
+  // [bumex-one] the instalment's statement line, already imported: matched with the payment, never posted again (2026-11-29)
+  const [withLine, setWithLine] = useState(true);
+  const lineFor = (total: number) => sel ? state.bankTransactions.filter((t) => t.bankAccountId === sel.loan.bankAccountId && t.status === 'unmatched' && Math.abs(t.amount + total) < 0.005 && Math.abs(daysBetween(t.date, payDate)) <= 7).sort((a, b) => Math.abs(daysBetween(a.date, payDate)) - Math.abs(daysBetween(b.date, payDate)))[0] : undefined;
   const exportXlsx = () => sel && downloadXlsx(`echeancier-${sel.loan.reference}.xlsx`, [{ name: 'Échéancier', rows: [['N°', 'Date', 'Capital restant dû', 'Capital', 'Intérêts', 'Frais', 'Total', 'Restant après', 'Réglée le'], ...sel.schedule.map((i) => [i.no, i.date, i.opening, i.capital, i.interest, i.fees, i.total, i.closing, i.paid?.date ?? ''])] }], toast);
   return (
     <>
@@ -387,10 +558,12 @@ function Loans({ entityId }: { entityId: Id }) {
                   <tbody>
                     {sel.schedule.map((i) => {
                       const next = sel.loan.status === 'active' && !i.paid && sel.schedule.every((x) => x.no >= i.no || x.paid);
+                      const stmt = next ? lineFor(i.total) : undefined; // [bumex-one]
                       return (
                         <tr key={i.no} className={next ? 'sel' : ''}><td className="mono">{i.no}</td><td><D iso={i.date} /></td><td className="num">{fmt(i.opening, 0)}</td><td className="num">{fmt(i.capital, 0)}</td><td className="num">{fmt(i.interest, 0)}</td><td className="num">{fmt(i.fees, 0)}</td><td className="num"><b>{fmt(i.total, 0)}</b></td><td className="num">{fmt(i.closing, 0)}</td>
                           <td>{i.paid ? <Chip kind="good">{say(`réglée le ${i.paid.date}`, `paid on ${i.paid.date}`)}</Chip> : i.date < state.today ? <Chip kind="crit">{say('en retard', 'overdue')}</Chip> : <Chip kind="dim">{say('à venir', 'upcoming')}</Chip>}</td>
-                          <td>{next && <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><input className="in mono" type="date" style={{ width: 140 }} value={payDate} onChange={(e) => setPayDate(e.target.value)} aria-label={say('Date du règlement', 'Payment date')} /><button className="btn sm primary" onClick={() => apply((s) => payInstalment(s, { loanId: sel.loan.id, instalmentNo: i.no, date: payDate }), say(`Échéance ${i.no} enregistrée et comptabilisée`, `Instalment ${i.no} recorded and posted`))}>{say('Régler', 'Pay')}</button></span>}</td></tr>
+                          <td>{next && <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><input className="in mono" type="date" style={{ width: 140 }} value={payDate} onChange={(e) => setPayDate(e.target.value)} aria-label={say('Date du règlement', 'Payment date')} /><button className="btn sm primary" onClick={() => { /* [bumex-one] asked first: what the instalment posts (2026-11-29) */ void confirmAsk({ title: say(`Régler l'échéance ${i.no} de ${sel.loan.reference} ?`, `Pay instalment ${i.no} of ${sel.loan.reference}?`), message: say(`Le ${payDate} : capital ${fmt(i.capital)} + intérêts ${fmt(i.interest)}${i.fees ? ` + frais ${fmt(i.fees)}` : ''} = ${fmt(i.total)} ${sel.loan.currency}, payés depuis la banque de l'emprunt (${sel.loan.lender}).${stmt && withLine ? ' La ligne du relevé est rapprochée.' : ''}`, `On ${payDate}: principal ${fmt(i.capital)} + interest ${fmt(i.interest)}${i.fees ? ` + fees ${fmt(i.fees)}` : ''} = ${fmt(i.total)} ${sel.loan.currency}, paid from the loan's bank (${sel.loan.lender}).${stmt && withLine ? ' The statement line is reconciled.' : ''}`), confirm: say('Régler', 'Pay') }).then((ok) => { if (ok) apply((s) => payInstalment(s, { loanId: sel.loan.id, instalmentNo: i.no, date: payDate, bankTransactionId: stmt && withLine ? stmt.id : undefined }), stmt && withLine ? say(`Échéance ${i.no} enregistrée et comptabilisée, ligne du relevé rapprochée`, `Instalment ${i.no} recorded and posted, statement line reconciled`) : say(`Échéance ${i.no} enregistrée et comptabilisée`, `Instalment ${i.no} recorded and posted`)); }); }}>{say('Régler', 'Pay')}</button></span>}
+                            {stmt && <label className="small" style={{ display: 'flex', gap: 4, alignItems: 'center', marginTop: 4, whiteSpace: 'normal' }}><input type="checkbox" checked={withLine} onChange={(e) => setWithLine(e.target.checked)} /> {say(`Rapprocher avec la ligne du relevé du ${fmtDate(stmt.date)} « ${stmt.description} »`, `Reconcile with the statement line of ${fmtDate(stmt.date)} “${stmt.description}”`)}</label>}</td></tr>
                       );
                     })}
                   </tbody>

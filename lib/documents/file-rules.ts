@@ -15,12 +15,16 @@ export const ALLOWED_DOCUMENT_EXTENSIONS = [
 
 const REFUSED_TYPES = /^(text\/html|application\/xhtml\+xml|image\/svg\+xml|text\/javascript|application\/javascript|application\/x-msdownload|application\/x-sh)\b/i;
 
-export function documentFileProblem(file: { name: string; type?: string; size: number }): string | null {
-  if (!file || file.size === 0) return "Please choose a file to upload.";
-  if (file.size > MAX_DOCUMENT_FILE_SIZE) return "Files must be 10 MB or smaller.";
+/** Why a file may not be uploaded, in the person's language (English when none is given), or null. */
+export function documentFileProblem(file: { name: string; type?: string; size: number }, locale: "en" | "fr" = "en"): string | null {
+  const fr = locale === "fr";
+  if (!file || file.size === 0) return fr ? "Choisissez un fichier à envoyer." : "Please choose a file to upload.";
+  if (file.size > MAX_DOCUMENT_FILE_SIZE) return fr ? "Un fichier ne doit pas dépasser 10 Mo." : "Files must be 10 MB or smaller.";
   const extension = file.name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? "";
   if (!(ALLOWED_DOCUMENT_EXTENSIONS as readonly string[]).includes(extension) || (file.type && REFUSED_TYPES.test(file.type))) {
-    return "This type of file cannot be uploaded. Allowed: PDF, Word, Excel, PowerPoint, images, text, CSV, e-mails and ZIP.";
+    return fr
+      ? "Ce type de fichier ne peut pas être envoyé. Acceptés : PDF, Word, Excel, PowerPoint, images, texte, CSV, e-mails et ZIP."
+      : "This type of file cannot be uploaded. Allowed: PDF, Word, Excel, PowerPoint, images, text, CSV, e-mails and ZIP.";
   }
   return null;
 }

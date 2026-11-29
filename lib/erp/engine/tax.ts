@@ -59,10 +59,12 @@ export function updateTaxCode(state: State, id: Id, patch: Partial<Pick<TaxCode,
   return [audit({ ...state, taxCodes: state.taxCodes.map((t) => (t.id === id ? next : t)) }, 'tax_code', id, 'U', `Code taxe ${tc.code} modifié`, tc.entityId), next];
 }
 
-export function setTaxRule(state: State, input: { entityId: Id; regime: CounterpartyRegime | null; serviceCategory: string | null; taxCodeId: Id }): State {
+// [bumex-one] taxCodeId null: the rule removed (the cell inherits again; it could not be emptied)
+export function setTaxRule(state: State, input: { entityId: Id; regime: CounterpartyRegime | null; serviceCategory: string | null; taxCodeId: Id | null }): State {
   requireRole(state, [...PARTNER_ROLES, 'accountant', 'manager'], 'de paramétrer les taxes');
   const rules = state.taxRules.filter((r) => !(r.entityId === input.entityId && r.regime === input.regime && r.serviceCategory === input.serviceCategory));
-  return audit({ ...state, taxRules: [...rules, { ...input, priority: 100 }] }, 'tax_rule', `${input.entityId}:${input.regime ?? '*'}:${input.serviceCategory ?? '*'}`, 'U', `Règle de taxe ${input.regime ?? 'défaut'} / ${input.serviceCategory ?? 'toutes catégories'}`, input.entityId);
+  if (!input.taxCodeId) return audit({ ...state, taxRules: rules }, 'tax_rule', `${input.entityId}:${input.regime ?? '*'}:${input.serviceCategory ?? '*'}`, 'D', `Règle de taxe ${input.regime ?? 'défaut'} / ${input.serviceCategory ?? 'toutes catégories'} retirée`, input.entityId);
+  return audit({ ...state, taxRules: [...rules, { ...input, taxCodeId: input.taxCodeId, priority: 100 }] }, 'tax_rule', `${input.entityId}:${input.regime ?? '*'}:${input.serviceCategory ?? '*'}`, 'U', `Règle de taxe ${input.regime ?? 'défaut'} / ${input.serviceCategory ?? 'toutes catégories'}`, input.entityId);
 }
 
 // ---- withholding statements: suffered on our sales (to recover), due on our purchases (to remit) ---------------

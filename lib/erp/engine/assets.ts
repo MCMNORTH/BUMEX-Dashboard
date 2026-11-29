@@ -1,8 +1,8 @@
-import type { State, Id, ISODate, Asset, AssetCategory, DepreciationMethod, DepreciationRun } from './types';
+import type { State, Id, ISODate, Asset, AssetCategory, AssetDisposal, DepreciationMethod, DepreciationRun } from './types';
 import { DomainError } from './types';
 import { r2, sum, addMonths, addDays } from './money';
 import { nextId, audit, mapped, nextNumber, requirePost, requireRole, PARTNER_ROLES, accountById, apAccountFor } from './core';
-import { createDraft, postEntry, type DraftLineInput } from './ledger';
+import { createDraft, postEntry, reverseEntry, type DraftLineInput } from './ledger';
 
 // Fixed assets: a sheet per asset, a depreciation schedule (linear or declining, prorata temporis in months),
 // the year-end simulation and the posting of the dotations in one entry per fiscal year.
@@ -168,6 +168,9 @@ export function updateAsset(state: State, id: Id, patch: Partial<Pick<Asset, 'na
   const a = state.assets.find((x) => x.id === id);
   if (!a) throw new DomainError('not_found', 'Immobilisation inconnue');
   if (patch.name !== undefined && !patch.name.trim()) throw new DomainError('name', 'La désignation est obligatoire');
+  // [bumex-one] 0023: a disposal posts its entry (disposeAsset); an asset disposed that way comes back by cancelling it
+  if (patch.status === 'disposed' && a.status !== 'disposed') throw new DomainError('dispose', 'Une sortie se fait par « Céder ou mettre au rebut » : elle passe son écriture');
+  if (patch.status && patch.status !== 'disposed' && a.status === 'disposed' && (state.assetDisposals ?? []).some((d) => d.assetId === id && d.status === 'posted')) throw new DomainError('dispose', 'Immobilisation cédée : annuler la cession pour la remettre en service');
   if ((patch.lifeMonths !== undefined || patch.method !== undefined || patch.startDate !== undefined || patch.residual !== undefined) && a.accumulated > 0) throw new DomainError('depreciated', 'Amortissements déjà comptabilisés : le plan ne change plus (passer par une révision de plan)');
   const lifeMonths = patch.lifeMonths ?? a.lifeMonths;
   if (!(lifeMonths >= 6 && lifeMonths <= 600)) throw new DomainError('life', 'Durée entre 6 et 600 mois');
@@ -237,7 +240,7 @@ export function yearDepreciation(state: State, entityId: Id, fiscalYearId: Id): 
   const fy = state.fiscalYears.find((f) => f.id === fiscalYearId && f.entityId === entityId);
   if (!fy) throw new DomainError('not_found', 'Exercice inconnu');
   const year = Number(fy.label);
-  const runs = state.depreciationRuns.filter((r) => r.entityId === entityId && r.fiscalYearId === fiscalYearId);
+  const runs = state.depreciationRuns.filter((r) => r.entityId === entityId && r.fiscalYearId === fiscalYearId && r.status !== 'cancelled'); // [bumex-one] 0023
   return state.assets
     .filter((a) => a.entityId === entityId && a.status === 'in_service' && a.startDate <= fy.end)
     .map((asset) => {
@@ -272,9 +275,137 @@ export function postDepreciation(state: State, entityId: Id, fiscalYearId: Id, d
   const [s1, draft] = createDraft(state, { entityId, journalId: journal.id, date: when, description: `Dotations aux amortissements ${fy.label}`, currency: entity.functionalCurrency, fxRate: 1, sourceType: 'depreciation', sourceId: fiscalYearId, postingRule: 'depreciation.v1', lines });
   const [s2, posted] = postEntry(s1, draft.id);
   const [s3, id] = nextId(s2, 'drun');
-  const run: DepreciationRun = { id, entityId, fiscalYearId, date: when, total: sum(rows.map((r) => r.toPost)), lines: rows.map((r) => ({ assetId: r.asset.id, amount: r.toPost })), journalEntryId: posted.id };
+  const run: DepreciationRun = { id, entityId, fiscalYearId, date: when, total: sum(rows.map((r) => r.toPost)), lines: rows.map((r) => ({ assetId: r.asset.id, amount: r.toPost })), journalEntryId: posted.id, status: 'posted' };
   const assets = s3.assets.map((a) => { const l = run.lines.find((x) => x.assetId === a.id); return l ? { ...a, accumulated: r2(a.accumulated + l.amount) } : a; });
   return [audit({ ...s3, depreciationRuns: [...s3.depreciationRuns, run], assets }, 'depreciation_run', id, 'I', `Dotations ${fy.label} comptabilisées · ${run.total}`, entityId), run];
+}
+
+// [bumex-one] 0023 — a run posted by mistake (or before a change): its entry reversed at its date, its amounts given
+// back to the assets (the database's trigger does the same), the year to post again. A disposal's run goes with it.
+export function cancelDepreciation(state: State, runId: Id, reason: string): [State, DepreciationRun] {
+  requirePost(state);
+  const run = state.depreciationRuns.find((r) => r.id === runId);
+  if (!run || run.status === 'cancelled') throw new DomainError('not_found', 'Écriture de dotations inconnue ou déjà annulée');
+  if (!reason.trim()) throw new DomainError('reason', "Le motif de l'annulation est obligatoire");
+  const fy = state.fiscalYears.find((f) => f.id === run.fiscalYearId);
+  if (fy?.isClosed) throw new DomainError('closed', `Exercice ${fy.label} clôturé : ses dotations ne s'annulent plus`);
+  if ((state.assetDisposals ?? []).some((d) => d.runId === run.id && d.status === 'posted')) throw new DomainError('disposal', "Dotation d'une cession : annuler la cession depuis la fiche de l'immobilisation");
+  const [s1] = reverseEntry(state, run.journalEntryId, run.date, reason.trim());
+  const next: DepreciationRun = { ...run, status: 'cancelled' };
+  const assets = s1.assets.map((a) => { const l = run.lines.find((x) => x.assetId === a.id); return l ? { ...a, accumulated: r2(Math.max(0, a.accumulated - l.amount)) } : a; });
+  return [audit({ ...s1, assets, depreciationRuns: s1.depreciationRuns.map((r) => (r.id === runId ? next : r)) }, 'depreciation_run', runId, 'U', `Dotations ${fy?.label ?? ''} annulées · ${run.total} · ${reason.trim()}`, run.entityId), next];
+}
+
+// [bumex-one] 0023 — what a disposal at a date would post: the year's depreciation up to the date (prorata in months,
+// the disposal's month counted), then the net book value against the price.
+export interface DisposalPreview {
+  complement: number; // the year's depreciation up to the date, not yet posted
+  accumulated: number; // after it
+  nbv: number;
+  gainLoss: number; // price − net book value
+  fiscalYearId?: Id;
+}
+
+export function disposalPreview(state: State, assetId: Id, date: ISODate, proceeds: number): DisposalPreview {
+  const a = state.assets.find((x) => x.id === assetId);
+  if (!a) throw new DomainError('not_found', 'Immobilisation inconnue');
+  const cat = state.assetCategories.find((c) => c.id === a.categoryId);
+  const fy = state.fiscalYears.find((f) => f.entityId === a.entityId && f.start <= date && date <= f.end);
+  let complement = 0;
+  if (a.status === 'in_service' && a.startDate <= date && !isLandCategory(cat ?? { code: '', name: a.category })) {
+    const year = Number(date.slice(0, 4));
+    const row = depreciationSchedule(a, cat).find((r) => r.year === year);
+    if (row && row.months > 0) {
+      const from = Number(a.startDate.slice(0, 4)) === year ? Number(a.startDate.slice(5, 7)) : 1;
+      const months = Math.min(row.months, Math.max(0, Number(date.slice(5, 7)) - from + 1));
+      const due = r2((row.dotation * months) / row.months);
+      const posted = fy ? sum(state.depreciationRuns.filter((r) => r.fiscalYearId === fy.id && r.status !== 'cancelled').flatMap((r) => r.lines.filter((l) => l.assetId === a.id).map((l) => l.amount))) : 0;
+      complement = r2(Math.max(0, Math.min(due - posted, a.cost - a.residual - a.accumulated)));
+    }
+  }
+  const accumulated = r2(a.accumulated + complement);
+  const nbv = r2(a.cost - accumulated);
+  return { complement, accumulated, nbv, gainLoss: r2((proceeds || 0) - nbv), fiscalYearId: fy?.id };
+}
+
+// asset_disposal.v1 — Dr depreciation expense / Cr accumulated depreciation (the year up to the date), Dr accumulated
+// depreciation / Cr the asset at cost, Dr the bank (or the receivable on disposals) for the price; then, SYSCOHADA:
+// Dr 81 net book value / Cr 82 price; the other charts: the difference to the gain (Cr) or the loss (Dr) on disposal.
+export function disposeAsset(state: State, input: { assetId: Id; date: ISODate; proceeds?: number; bankAccountId?: Id; reason?: string }): [State, AssetDisposal] {
+  requirePost(state);
+  requireRole(state, [...PARTNER_ROLES, 'accountant', 'manager'], 'de céder une immobilisation');
+  const a = state.assets.find((x) => x.id === input.assetId);
+  if (!a) throw new DomainError('not_found', 'Immobilisation inconnue');
+  if (a.status === 'disposed') throw new DomainError('state', 'Immobilisation déjà sortie');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw new DomainError('date', 'Date de cession requise');
+  if (input.date < a.acquisitionDate) throw new DomainError('date', "La cession ne précède pas l'acquisition");
+  if (input.date > state.today) throw new DomainError('date', "La date de cession n'est pas dans le futur");
+  const proceeds = r2(input.proceeds ?? 0);
+  if (proceeds < 0) throw new DomainError('proceeds', 'Prix de cession positif ou nul');
+  const cat = state.assetCategories.find((c) => c.id === a.categoryId);
+  if (!cat) throw new DomainError('category', 'Catégorie inconnue');
+  const p = disposalPreview(state, a.id, input.date, proceeds);
+  if (!p.fiscalYearId) throw new DomainError('fiscal_year', `Aucun exercice ne couvre le ${input.date}`);
+  const entity = state.entities.find((e) => e.id === a.entityId)!;
+  const journal = state.journals.find((j) => j.entityId === a.entityId && j.kind === 'assets') ?? state.journals.find((j) => j.entityId === a.entityId && j.kind === 'misc');
+  if (!journal) throw new DomainError('journal', 'Aucun journal des immobilisations');
+  const bank = input.bankAccountId ? state.bankAccounts.find((b) => b.id === input.bankAccountId && b.entityId === a.entityId) : undefined;
+  if (input.bankAccountId && !bank) throw new DomainError('not_found', 'Compte bancaire inconnu');
+  if (bank && bank.currency !== entity.functionalCurrency) throw new DomainError('currency', `Le compte ${bank.name} n'est pas en ${entity.functionalCurrency}`);
+  const label = `${a.code} ${a.name}`;
+  const lines: DraftLineInput[] = [];
+  if (p.complement > 0) {
+    let expense: Id;
+    try { expense = mapped(state, a.entityId, 'DEPR_EXPENSE', cat.code).id; } catch { expense = mapped(state, a.entityId, 'DEPR_EXPENSE').id; }
+    lines.push({ accountId: expense, description: `Dotation jusqu'à la cession ${label}`, debitTxn: p.complement, assetId: a.id });
+    lines.push({ accountId: cat.accDeprAccountId, description: `Amortissement jusqu'à la cession ${a.code}`, creditTxn: p.complement, assetId: a.id });
+  }
+  if (p.accumulated > 0) lines.push({ accountId: cat.accDeprAccountId, description: `Amortissements sortis ${a.code}`, debitTxn: p.accumulated, assetId: a.id });
+  lines.push({ accountId: cat.assetAccountId, description: `Sortie ${label}`, creditTxn: a.cost, assetId: a.id });
+  if (proceeds > 0) {
+    if (bank) lines.push({ accountId: bank.glAccountId, description: `Prix de cession ${a.code}`, debitTxn: proceeds, bankAccountId: bank.id });
+    else lines.push({ accountId: mapped(state, a.entityId, 'DISPOSAL_RECEIVABLE').id, description: `Prix de cession à recevoir ${a.code}`, debitTxn: proceeds });
+  }
+  if (entity.coaTemplate === 'SYSCOHADA') {
+    if (p.nbv > 0) lines.push({ accountId: mapped(state, a.entityId, 'DISPOSAL_LOSS').id, description: `Valeur comptable ${a.code}`, debitTxn: p.nbv });
+    if (proceeds > 0) lines.push({ accountId: mapped(state, a.entityId, 'DISPOSAL_GAIN').id, description: `Produit de cession ${a.code}`, creditTxn: proceeds });
+  } else if (p.gainLoss > 0) lines.push({ accountId: mapped(state, a.entityId, 'DISPOSAL_GAIN').id, description: `Plus-value de cession ${a.code}`, creditTxn: p.gainLoss });
+  else if (p.gainLoss < 0) lines.push({ accountId: mapped(state, a.entityId, 'DISPOSAL_LOSS').id, description: `Moins-value de cession ${a.code}`, debitTxn: -p.gainLoss });
+  const [s0, id] = nextId(state, 'adsp');
+  const [s1, draft] = createDraft(s0, { entityId: a.entityId, journalId: journal.id, date: input.date, description: `${proceeds > 0 ? 'Cession' : 'Mise au rebut'} ${label}`, currency: entity.functionalCurrency, fxRate: 1, sourceType: 'asset_disposal', sourceId: id, postingRule: 'asset_disposal.v1', lines });
+  const [s2, posted] = postEntry(s1, draft.id);
+  let s = s2;
+  let runId: Id | undefined;
+  if (p.complement > 0) {
+    const [s3, rid] = nextId(s, 'drun');
+    runId = rid;
+    const run: DepreciationRun = { id: rid, entityId: a.entityId, fiscalYearId: p.fiscalYearId, date: input.date, total: p.complement, lines: [{ assetId: a.id, amount: p.complement }], journalEntryId: posted.id, status: 'posted' };
+    s = { ...s3, depreciationRuns: [...s3.depreciationRuns, run] };
+  }
+  const disposal: AssetDisposal = { id, entityId: a.entityId, assetId: a.id, date: input.date, proceeds, bankAccountId: bank?.id, nbv: p.nbv, journalEntryId: posted.id, runId, reason: input.reason?.trim() || undefined, status: 'posted' };
+  s = { ...s, assets: s.assets.map((x) => (x.id === a.id ? { ...x, status: 'disposed' as const, accumulated: p.accumulated } : x)), assetDisposals: [...(s.assetDisposals ?? []), disposal] };
+  return [audit(s, 'asset_disposal', id, 'I', `${proceeds > 0 ? 'Cession' : 'Mise au rebut'} ${a.code} · prix ${proceeds} · VNC ${p.nbv}`, a.entityId), disposal];
+}
+
+// [bumex-one] 0023 — a disposal recorded by mistake: its entry reversed at its date, its year's depreciation given
+// back, the asset in service again.
+export function cancelDisposal(state: State, disposalId: Id, reason: string): [State, AssetDisposal] {
+  requirePost(state);
+  requireRole(state, [...PARTNER_ROLES, 'accountant', 'manager'], "d'annuler une cession");
+  const d = (state.assetDisposals ?? []).find((x) => x.id === disposalId);
+  if (!d || d.status !== 'posted') throw new DomainError('not_found', 'Cession inconnue ou déjà annulée');
+  if (!reason.trim()) throw new DomainError('reason', "Le motif de l'annulation est obligatoire");
+  const [s1] = reverseEntry(state, d.journalEntryId, d.date, reason.trim());
+  const run = d.runId ? s1.depreciationRuns.find((r) => r.id === d.runId) : undefined;
+  const next: AssetDisposal = { ...d, status: 'cancelled' };
+  const s: State = {
+    ...s1,
+    depreciationRuns: s1.depreciationRuns.map((r) => (run && r.id === run.id ? { ...r, status: 'cancelled' as const } : r)),
+    assets: s1.assets.map((x) => (x.id === d.assetId ? { ...x, status: 'in_service' as const, accumulated: r2(Math.max(0, x.accumulated - (run?.total ?? 0))) } : x)),
+    assetDisposals: (s1.assetDisposals ?? []).map((x) => (x.id === d.id ? next : x)),
+  };
+  const a = state.assets.find((x) => x.id === d.assetId);
+  return [audit(s, 'asset_disposal', d.id, 'U', `Cession ${a?.code ?? ''} annulée · ${reason.trim()}`, d.entityId), next];
 }
 
 export interface RegisterRow {

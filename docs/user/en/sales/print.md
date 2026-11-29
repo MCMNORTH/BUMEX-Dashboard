@@ -24,7 +24,10 @@ The page shows the floor's letterhead, the customer, the lines, the totals, the 
 ![The invoice's page, opened from its link](shot:sales-public-page)
 
 > [!warn] Careful
-> The link does not expire and opens without an account, a draft included (titled *draft*). Send it to the customer concerned only. The page shows that invoice only.
+> - The link opens without an account: send it to the customer concerned only. The page shows that invoice only.
+> - A **draft** has no link and no QR code: its page shows *Invoice not available*. **Print / PDF** prints it from Vanguard.
+> - The link stays valid while the invoice is owed, then 365 days after its last event (due date, reminder, receipt, credit note); after that the page shows *Link expired*.
+> - An invoice with a credit note says so at the top of the page; fully credited, it is titled *Cancelled*.
 
 ## See also
 

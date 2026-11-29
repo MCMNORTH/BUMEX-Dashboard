@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { requireAuthenticatedUser } from "@/lib/auth/server";
+import { getCurrentLocale } from "@/lib/i18n/server";
 import { createComment, deleteComment, updateComment, validateCommentBody } from "@/lib/comments/service";
 import type { CommentActionState, CommentEntityType } from "@/types/comment";
 
@@ -20,12 +21,13 @@ export async function createCommentAction(
   formData: FormData,
 ): Promise<CommentActionState> {
   const auth = await requireAuthenticatedUser();
+  const locale = await getCurrentLocale();
   const body = getString(formData, "body");
   const entityType = getString(formData, "entity_type") as CommentEntityType;
   const entityId = getString(formData, "entity_id");
   const returnPath = getString(formData, "return_path");
 
-  const validation = validateCommentBody(body);
+  const validation = validateCommentBody(body, locale);
   if (validation) {
     return validation;
   }
@@ -39,13 +41,14 @@ export async function createCommentAction(
         is_internal: getBoolean(formData, "is_internal"),
       },
       { id: auth.profile.id, role: auth.role },
+      locale,
     );
     if (returnPath) {
       revalidatePath(returnPath);
     }
     return { success: true };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Unable to add comment." };
+    return { error: error instanceof Error ? error.message : locale === "fr" ? "Le commentaire n’a pas pu être ajouté." : "Unable to add comment." };
   }
 }
 
@@ -54,37 +57,40 @@ export async function updateCommentAction(
   formData: FormData,
 ): Promise<CommentActionState> {
   const auth = await requireAuthenticatedUser();
+  const locale = await getCurrentLocale();
   const body = getString(formData, "body");
   const commentId = getString(formData, "comment_id");
   const returnPath = getString(formData, "return_path");
 
-  const validation = validateCommentBody(body);
+  const validation = validateCommentBody(body, locale);
   if (validation) {
     return validation;
   }
 
   try {
-    await updateComment(commentId, body, { id: auth.profile.id, role: auth.role });
+    await updateComment(commentId, body, { id: auth.profile.id, role: auth.role }, locale);
     if (returnPath) {
       revalidatePath(returnPath);
     }
     return { success: true };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Unable to update comment." };
+    return { error: error instanceof Error ? error.message : locale === "fr" ? "Le commentaire n’a pas pu être modifié." : "Unable to update comment." };
   }
 }
 
-export async function deleteCommentAction(formData: FormData) {
+/** Deletes a comment; the answer says whether it was (BUMEX Vanguard toasts what really happened). */
+export async function deleteCommentAction(formData: FormData): Promise<CommentActionState> {
   const auth = await requireAuthenticatedUser();
+  const locale = await getCurrentLocale();
   const commentId = getString(formData, "comment_id");
   const returnPath = getString(formData, "return_path");
 
   try {
-    await deleteComment(commentId, { id: auth.profile.id, role: auth.role });
-    if (returnPath) {
-      revalidatePath(returnPath);
-    }
-  } catch {
+    await deleteComment(commentId, { id: auth.profile.id, role: auth.role }, locale);
+    return { success: true };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : locale === "fr" ? "Le commentaire n’a pas pu être supprimé." : "Unable to delete comment." };
+  } finally {
     if (returnPath) {
       revalidatePath(returnPath);
     }

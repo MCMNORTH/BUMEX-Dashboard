@@ -4,7 +4,7 @@ import { r2, sum, addDays, daysBetween } from './money';
 import { nextId, audit, fxRate, mapped, nextNumber, requirePost, accountById, arAccountFor, bankJournalFor } from './core';
 import { nextThirdPartyCode, checkThirdPartyCode, ensureAuxiliaryAccount } from './chart';
 import { resolveTaxCode, revenueAccountFor } from './tax';
-import { createDraft, postEntry, reverseOnOpenDate, type DraftLineInput } from './ledger';
+import { createDraft, postEntry, reverseOnOpenDate, acceptsPosting, type DraftLineInput } from './ledger'; // [bumex-one] acceptsPosting: a credit note's date
 
 export interface InvoiceLineInput {
   description: string;
@@ -101,8 +101,14 @@ export function computeLines(state: State, input: InvoiceInput): { lines: SalesI
   return { lines, mention };
 }
 
+// [bumex-one] A customer deactivated (Clients › Clients, 2026-11-29) is no longer invoiced; its history stays.
+function requireActiveCustomer(customer: Customer) {
+  if (customer.active === false) throw new DomainError('inactive', 'Client désactivé : le réactiver avant de le facturer');
+}
+
 export function createInvoice(state: State, input: InvoiceInput): [State, SalesInvoice] {
   const customer = customerOf(state, input.customerId);
+  requireActiveCustomer(customer); // [bumex-one]
   const entity = state.entities.find((e) => e.id === input.entityId)!;
   const rate = input.fxRate ?? fxRate(state, input.currency, entity.functionalCurrency, input.date);
   const { lines, mention } = computeLines(state, { ...input, fxRate: rate });
@@ -147,6 +153,7 @@ export function updateInvoice(state: State, invoiceId: Id, input: InvoiceInput):
   const rate = input.fxRate ?? fxRate(state, input.currency, entity.functionalCurrency, input.date);
   const { lines, mention } = computeLines(state, { ...input, fxRate: rate });
   const customer = customerOf(state, input.customerId);
+  if (input.customerId !== old.customerId) requireActiveCustomer(customer); // [bumex-one] its own customer, deactivated since, stays editable
   const totalHt = sum(lines.map((l) => l.lineHt));
   const totalTtc = sum(lines.map((l) => l.lineTtc));
   const wh = withholdingOf(state, lines);
@@ -221,24 +228,109 @@ export function postInvoice(state: State, invoiceId: Id): [State, SalesInvoice] 
   return [audit({ ...s3, salesInvoices: s3.salesInvoices.map((i) => (i.id === invoiceId ? next : i)) }, 'sales_invoice', inv.id, 'U', `Comptabilisée ${number}`, inv.entityId), next];
 }
 
+// [bumex-one] Credit notes, partial and capped (2026-11-29). A credit note takes some or all of the lines of its invoice,
+// for all they have left or for an amount (excl. tax) spread over them pro rata; each line's VAT and WHT follow. A credit
+// note line keeps the number of the invoice line it credits (before 2026-11-29 every credit note took all the lines, in
+// order: the same numbers), so what each line has left is its amount less what the credit notes took of it: never more
+// than the invoice in all.
+export interface CreditableLine { line: SalesInvoiceLine; creditedHt: number; creditedTax: number; leftHt: number; leftTax: number }
+
+const liveCreditNotes = (state: State, invoiceId: Id) => state.creditNotes.filter((c) => c.originalInvoiceId === invoiceId && c.status !== 'cancelled');
+
+export function creditableLines(state: State, inv: SalesInvoice): CreditableLine[] {
+  const done = liveCreditNotes(state, inv.id).flatMap((c) => c.lines);
+  return inv.lines.map((line) => {
+    const mine = done.filter((l) => l.lineNo === line.lineNo);
+    const creditedHt = sum(mine.map((l) => l.lineHt));
+    const creditedTax = sum(mine.map((l) => l.taxAmount));
+    return { line, creditedHt, creditedTax, leftHt: r2(Math.max(0, line.lineHt - creditedHt)), leftTax: r2(Math.max(0, line.taxAmount - creditedTax)) };
+  });
+}
+
+// the WHT a credit note's lines take back (each line's own rate; an older line: the invoice's)
+const creditWithholding = (inv: SalesInvoice, lines: SalesInvoiceLine[]) => r2(sum(lines.filter((l) => lineWithholdingRate(inv, l) > 0).map((l) => l.lineHt)) * inv.withholdingRate);
+
+// What the credit notes of an invoice took off what it was owed (TTC less their WHT), and their TTC.
+export function creditedOn(state: State, inv: SalesInvoice): { ttc: number; net: number; notes: CreditNote[] } {
+  const notes = liveCreditNotes(state, inv.id);
+  const ttc = sum(notes.map((c) => c.totalTtc));
+  const wht = r2(Math.min(inv.withholdingAmount, sum(notes.map((c) => creditWithholding(inv, c.lines)))));
+  return { ttc, net: r2(ttc - wht), notes };
+}
+
+export interface CreditNotePlan {
+  lines: SalesInvoiceLine[];
+  totalHt: number;
+  totalTax: number;
+  totalTtc: number;
+  withholding: number; // the WHT it takes back
+  net: number; // what it takes off the receivable (TTC − WHT)
+  leftHt: number; // what the lines chosen had left to credit (excl. tax)
+  open: number; // what the invoice still owed before it
+  excess: number; // beyond what was still owed: given back to the client (its receipts on the invoice unlettered by as much)
+}
+
+export function planCreditNote(state: State, invoiceId: Id, lineNos?: number[], amountHt?: number): CreditNotePlan {
+  const inv = state.salesInvoices.find((i) => i.id === invoiceId);
+  if (!inv || !invoiceAccounted(inv)) throw new DomainError('state', 'Avoir possible sur une facture comptabilisée uniquement');
+  const remaining = creditableLines(state, inv).filter((c) => c.leftHt > 0.004 || c.leftTax > 0.004);
+  const chosen = remaining.filter((c) => !lineNos || lineNos.includes(c.line.lineNo));
+  if (!chosen.length) throw new DomainError('amount', 'Rien à créditer : la facture (ou les lignes choisies) est déjà entièrement créditée');
+  const leftHt = sum(chosen.map((c) => c.leftHt));
+  const target = amountHt === undefined || amountHt === null ? leftHt : r2(amountHt);
+  if (!(target > 0) && (amountHt !== undefined && amountHt !== null)) throw new DomainError('amount', "Montant de l'avoir positif requis");
+  if (target > leftHt + 0.004) throw new DomainError('amount', `L'avoir (${target} HT) dépasse ce qui reste à créditer (${leftHt} HT)`);
+  const whole = Math.abs(target - leftHt) <= 0.004;
+  // pro rata on what each line has left, cumulated so the lines make the amount to the cent
+  let cumLeft = 0;
+  let cumGiven = 0;
+  const lines = chosen.map((c) => {
+    cumLeft = r2(cumLeft + c.leftHt);
+    const upTo = whole ? cumLeft : leftHt ? r2((cumLeft * target) / leftHt) : 0;
+    const ht = r2(Math.min(c.leftHt, Math.max(0, upTo - cumGiven)));
+    cumGiven = r2(cumGiven + ht);
+    const full = Math.abs(ht - c.leftHt) <= 0.004;
+    const tax = full ? c.leftTax : r2(Math.min(c.leftTax, ht * (c.line.taxRateSnapshot ?? 0)));
+    const untouched = full && c.creditedHt === 0 && c.creditedTax === 0; // the line as invoiced: its quantity and price
+    return { ...c.line, quantity: untouched ? c.line.quantity : 1, unitPrice: untouched ? c.line.unitPrice : ht, lineHt: ht, taxAmount: tax, lineTtc: r2(ht + tax) };
+  }).filter((l) => l.lineHt > 0 || l.taxAmount > 0);
+  const totalHt = sum(lines.map((l) => l.lineHt));
+  const totalTax = sum(lines.map((l) => l.taxAmount));
+  const totalTtc = r2(totalHt + totalTax);
+  // the WHT: the lines' own; the credit note that takes all that is left takes all the WHT left (no cent behind)
+  const before = creditedOn(state, inv);
+  const whtLeft = r2(inv.withholdingAmount - r2(before.ttc - before.net));
+  const withholding = whole && chosen.length === remaining.length ? Math.max(0, whtLeft) : r2(Math.max(0, Math.min(whtLeft, creditWithholding(inv, lines))));
+  const net = r2(totalTtc - withholding);
+  const open = r2(inv.netPayable - inv.amountPaidTxn);
+  return { lines, totalHt, totalTax, totalTtc, withholding, net, leftHt, open, excess: r2(Math.max(0, net - Math.max(0, open))) };
+}
+
 // credit_note.v1 — mirror of the invoice entry
-// [bumex-one] number: typed by hand (importing the old credit notes, 2026-11-17), unique on the entity; empty: the sequence's
-export function createCreditNote(state: State, invoiceId: Id, reason: string, date: ISODate, lineNos?: number[], typedNumber?: string): [State, CreditNote] {
+// [bumex-one] number: typed by hand (importing the old credit notes, 2026-11-17), unique on the entity; empty: the sequence's.
+// [bumex-one] 2026-11-29: a reason, a date (not before the invoice, in an open period), the lines chosen and an amount
+// (excl. tax; none: all they have left), never more than the invoice has left to credit (planCreditNote). Beyond what the
+// invoice still owed, the excess goes back to the client (giveBack): the books stay right, the client's credit is a
+// receipt to letter elsewhere, refund or settle (Clients › Encaissements).
+export function createCreditNote(state: State, invoiceId: Id, reason: string, date: ISODate, lineNos?: number[], typedNumber?: string, amountHt?: number): [State, CreditNote] {
   requirePost(state);
   const inv = state.salesInvoices.find((i) => i.id === invoiceId);
   if (!inv || !invoiceAccounted(inv)) throw new DomainError('state', 'Avoir possible sur une facture comptabilisée uniquement');
-  const customer = customerOf(state, inv.customerId);
-  const lines = inv.lines.filter((l) => !lineNos || lineNos.includes(l.lineNo)).map((l, i) => ({ ...l, lineNo: i + 1 }));
-  const [s1, id] = nextId(state, 'cn');
+  if (!reason?.trim()) throw new DomainError('reason', "Indiquer le motif de l'avoir");
+  if (!date || date < inv.date) throw new DomainError('date', "L'avoir ne peut pas être daté avant sa facture");
+  if (!acceptsPosting(state, inv.entityId, date)) throw new DomainError('period', "Date de l'avoir hors d'une période ouverte : choisir une date dans une période ouverte");
   const typed = typedNumber?.trim();
   if (typed && typed.length > 40) throw new DomainError('number', "Numéro d'avoir : 40 caractères au plus");
   if (typed && state.creditNotes.some((c) => c.entityId === inv.entityId && c.number?.toLowerCase() === typed.toLowerCase())) throw new DomainError('number', `L'avoir ${typed} existe déjà`);
+  const plan = planCreditNote(state, invoiceId, lineNos, amountHt);
+  const customer = customerOf(state, inv.customerId);
+  const lines = plan.lines;
+  const [s1, id] = nextId(state, 'cn');
   const [s2, number] = typed ? [s1, typed] : nextNumber(s1, inv.entityId, 'credit_note', '', date, 'AV{YY}{MM}-{SEQ4}', 'month');
   const ar = arAccountFor(state, inv.entityId, customer);
   const journal = state.journals.find((j) => j.entityId === inv.entityId && j.kind === 'sales')!;
-  const totalTtc = sum(lines.map((l) => l.lineTtc));
-  // [bumex-one] the WHT of the lines credited (each line's own; an older line: the invoice's)
-  const cnWithholding = r2(sum(lines.filter((l) => lineWithholdingRate(inv, l) > 0).map((l) => l.lineHt)) * inv.withholdingRate);
+  const totalTtc = plan.totalTtc;
+  const cnWithholding = plan.withholding;
   const dl: DraftLineInput[] = [];
   for (const l of lines) dl.push({ accountId: l.revenueAccountId!, description: l.description, debitTxn: l.lineHt, customerId: inv.customerId, taxCodeId: l.taxCodeId });
   const vat = new Map<Id, number>();
@@ -254,11 +346,50 @@ export function createCreditNote(state: State, invoiceId: Id, reason: string, da
   }
   const [s3, draft] = createDraft(s2, { entityId: inv.entityId, journalId: journal.id, date, description: `Avoir ${number} ${customer.name}`, currency: inv.currency, fxRate: inv.fxRate, sourceType: 'credit_note', sourceId: id, postingRule: 'credit_note.v1', lines: dl });
   const [s4, posted] = postEntry(s3, draft.id);
-  const cn: CreditNote = { id, entityId: inv.entityId, customerId: inv.customerId, originalInvoiceId: inv.id, number, status: 'posted', date, currency: inv.currency, fxRate: inv.fxRate, reason, lines, totalHt: sum(lines.map((l) => l.lineHt)), totalTax: sum(lines.map((l) => l.taxAmount)), totalTtc, journalEntryId: posted.id };
-  // the credit note settles the invoice for its net amount
-  const settles = r2(totalTtc - cnWithholding);
-  const invoices = s4.salesInvoices.map((i) => (i.id === inv.id ? { ...i, amountPaidTxn: r2(i.amountPaidTxn + settles), status: r2(i.amountPaidTxn + settles) >= i.netPayable - 0.004 ? ('paid' as const) : i.status } : i));
-  return [audit({ ...s4, creditNotes: [...s4.creditNotes, cn], salesInvoices: invoices }, 'credit_note', id, 'I', `Avoir ${number}`, inv.entityId), cn];
+  const cn: CreditNote = { id, entityId: inv.entityId, customerId: inv.customerId, originalInvoiceId: inv.id, number, status: 'posted', date, currency: inv.currency, fxRate: inv.fxRate, reason: reason.trim(), lines, totalHt: plan.totalHt, totalTax: plan.totalTax, totalTtc, journalEntryId: posted.id };
+  // the credit note settles the invoice for its net amount; what it owed no more goes back to the client
+  const settles = plan.net;
+  let s5: State = { ...s4, creditNotes: [...s4.creditNotes, cn], salesInvoices: s4.salesInvoices.map((i) => (i.id === inv.id ? { ...i, amountPaidTxn: r2(i.amountPaidTxn + settles) } : i)) };
+  if (plan.excess > 0.004) s5 = giveBack(s5, inv.id, plan.excess, date, `avoir ${number}`);
+  s5 = { ...s5, salesInvoices: s5.salesInvoices.map((i) => (i.id === inv.id ? { ...i, status: i.amountPaidTxn >= i.netPayable - 0.004 ? ('paid' as const) : ('posted' as const) } : i)) };
+  const back = plan.excess > 0.004 ? ` · ${plan.excess} ${inv.currency} rendus au client (encaissements à relettrer)` : '';
+  return [audit(s5, 'credit_note', id, 'I', `Avoir ${number} sur ${inv.number ?? ''} · ${plan.totalTtc} ${inv.currency} TTC · motif : ${reason.trim()}${back}`, inv.entityId), cn];
+}
+
+// [bumex-one] A credit note beyond what its invoice still owed (2026-11-29): the excess goes back to the client. The
+// invoice's receipts are unlettered by as much, the latest first (an FX difference booked on a lettering is undone and
+// booked again on what stays lettered, at the credit note's date); then a small difference settled without money on
+// the invoice no longer stands and is reversed (as unletterAllocation does). What comes back is the client's receipt,
+// not lettered: lettered on another invoice, refunded, or settled (Clients › Encaissements; settleOverpayment).
+function giveBack(state: State, invoiceId: Id, amount: number, date: ISODate, why: string): State {
+  let s = state;
+  let left = r2(amount);
+  const inv = s.salesInvoices.find((i) => i.id === invoiceId)!;
+  for (const a of s.allocations.filter((x) => x.invoiceId === invoiceId).reverse()) {
+    if (left <= 0.004) break;
+    const take = r2(Math.min(a.amountTxn, left));
+    const pay = s.customerPayments.find((p) => p.id === a.paymentId)!;
+    if (a.journalEntryId && s.entries.find((e) => e.id === a.journalEntryId)?.status === 'posted') s = reverseOnOpenDate(s, a.journalEntryId, why)[0];
+    const keep = r2(a.amountTxn - take);
+    if (keep <= 0.004) s = { ...s, allocations: s.allocations.filter((x) => x.id !== a.id) };
+    else {
+      const atDoc = r2(keep * inv.fxRate);
+      const atPay = r2(keep * pay.fxRate);
+      const diff = r2(atPay - atDoc);
+      let entryId: Id | undefined;
+      if (diff !== 0) [s, entryId] = allocationFx(s, inv, a.id, diff, date);
+      s = { ...s, allocations: s.allocations.map((x) => (x.id === a.id ? { ...x, amountTxn: keep, amountAtDocRate: atDoc, amountAtPayRate: atPay, fxDifference: diff, journalEntryId: entryId, label: `${pay.number ?? ''} → ${inv.number ?? ''} · ${keep} ${inv.currency}` } : x)) };
+    }
+    s = { ...s, customerPayments: s.customerPayments.map((p) => (p.id === pay.id && p.writeOffRefused ? { ...p, writeOffRefused: false } : p)) };
+    left = r2(left - take);
+  }
+  let released = r2(amount - left);
+  if (left > 0.004 && (inv.writeOffTxn ?? 0) > 0 && inv.writeOffEntryId) {
+    if (s.entries.find((e) => e.id === inv.writeOffEntryId)?.status === 'posted') s = reverseOnOpenDate(s, inv.writeOffEntryId, why)[0];
+    released = r2(released + inv.writeOffTxn!);
+    s = { ...s, salesInvoices: s.salesInvoices.map((i) => (i.id === invoiceId ? { ...i, writeOffTxn: 0, writeOffEntryId: undefined } : i)) };
+  }
+  return { ...s, salesInvoices: s.salesInvoices.map((i) => (i.id === invoiceId ? { ...i, amountPaidTxn: r2(i.amountPaidTxn - released), writeOffRefused: false } : i)) };
 }
 
 // customer_payment.v1 + allocation.v1 — Dr bank / Cr AR at the payment-date rate; the FX difference
@@ -321,6 +452,22 @@ export function unletteredPayments(state: State, entityId: Id, customerId?: Id):
     .sort((a, b) => (a.payment.date < b.payment.date ? -1 : 1));
 }
 
+// allocation.v1 — the FX difference of a lettering, in functional currency: diff > 0, the payment is worth more than the
+// receivable booked → gain; else a loss.
+function allocationFx(state: State, inv: SalesInvoice, allocationId: Id, diff: number, date: ISODate): [State, Id] {
+  const entity = state.entities.find((e) => e.id === inv.entityId)!;
+  const customer = customerOf(state, inv.customerId);
+  const ar = arAccountFor(state, inv.entityId, customer);
+  const journal = state.journals.find((j) => j.entityId === inv.entityId && j.kind === 'misc')!;
+  const gainLoss = diff > 0 ? mapped(state, inv.entityId, 'FX_GAIN') : mapped(state, inv.entityId, 'FX_LOSS');
+  const lines: DraftLineInput[] = diff > 0
+    ? [{ accountId: ar.id, description: `Écart de change ${inv.number}`, debitTxn: Math.abs(diff), customerId: customer.id }, { accountId: gainLoss.id, description: `Gain de change ${inv.number}`, creditTxn: Math.abs(diff) }]
+    : [{ accountId: gainLoss.id, description: `Perte de change ${inv.number}`, debitTxn: Math.abs(diff) }, { accountId: ar.id, description: `Écart de change ${inv.number}`, creditTxn: Math.abs(diff), customerId: customer.id }];
+  const [s1, draft] = createDraft(state, { entityId: inv.entityId, journalId: journal.id, date, description: `Écart de change sur ${inv.number}`, currency: entity.functionalCurrency, fxRate: 1, sourceType: 'allocation', sourceId: allocationId, postingRule: 'allocation.v1', lines });
+  const [s2, posted] = postEntry(s1, draft.id);
+  return [s2, posted.id];
+}
+
 export function allocate(state: State, paymentId: Id, invoiceId: Id, amountTxn: number, date?: ISODate): [State, Allocation] {
   const pay = state.customerPayments.find((p) => p.id === paymentId);
   const inv = state.salesInvoices.find((i) => i.id === invoiceId);
@@ -339,21 +486,7 @@ export function allocate(state: State, paymentId: Id, invoiceId: Id, amountTxn: 
   const [s1, id] = nextId(state, 'alloc');
   let s = s1;
   let entryId: Id | undefined;
-  if (diff !== 0) {
-    const entity = state.entities.find((e) => e.id === inv.entityId)!;
-    const customer = customerOf(state, inv.customerId);
-    const ar = arAccountFor(state, inv.entityId, customer);
-    const journal = state.journals.find((j) => j.entityId === inv.entityId && j.kind === 'misc')!;
-    // diff > 0: the payment is worth more in functional currency than the receivable booked → gain
-    const gainLoss = diff > 0 ? mapped(state, inv.entityId, 'FX_GAIN') : mapped(state, inv.entityId, 'FX_LOSS');
-    const lines: DraftLineInput[] = diff > 0
-      ? [{ accountId: ar.id, description: `Écart de change ${inv.number}`, debitTxn: Math.abs(diff), customerId: customer.id }, { accountId: gainLoss.id, description: `Gain de change ${inv.number}`, creditTxn: Math.abs(diff) }]
-      : [{ accountId: gainLoss.id, description: `Perte de change ${inv.number}`, debitTxn: Math.abs(diff) }, { accountId: ar.id, description: `Écart de change ${inv.number}`, creditTxn: Math.abs(diff), customerId: customer.id }];
-    const [s2, draft] = createDraft(s, { entityId: inv.entityId, journalId: journal.id, date: date ?? pay.date, description: `Écart de change sur ${inv.number}`, currency: entity.functionalCurrency, fxRate: 1, sourceType: 'allocation', sourceId: id, postingRule: 'allocation.v1', lines });
-    const [s3, posted] = postEntry(s2, draft.id);
-    s = s3;
-    entryId = posted.id;
-  }
+  if (diff !== 0) [s, entryId] = allocationFx(s, inv, id, diff, date ?? pay.date); // [bumex-one] its own function: giveBack books it again
   const alloc: Allocation = { id, entityId: inv.entityId, paymentId, invoiceId, amountTxn: amt, amountAtDocRate: atDoc, amountAtPayRate: atPay, fxDifference: diff, journalEntryId: entryId, label: `${pay.number ?? ''} → ${inv.number ?? ''} · ${amt} ${inv.currency}` };
   const paid = r2(inv.amountPaidTxn + amt);
   const invoices = s.salesInvoices.map((i) => (i.id === invoiceId ? { ...i, amountPaidTxn: paid, status: paid >= i.netPayable - 0.004 ? ('paid' as const) : i.status } : i));
@@ -590,20 +723,32 @@ export const DUNNING_LEVELS = [
   { level: 3, afterDays: 90, label: 'Contentieux', template: 'Transfert BUMEX Avocats' },
 ];
 
+// [bumex-one] The level a reminder takes follows how late the invoice is (2026-11-29; it went up one per click: an invoice
+// 100 days late took three): the highest level whose delay is reached. The levels are the same for every entity.
+export function dunningLevelFor(daysOverdue: number): (typeof DUNNING_LEVELS)[number] | undefined {
+  return DUNNING_LEVELS.filter((l) => daysOverdue >= l.afterDays).pop();
+}
+
 export function dunningQueue(state: State, entityId: Id) {
   return openInvoices(state, entityId)
     .map((r) => {
-      const due = DUNNING_LEVELS.filter((l) => r.daysOverdue >= l.afterDays).pop();
+      const due = dunningLevelFor(r.daysOverdue);
       return { ...r, nextLevel: due && due.level > r.invoice.dunningLevel ? due : undefined };
     })
     .filter((r) => r.nextLevel);
 }
 
+// A reminder recorded (its day, its level): the screen sends it (an e-mail prepared for the client, Clients.tsx).
+// [bumex-one] Only on a posted invoice still owed and late enough for a level; sent again, the same level, a new day.
 export function sendDunning(state: State, invoiceId: Id): State {
   const inv = state.salesInvoices.find((i) => i.id === invoiceId);
   if (!inv) throw new DomainError('not_found', 'Facture inconnue');
-  const next = { ...inv, dunningLevel: inv.dunningLevel + 1, lastDunningDate: state.today };
-  return audit({ ...state, salesInvoices: state.salesInvoices.map((i) => (i.id === invoiceId ? next : i)) }, 'sales_invoice', inv.id, 'U', `Relance niveau ${next.dunningLevel}`, inv.entityId);
+  const open = openInvoices(state, inv.entityId).find((o) => o.invoice.id === invoiceId);
+  if (!open) throw new DomainError('state', 'Relance possible sur une facture comptabilisée et non soldée uniquement');
+  const level = dunningLevelFor(open.daysOverdue);
+  if (!level) throw new DomainError('dunning', `Pas encore de relance : premier niveau à ${DUNNING_LEVELS[0].afterDays} jours de retard`);
+  const next = { ...inv, dunningLevel: Math.max(inv.dunningLevel, level.level), lastDunningDate: state.today };
+  return audit({ ...state, salesInvoices: state.salesInvoices.map((i) => (i.id === invoiceId ? next : i)) }, 'sales_invoice', inv.id, 'U', `Relance niveau ${next.dunningLevel} (${level.label}) · ${open.daysOverdue} j de retard`, inv.entityId);
 }
 
 // A customer gets a unique auxiliary code (generated from the entity's rules unless given) and an auxiliary account
@@ -629,6 +774,7 @@ export function updateCustomer(state: State, id: Id, patch: Partial<Omit<Custome
   const code = rest.code !== undefined && rest.code.trim().toUpperCase() !== c.code ? checkThirdPartyCode(state, c.entityId, 'customer', rest.code, id) : c.code;
   const next: Customer = { ...c, ...rest, code, name: (rest.name ?? c.name).trim() };
   if (!next.name) throw new DomainError('name', 'Le nom du client est obligatoire');
+  next.active = next.active !== false; // [bumex-one] deactivated or active, never undefined (Clients › Clients, 2026-11-29)
   let s: State = { ...state, customers: state.customers.map((x) => (x.id === id ? next : x)) };
   // the auxiliary account follows the code and the name; it can be moved under another collective
   if (next.arAccountId) {
@@ -645,5 +791,7 @@ export function updateCustomer(state: State, id: Id, patch: Partial<Omit<Custome
     const [s1] = ensureAuxiliaryAccount(s, c.entityId, 'customer', next, collectiveId);
     s = s1;
   }
-  return [audit(s, 'customer', id, 'U', `Client ${next.code} · ${next.name} modifié`, c.entityId), s.customers.find((x) => x.id === id)!];
+  // [bumex-one] deactivating says so in the history: no new invoice, the invoices, receipts and account kept
+  const what = c.active !== false && !next.active ? 'désactivé' : c.active === false && next.active ? 'réactivé' : 'modifié';
+  return [audit(s, 'customer', id, 'U', `Client ${next.code} · ${next.name} ${what}`, c.entityId), s.customers.find((x) => x.id === id)!];
 }

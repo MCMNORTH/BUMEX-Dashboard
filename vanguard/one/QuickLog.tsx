@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { saveTimeAction } from '@/app/(app)/timesheet/actions';
-import { myTimeAction, type MyTime } from '@/lib/erp/vanguard/time-actions';
+import { logTicketAction, myTimeAction, type MyTime } from '@/lib/erp/vanguard/time-actions';
 import { formatDuration, parseDuration } from '@/lib/timesheet/duration';
 import { addDays } from '@/lib/timesheet/validation';
 import type { TimeError } from '@/types/timesheet';
@@ -102,7 +102,11 @@ export function QuickLog({ data, ticketId, date: initialDate, onSaved, compact, 
   const mission = pick ? (pick.mission || label.trim()) : '';
   const yesterday = addDays(data.today, -1);
   const lockedWeek = Boolean(data.weekStatus && data.weekStatus.status !== 'returned') && date >= data.week && date <= data.days[6];
-  const ticketBlocked = ticketId && !tickets.some((t) => t.id === ticketId);
+  // a ticket asked for that is not one of my open tickets on my timesheet's missions: why, read from the ticket; time on
+  // its mission instead, when that mission is open to me (asked on 2026-11-29)
+  const [instead, setInstead] = useState(false);
+  const ticketBlocked = Boolean(ticketId) && !instead && !tickets.some((t) => t.id === ticketId);
+  const blocked = useCached(ticketBlocked && ticketId ? ['time', 'log-ticket', ticketId, data.test] : null, () => logTicketAction(ticketId!), POLICY.myTime);
 
   const save = async () => {
     if (busy) return;
@@ -129,7 +133,29 @@ export function QuickLog({ data, ticketId, date: initialDate, onSaved, compact, 
   const enter = (e: React.KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void save(); } };
 
   if (!data.projects.length) return <div className="banner info">{say('Aucun projet n’est ouvert à votre feuille de temps.', 'No project is open to your timesheet.')}</div>;
-  if (ticketBlocked) return <div className="banner info">{say('Ce ticket n’est pas sur un projet ouvert à votre feuille de temps (vous saisissez votre temps dans votre entité).', 'This ticket is not on a project open to your timesheet (you log time in your own entity).')}</div>;
+  if (ticketBlocked) {
+    const info = blocked.data;
+    if (info === undefined && !blocked.error) return <Loading><SkForm fields={1} /></Loading>;
+    const mission = info?.projectId ? data.projects.find((p) => p.id === info.projectId) : undefined;
+    const ticketWhy = !info ? '' : !info.mine
+      ? say('Ce ticket ne vous est pas assigné : le temps ne se saisit que sur vos propres tickets ouverts.', 'This ticket is not assigned to you: time is logged on your own open tickets only.')
+      : !info.open ? say('Ce ticket est terminé : le temps ne se saisit que sur vos tickets ouverts.', 'This ticket is done: time is logged on your open tickets only.') : '';
+    const why = blocked.error ? say('Ce ticket n’est pas parmi vos tickets ouverts.', 'This ticket is not among your open tickets.')
+      : !info ? say('Ce ticket ne vous est pas accessible.', 'This ticket is not open to you.')
+      : !info.projectId ? say('Ce ticket n’est rattaché à aucune mission : le temps ne s’y saisit pas.', 'This ticket is on no mission: time cannot be logged on it.')
+      : !mission ? `${ticketWhy ? `${ticketWhy} ` : ''}${say('La mission de ce ticket n’est pas ouverte à votre feuille de temps.', "This ticket's mission is not open to your timesheet.")}`
+      : ticketWhy || say('Ce ticket n’est pas encore dans votre feuille de temps.', 'This ticket is not in your timesheet yet.');
+    return (
+      <div className="banner info">
+        <div>{why}</div>
+        {info && mission && (
+          <button className="btn sm" style={{ marginTop: 8 }} onClick={() => { setWhat(`p:${mission.id}`); setLabel(ticketMission(info)); setInstead(true); }}>
+            {say(`Saisir sur la mission ${mission.name} à la place`, `Log on the mission ${mission.name} instead`)}
+          </button>
+        )}
+      </div>
+    );
+  }
   return (
     <div className={`ql ${compact ? 'compact' : ''}`} onKeyDown={(e) => { if (e.key === 'Escape') e.stopPropagation(); }}>
       <div className="ql-sentence">
@@ -157,6 +183,7 @@ export function QuickLog({ data, ticketId, date: initialDate, onSaved, compact, 
         {!noting ? <button className="linkish small" onClick={() => setNoting(true)}>+ {say('ajouter une note', 'add a note')}</button>
           : <input className="in ql-note" autoFocus={!isTouch()} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} onKeyDown={enter} placeholder={say('Note (facultatif)', 'Note (optional)')} />}
         {pick?.taskId && <span className="small muted"><Icon name="link" size={12} /> {say('compte sur le ticket', 'counts on the ticket')}</span>}
+        {instead && !pick?.taskId && <span className="small muted">{say('sur la mission : ce temps ne compte pas sur le ticket', 'on the mission: this time does not count on the ticket')}</span>}
       </div>
       {lockedWeek && <div className="small muted">{say('Cette semaine est envoyée : choisissez un autre jour.', 'This week is sent: pick another day.')}</div>}
       {error && <div className="banner crit small" role="alert">{error}</div>}

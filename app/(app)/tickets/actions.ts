@@ -64,6 +64,12 @@ export type TicketMoveActionState = {
   stageId?: string;
 };
 
+type Locale = "en" | "fr";
+
+/** A refusal in the person's language: Vanguard's FR/EN switch sets the cookie getCurrentLocale() reads. */
+const tr = (locale: Locale, fr: string, en: string) => (locale === "fr" ? fr : en);
+const notFound = (locale: Locale) => tr(locale, "Ticket introuvable.", "The ticket could not be found.");
+
 function getString(formData: FormData, key: string) {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
@@ -91,28 +97,29 @@ function parseTicketFormData(formData: FormData): TicketFormValues {
   };
 }
 
-function validate(values: TicketFormValues) {
+function validate(values: TicketFormValues, locale: Locale) {
   if (!values.title || !values.project_id || !values.priority || !values.type) {
-    return "Title, project, priority, and type are required.";
+    return tr(locale, "Le titre, la mission, la priorité et le type sont obligatoires.", "Title, project, priority, and type are required.");
   }
 
   if (values.estimated_hours && (Number.isNaN(Number(values.estimated_hours)) || Number(values.estimated_hours) < 0)) {
-    return "Estimated hours must be a valid positive number.";
+    return tr(locale, "L’estimation doit être un nombre d’heures positif.", "Estimated hours must be a valid positive number.");
   }
 
   if (values.actual_hours && (Number.isNaN(Number(values.actual_hours)) || Number(values.actual_hours) < 0)) {
-    return "Actual hours must be a valid positive number.";
+    return tr(locale, "Le temps passé doit être un nombre d’heures positif.", "Actual hours must be a valid positive number.");
   }
 
   if (values.github_issue_url) {
+    const refused = tr(locale, "Le lien GitHub doit être une adresse web valide.", "GitHub issue URL must be a valid web address.");
     try {
       const url = new URL(values.github_issue_url);
 
       if (!["http:", "https:"].includes(url.protocol)) {
-        return "GitHub issue URL must be a valid web address.";
+        return refused;
       }
     } catch {
-      return "GitHub issue URL must be a valid web address.";
+      return refused;
     }
   }
 
@@ -136,27 +143,28 @@ async function assertCanMutateTicket(
   ticket: TicketRecord,
   userId: string,
   role: "admin" | "manager" | "supervisor" | "employee" | "shareholder",
+  locale: Locale,
   nextValues?: TicketFormValues,
 ) {
   if (role === "shareholder") {
-    return "Shareholders have read-only ticket access.";
+    return tr(locale, "Les actionnaires consultent les tickets sans pouvoir les modifier.", "Shareholders have read-only ticket access.");
   }
 
   if (isManagerLikeRole(role)) {
     const canManage = await canManageProjectScope(ticket.project_id, userId);
 
     if (!canManage) {
-      return "Entity-level leads can only update tickets in projects they manage.";
+      return tr(locale, "Vous ne pouvez modifier que les tickets des missions que vous gérez.", "Entity-level leads can only update tickets in projects they manage.");
     }
   }
 
   if (role === "employee") {
     if (!canEmployeeMutateTicket(ticket, userId)) {
-      return "Employees can only update tickets assigned to them.";
+      return tr(locale, "Vous ne pouvez modifier que les tickets qui vous sont assignés.", "Employees can only update tickets assigned to them.");
     }
 
     if (nextValues && !isEmployeePayloadSafe(nextValues, ticket, userId)) {
-      return "Employees cannot reassign or move tickets.";
+      return tr(locale, "Vous ne pouvez ni réassigner un ticket ni le changer de mission.", "Employees cannot reassign or move tickets.");
     }
   }
 
@@ -180,19 +188,20 @@ export async function createTicketAction(
   formData: FormData,
 ): Promise<TicketActionState> {
   const auth = await requireRouteAccess("tickets");
+  const locale = await getCurrentLocale();
 
   if (auth.role !== "admin" && !isManagerLikeRole(auth.role)) {
-    return { error: "You do not have permission to create tickets." };
+    return { error: tr(locale, "Vous n’avez pas le droit de créer des tickets.", "You do not have permission to create tickets.") };
   }
 
   const values = parseTicketFormData(formData);
-  const validationError = validate(values);
+  const validationError = validate(values, locale);
 
   if (validationError) {
     return { error: validationError };
   }
 
-  const subtaskTitles = parseSubtaskTitles(formData);
+  const subtaskTitles = parseSubtaskTitles(formData, locale);
 
   if ("error" in subtaskTitles) {
     return { error: subtaskTitles.error };
@@ -202,7 +211,7 @@ export async function createTicketAction(
     const canManage = await canManageProjectScope(values.project_id, auth.profile.id);
 
     if (!canManage) {
-      return { error: "Entity-level leads can only create tickets in projects they manage." };
+      return { error: tr(locale, "Vous ne pouvez créer des tickets que dans les missions que vous gérez.", "Entity-level leads can only create tickets in projects they manage.") };
     }
   }
 
@@ -212,7 +221,7 @@ export async function createTicketAction(
   const picked = getActiveStages(workflow).find((stage) => stage.id === values.stage_id && !stage.is_completed);
   const startStage = picked ?? getDefaultStage(workflow);
   if (missingEstimate(startStage, values.estimated_hours)) {
-    return { error: describeTransitionError({ code: "estimate_required", from: startStage.name, to: startStage.name }, await getCurrentLocale()) };
+    return { error: describeTransitionError({ code: "estimate_required", from: startStage.name, to: startStage.name }, locale) };
   }
   values.stage_id = startStage.id;
   values.status = stageStatus(startStage);
@@ -248,20 +257,21 @@ export async function editTicketAction(formData: FormData): Promise<TicketAction
 
 async function saveTicketEdit(formData: FormData): Promise<TicketActionState> {
   const auth = await requireRouteAccess("tickets");
+  const locale = await getCurrentLocale();
   const ticketId = getString(formData, "ticket_id");
 
   if (!ticketId) {
-    return { error: "Missing ticket identifier." };
+    return { error: tr(locale, "Identifiant du ticket manquant.", "Missing ticket identifier.") };
   }
 
   const currentTicket = await getTicketById(ticketId, auth.role);
 
   if (!currentTicket) {
-    return { error: "The ticket could not be found." };
+    return { error: notFound(locale) };
   }
 
   const values = parseTicketFormData(formData);
-  const validationError = validate(values);
+  const validationError = validate(values, locale);
 
   if (validationError) {
     return { error: validationError };
@@ -271,6 +281,7 @@ async function saveTicketEdit(formData: FormData): Promise<TicketActionState> {
     currentTicket,
     auth.profile.id,
     auth.role,
+    locale,
     values,
   );
 
@@ -278,7 +289,7 @@ async function saveTicketEdit(formData: FormData): Promise<TicketActionState> {
     return { error: permissionError };
   }
 
-  const stage = await applyFormStage(currentTicket, values, await getCurrentLocale(), auth.profile.id);
+  const stage = await applyFormStage(currentTicket, values, locale, auth.profile.id);
 
   if ("error" in stage) {
     return { error: stage.error };
@@ -297,12 +308,13 @@ export type TicketField = (typeof EDITABLE_FIELDS)[number];
  */
 export async function updateTicketFieldAction(ticketId: string, field: TicketField, value: string | string[] | null): Promise<TicketActionState> {
   const auth = await requireRouteAccess("tickets");
+  const locale = await getCurrentLocale();
   if (!EDITABLE_FIELDS.includes(field)) {
-    return { error: "This field cannot be changed here." };
+    return { error: tr(locale, "Ce champ ne se modifie pas ici.", "This field cannot be changed here.") };
   }
   const current = await getTicketById(String(ticketId), auth.role);
   if (!current) {
-    return { error: "The ticket could not be found." };
+    return { error: notFound(locale) };
   }
   const values: Record<string, string> = {
     ticket_id: current.id,
@@ -480,12 +492,12 @@ export async function moveTicketStageAction(
   const ticket = await getTicketById(String(ticketId), auth.role);
 
   if (!ticket) {
-    return { error: locale === "fr" ? "Ticket introuvable." : "The ticket could not be found." };
+    return { error: notFound(locale) };
   }
 
   // The reporter signs work off, so they may move their ticket without other edit rights on it.
   const isReporter = auth.role !== "shareholder" && ticket.reporter_id === auth.profile.id;
-  const permissionError = isReporter ? null : await assertCanMutateTicket(ticket, auth.profile.id, auth.role);
+  const permissionError = isReporter ? null : await assertCanMutateTicket(ticket, auth.profile.id, auth.role, locale);
 
   if (permissionError) {
     return { error: permissionError };
@@ -527,43 +539,43 @@ export type SubtaskActionState = {
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-function validateSubtaskTitle(title: string) {
+function validateSubtaskTitle(title: string, locale: Locale) {
   if (!title) {
-    return "A sub-task needs a title.";
+    return tr(locale, "Une sous-tâche a besoin d’un titre.", "A sub-task needs a title.");
   }
 
   if (title.length > SUBTASK_TITLE_MAX_LENGTH) {
-    return `Sub-task titles are limited to ${SUBTASK_TITLE_MAX_LENGTH} characters.`;
+    return tr(locale, `Le titre d’une sous-tâche est limité à ${SUBTASK_TITLE_MAX_LENGTH} caractères.`, `Sub-task titles are limited to ${SUBTASK_TITLE_MAX_LENGTH} characters.`);
   }
 
   return null;
 }
 
 /** Sub-task titles typed into the create-ticket form (repeated `subtasks` fields). */
-function parseSubtaskTitles(formData: FormData) {
+function parseSubtaskTitles(formData: FormData, locale: Locale) {
   const titles = formData
     .getAll("subtasks")
     .map((value) => (typeof value === "string" ? value.trim() : ""))
     .filter(Boolean);
 
   if (titles.length > SUBTASK_BATCH_LIMIT) {
-    return { error: `A ticket can start with at most ${SUBTASK_BATCH_LIMIT} sub-tasks.` } as const;
+    return { error: tr(locale, `Un ticket commence avec ${SUBTASK_BATCH_LIMIT} sous-tâches au plus.`, `A ticket can start with at most ${SUBTASK_BATCH_LIMIT} sub-tasks.`) } as const;
   }
 
-  const invalid = titles.map(validateSubtaskTitle).find(Boolean);
+  const invalid = titles.map((title) => validateSubtaskTitle(title, locale)).find(Boolean);
 
   return invalid ? { error: invalid } as const : { titles } as const;
 }
 
-async function loadMutableTicket(ticketId: string) {
+async function loadMutableTicket(ticketId: string, locale: Locale) {
   const auth = await requireRouteAccess("tickets");
   const ticket = await getTicketById(ticketId, auth.role);
 
   if (!ticket) {
-    return { error: "The ticket could not be found." } as const;
+    return { error: notFound(locale) } as const;
   }
 
-  const permissionError = await assertCanMutateTicket(ticket, auth.profile.id, auth.role);
+  const permissionError = await assertCanMutateTicket(ticket, auth.profile.id, auth.role, locale);
 
   if (permissionError) {
     return { error: permissionError } as const;
@@ -573,34 +585,35 @@ async function loadMutableTicket(ticketId: string) {
 }
 
 /** Loads a sub-task with its ticket; `permissionError` is set when the caller cannot edit the ticket. */
-async function loadSubtask(subtaskId: string) {
+async function loadSubtask(subtaskId: string, locale: Locale) {
   const auth = await requireRouteAccess("tickets");
   const subtask = await getSubtaskById(subtaskId);
 
   if (!subtask) {
-    return { error: "The sub-task could not be found." } as const;
+    return { error: tr(locale, "Sous-tâche introuvable.", "The sub-task could not be found.") } as const;
   }
 
   const ticket = await getTicketById(subtask.task_id, auth.role);
 
   if (!ticket) {
-    return { error: "The ticket could not be found." } as const;
+    return { error: notFound(locale) } as const;
   }
 
-  const permissionError = await assertCanMutateTicket(ticket, auth.profile.id, auth.role);
+  const permissionError = await assertCanMutateTicket(ticket, auth.profile.id, auth.role, locale);
 
   return { auth, ticket, subtask, permissionError } as const;
 }
 
 export async function createSubtaskAction(ticketId: string, rawTitle: string): Promise<SubtaskActionState> {
+  const locale = await getCurrentLocale();
   const title = rawTitle.trim();
-  const validationError = validateSubtaskTitle(title);
+  const validationError = validateSubtaskTitle(title, locale);
 
   if (validationError) {
     return { error: validationError };
   }
 
-  const scope = await loadMutableTicket(ticketId);
+  const scope = await loadMutableTicket(ticketId, locale);
 
   if ("error" in scope) {
     return { error: scope.error };
@@ -612,7 +625,7 @@ export async function createSubtaskAction(ticketId: string, rawTitle: string): P
 }
 
 export async function toggleSubtaskAction(subtaskId: string, isDone: boolean): Promise<SubtaskActionState> {
-  const scope = await loadSubtask(subtaskId);
+  const scope = await loadSubtask(subtaskId, await getCurrentLocale());
 
   if ("error" in scope) {
     return { error: scope.error };
@@ -630,14 +643,15 @@ export async function toggleSubtaskAction(subtaskId: string, isDone: boolean): P
 }
 
 export async function renameSubtaskAction(subtaskId: string, rawTitle: string): Promise<SubtaskActionState> {
+  const locale = await getCurrentLocale();
   const title = rawTitle.trim();
-  const validationError = validateSubtaskTitle(title);
+  const validationError = validateSubtaskTitle(title, locale);
 
   if (validationError) {
     return { error: validationError };
   }
 
-  const scope = await loadSubtask(subtaskId);
+  const scope = await loadSubtask(subtaskId, locale);
 
   if ("error" in scope || scope.permissionError) {
     return { error: scope.error ?? scope.permissionError ?? undefined };
@@ -651,20 +665,21 @@ export async function renameSubtaskAction(subtaskId: string, rawTitle: string): 
 }
 
 export async function setSubtaskOwnerAction(subtaskId: string, assigneeId: string | null): Promise<SubtaskActionState> {
-  const scope = await loadSubtask(subtaskId);
+  const locale = await getCurrentLocale();
+  const scope = await loadSubtask(subtaskId, locale);
 
   if ("error" in scope || scope.permissionError) {
     return { error: scope.error ?? scope.permissionError ?? undefined };
   }
 
   if (scope.auth.role !== "admin" && !isManagerLikeRole(scope.auth.role)) {
-    return { error: "Only admins and managers can choose sub-task assignees." };
+    return { error: tr(locale, "Seuls les administrateurs et les managers choisissent le responsable d’une sous-tâche.", "Only admins and managers can choose sub-task assignees.") };
   }
 
   const owner = assigneeId ? await getSubtaskOwnerCandidate(assigneeId) : null;
 
   if (assigneeId && !owner) {
-    return { error: "That person could not be found." };
+    return { error: tr(locale, "Cette personne est introuvable.", "That person could not be found.") };
   }
 
   if (scope.subtask.assignee_id !== (owner?.id ?? null)) {
@@ -675,11 +690,12 @@ export async function setSubtaskOwnerAction(subtaskId: string, assigneeId: strin
 }
 
 export async function setSubtaskDueDateAction(subtaskId: string, dueDate: string | null): Promise<SubtaskActionState> {
+  const locale = await getCurrentLocale();
   if (dueDate !== null && !DATE_PATTERN.test(dueDate)) {
-    return { error: "The due date is not a valid date." };
+    return { error: tr(locale, "L’échéance n’est pas une date valide.", "The due date is not a valid date.") };
   }
 
-  const scope = await loadSubtask(subtaskId);
+  const scope = await loadSubtask(subtaskId, locale);
 
   if ("error" in scope || scope.permissionError) {
     return { error: scope.error ?? scope.permissionError ?? undefined };
@@ -693,11 +709,12 @@ export async function setSubtaskDueDateAction(subtaskId: string, dueDate: string
 }
 
 export async function reorderSubtasksAction(ticketId: string, orderedIds: string[]): Promise<SubtaskActionState> {
+  const locale = await getCurrentLocale();
   if (!Array.isArray(orderedIds) || orderedIds.some((id) => typeof id !== "string")) {
-    return { error: "The new order is not valid." };
+    return { error: tr(locale, "Le nouvel ordre n’est pas valide.", "The new order is not valid.") };
   }
 
-  const scope = await loadMutableTicket(ticketId);
+  const scope = await loadMutableTicket(ticketId, locale);
 
   if ("error" in scope) {
     return { error: scope.error };
@@ -706,14 +723,14 @@ export async function reorderSubtasksAction(ticketId: string, orderedIds: string
   const reordered = await reorderSubtasks(scope.ticket.id, orderedIds);
 
   if (!reordered) {
-    return { error: "The sub-task list changed in the meantime. Refresh the page and try again." };
+    return { error: tr(locale, "La liste des sous-tâches a changé entre-temps. Actualisez la page et réessayez.", "The sub-task list changed in the meantime. Refresh the page and try again.") };
   }
 
   return { success: true };
 }
 
 export async function deleteSubtaskAction(subtaskId: string): Promise<SubtaskActionState> {
-  const scope = await loadSubtask(subtaskId);
+  const scope = await loadSubtask(subtaskId, await getCurrentLocale());
 
   if ("error" in scope || scope.permissionError) {
     return { error: scope.error ?? scope.permissionError ?? undefined };

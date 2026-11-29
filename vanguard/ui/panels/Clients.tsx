@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  createInvoice, updateInvoice, validateInvoice, postInvoice, createCreditNote, recordPayment, openInvoices, aging, dunningQueue, sendDunning, addCustomer, updateCustomer, computeLines, resolveTaxCode, fxRate, mapped, withholdingStatement, nextThirdPartyCode, collectiveFor, accountBalance,
+  createInvoice, updateInvoice, validateInvoice, postInvoice, recordPayment, openInvoices, aging, dunningQueue, sendDunning, addCustomer, updateCustomer, computeLines, resolveTaxCode, fxRate, mapped, withholdingStatement, nextThirdPartyCode, collectiveFor, accountBalance,
   fmt, r2, parseAmount, type Id, type Currency, type CounterpartyRegime, type SalesInvoice, type TaxCode, DomainError, REVENUE_STATUS_LABEL,
   invoiceBankFor, favoritesFirst, setEntityLetterhead, type State,
+  creditedOn, DUNNING_LEVELS, // [bumex-one] 2026-11-29
 } from '@bumex/domain';
+import { CreditNoteDialog, CreditNotesList, creditable } from '../../one/CreditNotes'; // [bumex-one] partial credit notes and their list (2026-11-29)
+import { dunningMail, mailAddresses } from '../../one/dunning-mail'; // [bumex-one] the reminder e-mail (2026-11-29)
 import { useStore } from '../../store';
 import { ClientRelations } from '../../one/Clients'; // [bumex-one] one client, two sides
 import { ClientPanel } from '../../one/ClientPage'; // [bumex-one] a client's page
 import { ContractPanel, ContractsTab } from '../../one/Contracts'; // [bumex-one] BUMEX One's contracts
 import { useSay } from '../../one/say'; // [bumex-one]
 import { Tabs, Field, Chip, D, Money, DeleteButton, downloadXlsx } from '../common';
-import { fieldsAsk } from '../../one/ask'; // [bumex-one] Fluent's dialog, not the browser's (2026-11-20)
+import { confirmAsk } from '../../one/ask'; // [bumex-one] Fluent's dialog, not the browser's (2026-11-20); deactivating a customer (2026-11-29)
 import { accountingStatus, paymentStatus } from '../../one/invoice-status'; // [bumex-one] two statuses: in the books, paid
 import { ReceiptsRoom, CustomerUnlettered } from '../../one/Lettering'; // [bumex-one] lettering, small differences
 import { Select } from '../Select';
@@ -33,7 +36,7 @@ export function whtCodeFor(codes: TaxCode[], entityId: Id): TaxCode | undefined 
   const own = salesWithholdingCodes(codes, entityId);
   return own.find((x) => x.code === 'RAS-7') ?? own.find((x) => Math.abs(x.rate - 0.07) < 1e-9);
 }
-type Tab = 'invoices' | 'new' | 'payments' | 'aging' | 'dunning' | 'customers' | 'withholding' | 'contracts' | 'letterhead'; // [bumex-one] contracts, letterhead
+type Tab = 'invoices' | 'credits' | 'new' | 'payments' | 'aging' | 'dunning' | 'customers' | 'withholding' | 'contracts' | 'letterhead'; // [bumex-one] contracts, letterhead, credits (2026-11-29)
 const CATEGORIES = [['AUDIT', 'Audit', 'Audit'], ['TAX', 'Fiscal', 'Tax'], ['LEGAL', 'Juridique', 'Legal'], ['ADVISORY', 'Conseil', 'Advisory'], ['IT', 'IT', 'IT'], ['OTHER', 'Autre', 'Other']];
 const REGIMES: [CounterpartyRegime, string, string][] = [['standard', 'Standard', 'Standard'], ['gta', 'GTA · sous-traitant enregistré', 'GTA · registered subcontractor'], ['exempt', 'Exonéré', 'Exempt'], ['non_resident', 'Non-résident · export', 'Non-resident · export'], ['public', 'Organisme public', 'Public body']];
 
@@ -62,7 +65,8 @@ export function ClientsPanel({ entityId, initialTab }: { entityId: Id; initialTa
   const { state, t } = useStore();
   const say = useSay(); // [bumex-one]
   const [tab, setTab] = useState<Tab>((initialTab as Tab) || 'invoices');
-  useEffect(() => { if (initialTab) setTab(initialTab as Tab); }, [initialTab]);
+  // [bumex-one] the tab cleared (Back, Escape: one/back.ts) closes a client's or a contract's page, back to its list
+  useEffect(() => { if (initialTab) setTab(initialTab as Tab); else setTab((was) => (was.startsWith('client:') ? 'customers' as Tab : was.startsWith('contract:') ? 'contracts' as Tab : was)); }, [initialTab]);
   const [payFor, setPayFor] = useState<Id | null>(null);
   // [bumex-one] a draft opened in the invoice form (asked on 2026-11-17); the "new invoice" tab starts a blank one
   const [editInvoiceId, setEditInvoiceId] = useState<Id | null>(null);
@@ -70,7 +74,7 @@ export function ClientsPanel({ entityId, initialTab }: { entityId: Id; initialTa
   const pickTab = (next: Tab) => { if (next !== tab) setEditInvoiceId(null); setTab(next); };
   const ag = aging(state, entityId);
   const tabs = [
-    { id: 'invoices' as Tab, label: t('tab_invoices') }, { id: 'new' as Tab, label: editing ? say('Modifier le brouillon', 'Edit draft') : t('tab_new_invoice') }, { id: 'payments' as Tab, label: t('tab_payments') },
+    { id: 'invoices' as Tab, label: t('tab_invoices') }, { id: 'credits' as Tab, label: say('Avoirs', 'Credit notes') } /* [bumex-one] 2026-11-29 */, { id: 'new' as Tab, label: editing ? say('Modifier le brouillon', 'Edit draft') : t('tab_new_invoice') }, { id: 'payments' as Tab, label: t('tab_payments') },
     { id: 'aging' as Tab, label: <>{t('tab_aging')} <Chip kind={ag.overdueCount ? 'crit' : 'good'}>{ag.overdueCount}</Chip></> }, { id: 'dunning' as Tab, label: t('tab_dunning') }, { id: 'withholding' as Tab, label: say('WHT subie', 'WHT suffered') }, { id: 'customers' as Tab, label: t('tab_customers') },
     { id: 'contracts' as Tab, label: say('Contrats', 'Contracts') }, // [bumex-one] BUMEX One's contracts (vanguard/one/Contracts.tsx)
     { id: 'letterhead' as Tab, label: say('Modèle de facture', 'Invoice layout') }, // [bumex-one] the invoice's letterhead (2026-11-17)
@@ -87,6 +91,7 @@ export function ClientsPanel({ entityId, initialTab }: { entityId: Id; initialTa
       </div>
       <div className="sheet-body">
         {tab === 'invoices' && <Invoices entityId={entityId} onPay={(id) => { setPayFor(id); setTab('payments'); }} onEdit={(id) => { setEditInvoiceId(id); setTab('new'); }} />}
+        {tab === 'credits' && <CreditNotesList entityId={entityId} />}{/* [bumex-one] 2026-11-29 */}
         {tab === 'new' && <NewInvoice key={editing?.id ?? 'new'} entityId={entityId} editing={editing} onDone={() => { setEditInvoiceId(null); setTab('invoices'); }} />}
         {tab === 'payments' && <Payments entityId={entityId} preselect={payFor} />}
         {tab === 'aging' && <AgingView entityId={entityId} />}
@@ -115,15 +120,30 @@ export function invoiceSheetData(state: State, inv: SalesInvoice, origin?: strin
   const entity = state.entities.find((e) => e.id === inv.entityId)!;
   const customer = state.customers.find((c) => c.id === inv.customerId)!;
   const bank = state.bankAccounts.find((b) => b.id === inv.bankAccountId) ?? invoiceBankFor(state, inv.entityId, inv.currency);
+  // [bumex-one] credited in full: printed cancelled, as its public page does (lib/erp/invoice-link.ts, 2026-11-29)
+  const credited = creditedOn(state, inv);
+  const status = credited.notes.length && credited.ttc >= inv.totalTtc - 0.004 ? 'cancelled' : inv.status;
   return {
-    number: inv.number, status: inv.status, date: inv.date, dueDate: inv.dueDate, currency: inv.currency, paymentMode: inv.paymentMode, lines: inv.lines,
+    number: inv.number, status, date: inv.date, dueDate: inv.dueDate, currency: inv.currency, paymentMode: inv.paymentMode, lines: inv.lines,
     totalHt: inv.totalHt, totalTax: inv.totalTax, totalTtc: inv.totalTtc, withholdingRate: inv.withholdingRate, withholdingAmount: inv.withholdingAmount, netPayable: inv.netPayable,
     notes: invoiceNotes(state.taxCodes, inv),
     entity: { name: entity.name, country: entity.country, address: entity.address, phone: entity.phone, fax: entity.fax, email: entity.email, web: entity.web, nif: entity.nif, capitalAmount: entity.capitalAmount, capitalCurrency: entity.capitalCurrency, logoUrl: entity.logoUrl },
     customer: { name: customer?.name ?? '', address: customer?.address ?? customer?.clientAddress, nif: customer?.nif },
     bank: bank && !bank.isCash ? { bankName: bank.bankName, accountHolder: bank.accountHolder, iban: bank.iban, bic: bank.bic, accountNumber: bank.accountNumber, rib: bank.rib } : undefined,
-    url: inv.publicToken && origin ? `${origin}/i/${inv.publicToken}` : undefined,
+    url: inv.publicToken && origin && inv.status !== 'draft' ? `${origin}/i/${inv.publicToken}` : undefined, // [bumex-one] a draft has no public page (2026-11-29)
   };
+}
+
+// [bumex-one] A draft printed from Vanguard (2026-11-29): its public page no longer serves drafts, so the sheet as drawn
+// here is printed in a window of its own (its styles are inside it, the logo's address made absolute by <base>).
+function printSheet(node: HTMLElement | null, title: string): boolean {
+  const w = node ? window.open('', '_blank') : null;
+  if (!node || !w) return false;
+  const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><base href="${esc(window.location.origin)}/"><title>${esc(title)}</title><style>@page { size: A4; margin: 0; } html, body { margin: 0; background: #fff; }</style></head><body>${node.outerHTML}</body></html>`);
+  w.document.close();
+  w.setTimeout(() => { w.focus(); w.print(); }, 400); // the logo drawn first
+  return true;
 }
 
 function InvoiceDoc({ inv, onClose }: { inv: SalesInvoice; onClose: () => void }) {
@@ -134,8 +154,14 @@ function InvoiceDoc({ inv, onClose }: { inv: SalesInvoice; onClose: () => void }
   const [lang, setLang] = useState<InvoiceLang>(() => defaultInvoiceLang(current.currency, customer?.country));
   const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
   const data = invoiceSheetData(state, current, origin);
-  const page = current.publicToken ? `/i/${current.publicToken}?lang=${lang}` : null;
+  const draft = current.status === 'draft'; // [bumex-one] no public page for a draft (2026-11-29): printed from here
+  const page = current.publicToken && !draft ? `/i/${current.publicToken}?lang=${lang}` : null;
+  const sheet = useRef<HTMLDivElement>(null);
   const copy = () => { if (data.url) navigator.clipboard?.writeText(`${data.url}?lang=${lang}`).then(() => toast('ok', say('Lien de la facture copié', 'Invoice link copied')), () => toast('error', say('Copie impossible', 'Could not copy'))); };
+  const print = () => {
+    if (page) { window.open(`${page}&print=1`, '_blank', 'noopener'); return; }
+    if (!printSheet(sheet.current?.querySelector<HTMLElement>('.ivx') ?? null, say('Facture brouillon', 'Draft invoice'))) toast('error', say("Fenêtre d'impression bloquée par le navigateur", 'Print window blocked by the browser'));
+  };
   return (
     <div className="sheet-back" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', overflow: 'auto', padding: 20 }} onClick={onClose}>
       <div style={{ width: '100%', maxWidth: 820 }} onClick={(e) => e.stopPropagation()}>
@@ -144,10 +170,11 @@ function InvoiceDoc({ inv, onClose }: { inv: SalesInvoice; onClose: () => void }
           <span style={{ flex: 1 }} />
           {page && <button className="btn" onClick={copy}>{say('Copier le lien', 'Copy link')}</button>}
           {page && <button className="btn" onClick={() => window.open(page, '_blank', 'noopener')}>{say('Ouvrir la page', 'Open page')}</button>}
-          <button className="btn" disabled={!page} title={page ? undefined : say('Le lien de la facture arrive avec son enregistrement', 'The invoice link comes once the invoice is saved')} onClick={() => page && window.open(`${page}&print=1`, '_blank', 'noopener')}>{say('Imprimer / PDF', 'Print / PDF')}</button>
+          <button className="btn" disabled={!page && !draft} title={page || draft ? undefined : say('Le lien de la facture arrive avec son enregistrement', 'The invoice link comes once the invoice is saved')} onClick={print}>{say('Imprimer / PDF', 'Print / PDF')}</button>
           <button className="btn primary" onClick={onClose}>{say('Fermer', 'Close')}</button>
         </div>
-        <InvoiceFit><div style={{ boxShadow: 'var(--shadow-16)' }}><InvoiceSheet data={data} lang={lang} /></div></InvoiceFit>
+        {draft && <div className="small muted" style={{ marginBottom: 8 }}>{say("Brouillon : pas de lien public ni de QR code tant que la facture n'est pas validée.", 'Draft: no public link or QR code until the invoice is validated.')}</div>}
+        <InvoiceFit><div ref={sheet} style={{ boxShadow: 'var(--shadow-16)' }}><InvoiceSheet data={data} lang={lang} /></div></InvoiceFit>
       </div>
     </div>
   );
@@ -204,6 +231,7 @@ function Invoices({ entityId, onPay, onEdit }: { entityId: Id; onPay: (id: Id) =
   const say = useSay(); // [bumex-one]
   const [filter, setFilter] = useState<'all' | 'open' | 'overdue' | 'draft' | 'validated' | 'paid'>('all');
   const [doc, setDoc] = useState<SalesInvoice | null>(null);
+  const [creditFor, setCreditFor] = useState<SalesInvoice | null>(null); // [bumex-one] 2026-11-29
   const open = openInvoices(state, entityId);
   const all = state.salesInvoices.filter((i) => i.entityId === entityId).sort((a, b) => (a.date < b.date ? 1 : -1));
   const rows = all.filter((i) => (filter === 'all' ? true : filter === 'draft' ? i.status === 'draft' : filter === 'validated' ? i.status === 'validated' : filter === 'paid' ? i.status === 'paid' : filter === 'open' ? open.some((o) => o.invoice.id === i.id) : open.some((o) => o.invoice.id === i.id && o.daysOverdue > 0)));
@@ -232,7 +260,9 @@ function Invoices({ entityId, onPay, onEdit }: { entityId: Id; onPay: (id: Id) =
                     {i.status === 'draft' && <><button className="btn sm" onClick={() => onEdit(i.id)}>{t('edit')}</button>{' '}<button className="btn sm" onClick={() => apply((s) => validateInvoice(s, i.id), say('Facture validée et numérotée', 'Invoice validated and numbered'))}>{t('validate')}</button>{' '}</>}
                     {(i.status === 'draft' || i.status === 'validated') && <button className="btn sm primary" onClick={() => apply((s) => postInvoice(s, i.id), say('Facture comptabilisée', 'Invoice posted'))}>{t('post')}</button>}
                     {i.status === 'draft' && <>{' '}<DeleteButton table="sales_invoice" rowId={i.id} label={`Facture brouillon · ${c.name} · ${i.currency} ${fmt(i.netPayable)} · ${i.date}`} entityId={entityId} /></>}
-                    {o && <><button className="btn sm" onClick={() => onPay(i.id)}>{say('Encaisser', 'Record payment')}</button>{' '}<button className="btn sm" onClick={() => { void fieldsAsk({ title: say('Émettre un avoir', 'Issue a credit note'), message: say("L'avoir est comptabilisé dès son émission.", 'The credit note is posted as soon as it is issued.'), fields: [{ label: say("Motif de l'avoir", 'Credit note reason'), value: 'remise commerciale' }, { label: say("N° de l'avoir", 'Credit note number'), placeholder: say('vide : automatique', 'blank: automatic') }], confirm: say("Émettre l'avoir", 'Issue credit note') }).then((values) => { if (!values) return; const [reason, number] = values; apply((s) => createCreditNote(s, i.id, reason, s.today, undefined, number || undefined), say('Avoir émis et comptabilisé', 'Credit note issued and posted')); }); }}>{say('Avoir', 'Credit note')}</button></>}
+                    {o && <><button className="btn sm" onClick={() => onPay(i.id)}>{say('Encaisser', 'Record payment')}</button>{' '}</>}
+                    {/* [bumex-one] a credit note, partial, dated, capped, also on a paid invoice (2026-11-29; vanguard/one/CreditNotes.tsx) */}
+                    {creditable(state, i) && <button className="btn sm" onClick={() => setCreditFor(i)}>{say('Avoir', 'Credit note')}</button>}
                   </td>
                 </tr>
               );
@@ -241,6 +271,7 @@ function Invoices({ entityId, onPay, onEdit }: { entityId: Id; onPay: (id: Id) =
         </table>
       </div>
       {doc && <InvoiceDoc inv={doc} onClose={() => setDoc(null)} />}
+      {creditFor && <CreditNoteDialog invoice={creditFor} onClose={() => setCreditFor(null)} />}{/* [bumex-one] 2026-11-29 */}
     </>
   );
 }
@@ -255,7 +286,8 @@ function NewInvoice({ entityId, editing, onDone }: { entityId: Id; editing?: Sal
   const { state, t, apply } = useStore();
   const say = useSay(); // [bumex-one]
   const entity = state.entities.find((e) => e.id === entityId)!;
-  const customers = state.customers.filter((c) => c.entityId === entityId);
+  // [bumex-one] a customer deactivated is not offered (2026-11-29); a draft keeps its own
+  const customers = state.customers.filter((c) => c.entityId === entityId && (c.active !== false || c.id === editing?.customerId));
   const [customerId, setCustomerId] = useState(editing?.customerId ?? customers[0]?.id ?? '');
   const customer = customers.find((c) => c.id === customerId);
   const [date, setDate] = useState(editing?.date ?? state.today);
@@ -378,7 +410,7 @@ function NewInvoice({ entityId, editing, onDone }: { entityId: Id; editing?: Sal
                       <td><input className="in num" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} aria-label={say(`Quantité ${i + 1}`, `Quantity ${i + 1}`)} /></td>
                       <td><input className="in num" value={l.unitPrice} onChange={(e) => setLine(i, { unitPrice: e.target.value })} aria-label={say(`Prix ${i + 1}`, `Price ${i + 1}`)} /></td>
                       <td><Select className="in" value={l.serviceCategory} onChange={(e) => setLine(i, { serviceCategory: e.target.value })} aria-label={say(`Catégorie ${i + 1}`, `Category ${i + 1}`)}>{CATEGORIES.map(([k, n, en]) => <option key={k} value={k}>{say(n, en)}</option>)}</Select></td>
-                      <td><Select className="in" value={l.taxCodeId} onChange={(e) => setLine(i, { taxCodeId: e.target.value })} aria-label={say(`TVA ${i + 1}`, `VAT ${i + 1}`)}><option value="">{auto ? say(`${auto.code} · ${auto.rate * 100} % (règle)`, `${auto.code} · ${auto.rate * 100} % (rule)`) : '—'}</option>{taxCodes.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.rate * 100} %</option>)}</Select></td>
+                      <td><Select className="in" value={l.taxCodeId} onChange={(e) => setLine(i, { taxCodeId: e.target.value })} aria-label={say(`TVA ${i + 1}`, `VAT ${i + 1}`)}><option value="">{auto ? say(`${auto.code} · ${Math.round(auto.rate * 10000) / 100} % (règle)`, `${auto.code} · ${Math.round(auto.rate * 10000) / 100} % (rule)`) : '—'}</option>{taxCodes.map((x) => <option key={x.id} value={x.id}>{x.code} · {Math.round(x.rate * 10000) / 100} %</option>)}</Select></td>
                       <td>
                         <Select className="in" value={l.whtId} disabled={!whtCode && !olderWht(l.whtId)} title={whtCode ? undefined : say('Code RAS-7 absent : à créer dans Fiscalité › codes', 'No RAS-7 code: create it in Tax › codes')} onChange={(e) => setLine(i, { whtId: e.target.value })} aria-label={`WHT ${i + 1}`}>
                           <option value="">{say('Non applicable', 'Not applicable')}</option>
@@ -455,20 +487,24 @@ function AgingView({ entityId }: { entityId: Id }) {
     byCustomer.set(r.customer.id, c);
   }
   const pct = (x: number) => (ag.total ? Math.max(4, (x / ag.total) * 100) : 0);
+  // [bumex-one] the floor's currency (MAD at BUMEX Maroc), never "MRU" written in (2026-11-29): every amount here is an
+  // invoice's open amount converted at that invoice's own rate (openInvoices.openFunctional), as the receivable was booked
+  const fc = state.entities.find((e) => e.id === entityId)?.functionalCurrency ?? 'MRU';
   return (
     <div className="cols">
       <div className="grow">
         <div className="card flush">
+          <div className="small muted" style={{ padding: '8px 10px' }}>{say(`Montants en ${fc} : le reste dû de chaque facture en devise est converti au cours de la facture.`, `Amounts in ${fc}: each foreign-currency invoice's open amount is converted at the invoice's rate.`)}</div>
           <table>
             <thead><tr><th>Client</th><th className="num">{say('Non échu', 'Not due')}</th><th className="num">{say('1–30 j', '1–30 d')}</th><th className="num">{say('31–90 j', '31–90 d')}</th><th className="num">{say('90+ j', '90+ d')}</th><th className="num">Total</th></tr></thead>
             <tbody>{[...byCustomer.values()].sort((a, b) => b.total - a.total).map((c) => <tr key={c.name}><td>{c.name}</td><td className="num">{fmt(c.current)}</td><td className="num">{fmt(c.d1)}</td><td className="num">{fmt(c.d2)}</td><td className="num" style={{ color: c.d3 ? 'var(--crit)' : undefined }}>{fmt(c.d3)}</td><td className="num">{fmt(c.total)}</td></tr>)}</tbody>
-            <tfoot><tr><td>{say('Total (contre-valeur MRU)', 'Total (MRU equivalent)')}</td><td className="num">{fmt(ag.current)}</td><td className="num">{fmt(ag.d1to30)}</td><td className="num">{fmt(ag.d31to90)}</td><td className="num">{fmt(ag.d90plus)}</td><td className="num">{fmt(ag.total)}</td></tr></tfoot>
+            <tfoot><tr><td>{say(`Total (contre-valeur ${fc})`, `Total (${fc} equivalent)`)}</td><td className="num">{fmt(ag.current)}</td><td className="num">{fmt(ag.d1to30)}</td><td className="num">{fmt(ag.d31to90)}</td><td className="num">{fmt(ag.d90plus)}</td><td className="num">{fmt(ag.total)}</td></tr></tfoot>
           </table>
         </div>
       </div>
       <aside className="side">
         <div className="card">
-          <h2>{say('Balance âgée', 'Aged receivables')} · {fmt(ag.total)} {say('ouverts', 'open')}</h2>
+          <h2>{say('Balance âgée', 'Aged receivables')} · {fmt(ag.total)} {fc} {say('ouverts', 'open')}</h2>
           <div className="age" aria-label={say('Répartition par ancienneté', 'Breakdown by age')}>
             {ag.current > 0 && <div style={{ flex: pct(ag.current), background: 'var(--good)' }}>{say('Non échu', 'Not due')}</div>}
             {ag.d1to30 > 0 && <div style={{ flex: pct(ag.d1to30), background: 'var(--warn)' }}>1–30</div>}
@@ -476,7 +512,7 @@ function AgingView({ entityId }: { entityId: Id }) {
             {ag.d90plus > 0 && <div style={{ flex: pct(ag.d90plus), background: 'var(--crit-fg)' }}>90+</div>}
           </div>
           <div className="kv" style={{ marginTop: 10 }}>
-            <span className="k">{say('En retard', 'Overdue')}</span><Money v={ag.overdue} /><span className="k">{say('Factures en retard', 'Overdue invoices')}</span><span className="mono">{ag.overdueCount}</span><span className="k">{say('Au-delà de 90 jours', 'Over 90 days')}</span><span className="mono">{ag.over90Count}</span>
+            <span className="k">{say('En retard', 'Overdue')}</span><Money v={ag.overdue} cur={fc} /><span className="k">{say('Factures en retard', 'Overdue invoices')}</span><span className="mono">{ag.overdueCount}</span><span className="k">{say('Au-delà de 90 jours', 'Over 90 days')}</span><span className="mono">{ag.over90Count}</span>
           </div>
           <div className="small muted" style={{ marginTop: 8 }}>{say(`La pile de dossiers rouges à l'accueil de l'étage compte ${ag.overdueCount} dossiers.`, `The pile of red folders at the floor's reception holds ${ag.overdueCount} folders.`)}</div>
         </div>
@@ -485,22 +521,58 @@ function AgingView({ entityId }: { entityId: Id }) {
   );
 }
 
+// [bumex-one] Reminders that are sent (2026-11-29): "Envoyer" recorded a reminder, raised the invoice one level per click
+// and sent nothing. The level now follows the lateness (sendDunning), and "Envoyer par e-mail" opens the person's mail
+// with the reminder ready for the client's e-mail (its card), in the invoice's language: the amount still owed, the due
+// date, the days late and the invoice's link (vanguard/one/dunning-mail.ts); the reminder (its day, its level) is
+// recorded with it. No e-mail on the card: said, and "Noter comme envoyée" records a reminder sent another way.
 function Dunning({ entityId }: { entityId: Id }) {
   const { state, apply } = useStore();
   const say = useSay(); // [bumex-one]
   const q = dunningQueue(state, entityId);
+  const entity = state.entities.find((e) => e.id === entityId)!;
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const record = (r: (typeof q)[number]) => apply((s) => sendDunning(s, r.invoice.id), say(`Relance niveau ${r.nextLevel!.level} notée`, `Level ${r.nextLevel!.level} reminder recorded`));
+  const email = (r: (typeof q)[number]) => {
+    const lang = defaultInvoiceLang(r.invoice.currency, r.customer.country);
+    const mail = dunningMail({
+      lang, level: r.nextLevel!.level, to: r.customer.email, entity: entity.name, number: r.invoice.number ?? '', date: r.invoice.date, dueDate: r.invoice.dueDate,
+      open: r.openTxn, currency: r.invoice.currency, daysOverdue: r.daysOverdue, link: r.invoice.publicToken && origin ? `${origin}/i/${r.invoice.publicToken}?lang=${lang}` : undefined,
+    });
+    if (!mail.href) return;
+    if (!apply((s) => sendDunning(s, r.invoice.id), say(`Relance niveau ${r.nextLevel!.level} notée ; message prêt dans votre messagerie`, `Level ${r.nextLevel!.level} reminder recorded; message ready in your mail app`))) return;
+    const a = document.createElement('a');
+    a.href = mail.href;
+    a.click();
+  };
   return (
     <div className="card flush">
       <table>
-        <thead><tr><th>Client</th><th>{say('Facture', 'Invoice')}</th><th className="num">{say('Reste dû', 'Balance due')}</th><th>{say('Retard', 'Overdue')}</th><th>{say('Niveau proposé', 'Suggested level')}</th><th>{say('Modèle', 'Template')}</th><th></th></tr></thead>
+        <thead><tr><th>Client</th><th>{say('Facture', 'Invoice')}</th><th className="num">{say('Reste dû', 'Balance due')}</th><th>{say('Échéance', 'Due date')}</th><th>{say('Retard', 'Overdue')}</th><th>{say('Niveau', 'Level')}</th><th>{say('Dernière relance', 'Last reminder')}</th><th>{say('Modèle', 'Template')}</th><th></th></tr></thead>
         <tbody>
-          {q.length === 0 && <tr><td colSpan={7} className="muted">{say('Aucune relance à envoyer.', 'No reminders to send.')}</td></tr>}
-          {q.map((r) => (
-            <tr key={r.invoice.id}><td>{r.customer.name}</td><td className="mono">{r.invoice.number}</td><td className="num">{r.invoice.currency} {fmt(r.openTxn)}</td><td>{say(`${r.daysOverdue} j`, `${r.daysOverdue} d`)}</td><td><Chip kind={r.nextLevel!.level === 3 ? 'crit' : 'warn'}>{r.nextLevel!.level} · {say(r.nextLevel!.label, DUNNING_EN[r.nextLevel!.label] ?? r.nextLevel!.label)}</Chip></td><td className="small">{say(r.nextLevel!.template, DUNNING_EN[r.nextLevel!.template] ?? r.nextLevel!.template)}</td><td><button className="btn sm primary" onClick={() => apply((s) => sendDunning(s, r.invoice.id), say(`Relance niveau ${r.nextLevel!.level} envoyée`, `Level ${r.nextLevel!.level} reminder sent`))}>{say('Envoyer', 'Send')}</button></td></tr>
-          ))}
+          {q.length === 0 && <tr><td colSpan={9} className="muted">{say('Aucune relance à envoyer.', 'No reminders to send.')}</td></tr>}
+          {q.map((r) => {
+            const hasMail = mailAddresses(r.customer.email).length > 0;
+            return (
+              <tr key={r.invoice.id}>
+                <td>{r.customer.name}<div className="small muted">{hasMail ? r.customer.email : <span style={{ color: 'var(--crit)' }}>{say("Pas d'e-mail sur la fiche client", 'No email on the client profile')}</span>}</div></td>
+                <td className="mono">{r.invoice.number}</td><td className="num">{r.invoice.currency} {fmt(r.openTxn)}</td><td><D iso={r.invoice.dueDate} /></td><td>{say(`${r.daysOverdue} j`, `${r.daysOverdue} d`)}</td>
+                <td><Chip kind={r.nextLevel!.level === 3 ? 'crit' : 'warn'}>{r.nextLevel!.level} · {say(r.nextLevel!.label, DUNNING_EN[r.nextLevel!.label] ?? r.nextLevel!.label)}</Chip></td>
+                <td className="small">{r.invoice.lastDunningDate ? <>{say(`niveau ${r.invoice.dunningLevel}`, `level ${r.invoice.dunningLevel}`)} · <D iso={r.invoice.lastDunningDate} /></> : '—'}</td>
+                <td className="small">{say(r.nextLevel!.template, DUNNING_EN[r.nextLevel!.template] ?? r.nextLevel!.template)}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  <button className="btn sm primary" disabled={!hasMail} title={hasMail ? undefined : say("Ajoutez l'e-mail du client dans sa fiche (Clients › Clients)", "Add the client's email to its profile (Clients › Clients)")} onClick={() => email(r)}>{say('Envoyer par e-mail', 'Send by email')}</button>{' '}
+                  <button className="btn sm" onClick={() => record(r)} title={say('Relance faite autrement (courrier, téléphone) : la noter sans e-mail', 'Reminder made another way (letter, phone): record it without email')}>{say('Noter comme envoyée', 'Record as sent')}</button>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
-      <div className="small muted" style={{ padding: 10 }}>{say('Niveaux : 1 rappel courtois à 15 jours · 2 mise en demeure à 45 jours · 3 contentieux à 90 jours (transfert BUMEX Avocats). Paramétrables par entité.', 'Levels: 1 friendly reminder at 15 days · 2 formal notice at 45 days · 3 litigation at 90 days (handed over to BUMEX Avocats). Configurable per entity.')}</div>
+      <div className="small muted" style={{ padding: 10 }}>{say(
+        `Niveaux, les mêmes pour toutes les entités : 1 rappel courtois dès ${DUNNING_LEVELS[0].afterDays} jours de retard · 2 mise en demeure dès ${DUNNING_LEVELS[1].afterDays} jours · 3 contentieux dès ${DUNNING_LEVELS[2].afterDays} jours (transfert BUMEX Avocats). Le niveau suit le retard de la facture : une facture à 100 jours de retard passe directement au niveau 3. « Envoyer par e-mail » ouvre votre messagerie avec le message prêt, dans la langue de la facture (reste dû, échéance, lien de la facture), et note la relance ; « Noter comme envoyée » la note sans e-mail.`,
+        `Levels, the same for every entity: 1 friendly reminder from ${DUNNING_LEVELS[0].afterDays} days overdue · 2 formal notice from ${DUNNING_LEVELS[1].afterDays} days · 3 litigation from ${DUNNING_LEVELS[2].afterDays} days (handed over to BUMEX Avocats). The level follows how late the invoice is: an invoice 100 days overdue goes straight to level 3. “Send by email” opens your mail app with the message ready, in the invoice's language (balance due, due date, invoice link), and records the reminder; “Record as sent” records it without email.`,
+      )}</div>
     </div>
   );
 }
@@ -509,6 +581,10 @@ function Customers({ entityId }: { entityId: Id }) {
   const { state, apply, t } = useStore();
   const say = useSay(); // [bumex-one]
   const rows = state.customers.filter((c) => c.entityId === entityId);
+  // [bumex-one] deactivated customers stay listed, flagged; a filter shows the active or the inactive ones (2026-11-29)
+  const [show, setShow] = useState<'all' | 'active' | 'inactive'>('all');
+  const inactive = rows.filter((c) => c.active === false).length;
+  const shown = rows.filter((c) => show === 'all' || (show === 'inactive') === (c.active === false));
   const whtCodes = salesWithholdingCodes(state.taxCodes, entityId);
   const [editId, setEditId] = useState<Id | null>(null);
   const editing = editId ? rows.find((c) => c.id === editId) : undefined;
@@ -535,13 +611,28 @@ function Customers({ entityId }: { entityId: Id }) {
     if (apply((s) => (editing ? updateCustomer(s, editing.id, { ...patch, code: code.trim() || editing.code }) : addCustomer(s, { entityId, code: code.trim() || undefined, ...patch })), editing ? say('Fiche client mise à jour', 'Client profile updated') : say('Client créé avec son compte auxiliaire', 'Client created with its sub-ledger account'))) load(null);
   };
   const open = openInvoices(state, entityId);
+  // [bumex-one] deactivate / reactivate (2026-11-29): no new invoice for it; its invoices, receipts and account stay
+  const setActive = async (c: (typeof rows)[number], active: boolean) => {
+    const ok = active || await confirmAsk({
+      title: say(`Désactiver ${c.name} ?`, `Deactivate ${c.name}?`),
+      message: say("Il ne sera plus proposé pour une nouvelle facture. Ses factures, encaissements et son compte auxiliaire restent ; il peut encore régler et être relancé, et se réactive à tout moment.", 'It will no longer be offered for a new invoice. Its invoices, receipts and sub-ledger account stay; it can still pay and be reminded, and can be reactivated at any time.'),
+      confirm: say('Désactiver', 'Deactivate'),
+      danger: true,
+    });
+    if (ok) apply((s) => updateCustomer(s, c.id, { active }), active ? say('Client réactivé', 'Client reactivated') : say('Client désactivé', 'Client deactivated'));
+  };
   return (
     <div className="cols">
       <div className="grow" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div className="card flush">
+          <div style={{ display: 'flex', gap: 4, padding: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            {([['all', `${say('Tous', 'All')} · ${rows.length}`], ['active', `${say('Actifs', 'Active')} · ${rows.length - inactive}`], ['inactive', `${say('Inactifs', 'Inactive')} · ${inactive}`]] as const).map(([k, l]) => (
+              <button key={k} className={`btn sm ${show === k ? 'on' : ''}`} onClick={() => setShow(k)}>{l}</button>
+            ))}
+          </div>
           <table>
             <thead><tr><th>{say('Code auxiliaire', 'Sub-ledger code')}</th><th>{say('Nom', 'Name')}</th><th>{say('Compte collectif', 'Control account')}</th><th>{say('Régime TVA', 'VAT regime')}</th><th>WHT</th><th>{say('Devise', 'Currency')}</th><th>{say('Conditions', 'Terms')}</th><th className="num">{say('Solde auxiliaire', 'Sub-ledger balance')}</th><th className="num">{say('En retard', 'Overdue')}</th><th></th></tr></thead>
-            <tbody>{rows.map((c) => { const o = open.filter((x) => x.customer.id === c.id); const w = whtCodes.find((x) => x.id === c.withholdingCodeId); const aux = auxOf(c); const col = aux?.collectiveId ? state.accounts.find((a) => a.id === aux.collectiveId) : undefined; return <tr key={c.id} className={c.id === editId ? 'sel' : ''}><td className="mono">{c.code}</td><td>{c.name}{c.groupEntityId && <Chip kind="dim">{say(' groupe', ' group')}</Chip>}{!c.active && <Chip kind="dim">{say(' inactif', ' inactive')}</Chip>}<div className="small muted">{c.email ?? ''}{c.nif ? ` · NIF ${c.nif}` : ''}</div></td><td className="mono small">{col ? `${col.code} ${col.nameFr}` : '—'}</td><td>{regimeSay(say, c.regime)}</td><td>{w ? <Chip kind="warn">WHT {Math.round(w.rate * 1000) / 10} %</Chip> : <span className="muted">N/A</span>}</td><td>{c.defaultCurrency}</td><td>{say(`${c.paymentTermsDays} j`, `${c.paymentTermsDays} d`)}</td><td className="num">{aux ? fmt(accountBalance(state, entityId, aux.id), 0) : fmt(r2(o.reduce((a, x) => a + x.openFunctional, 0)), 0)}</td><td className="num">{fmt(r2(o.filter((x) => x.daysOverdue > 0).reduce((a, x) => a + x.openFunctional, 0)))}</td><td style={{ whiteSpace: 'nowrap' }}><button className="btn sm" onClick={() => load(c.id)}>{t('edit')}</button> <DeleteButton table="customer" rowId={c.id} label={`Client ${c.name}`} entityId={entityId} /></td></tr>; })}</tbody>
+            <tbody>{shown.map((c) => { const o = open.filter((x) => x.customer.id === c.id); const w = whtCodes.find((x) => x.id === c.withholdingCodeId); const aux = auxOf(c); const col = aux?.collectiveId ? state.accounts.find((a) => a.id === aux.collectiveId) : undefined; return <tr key={c.id} className={c.id === editId ? 'sel' : ''}><td className="mono">{c.code}</td><td>{c.name}{c.groupEntityId && <Chip kind="dim">{say(' groupe', ' group')}</Chip>}{c.active === false && <Chip kind="dim">{say(' inactif', ' inactive')}</Chip>}<div className="small muted">{c.email ?? ''}{c.nif ? ` · NIF ${c.nif}` : ''}</div></td><td className="mono small">{col ? `${col.code} ${col.nameFr}` : '—'}</td><td>{regimeSay(say, c.regime)}</td><td>{w ? <Chip kind="warn">WHT {Math.round(w.rate * 1000) / 10} %</Chip> : <span className="muted">N/A</span>}</td><td>{c.defaultCurrency}</td><td>{say(`${c.paymentTermsDays} j`, `${c.paymentTermsDays} d`)}</td><td className="num">{aux ? fmt(accountBalance(state, entityId, aux.id), 0) : fmt(r2(o.reduce((a, x) => a + x.openFunctional, 0)), 0)}</td><td className="num">{fmt(r2(o.filter((x) => x.daysOverdue > 0).reduce((a, x) => a + x.openFunctional, 0)))}</td><td style={{ whiteSpace: 'nowrap' }}><button className="btn sm" onClick={() => load(c.id)}>{t('edit')}</button> <DeleteButton table="customer" rowId={c.id} label={`Client ${c.name}`} entityId={entityId} /></td></tr>; })}</tbody>
           </table>
         </div>
         <ClientRelations entityId={entityId} />{/* [bumex-one] the relationship side, BUMEX One's clients */}
@@ -566,8 +657,10 @@ function Customers({ entityId }: { entityId: Id }) {
           <Field label={say('Adresse (imprimée sur les factures)', 'Address (printed on invoices)')} style={{ marginTop: 8 }}><textarea className="in" rows={3} value={address} onChange={(e) => setAddress(e.target.value)} placeholder={editing?.clientAddress ? say(`Fiche relation · ${editing.clientAddress.replace(/\n/g, ', ')}`, `Relationship profile · ${editing.clientAddress.replace(/\n/g, ', ')}`) : 'Villa N° 538 Ksar 23-030\n538 Nouakchott'} style={{ height: 'auto', resize: 'vertical' }} /></Field>
           <div className="actions" style={{ marginTop: 10 }}>
             {editing && <button className="btn" onClick={() => load(null)}>{say('Annuler', 'Cancel')}</button>}
+            {editing && <button className="btn" onClick={() => void setActive(editing, editing.active === false)}>{editing.active === false ? say('Réactiver', 'Reactivate') : say('Désactiver', 'Deactivate')}</button>}{/* [bumex-one] 2026-11-29 */}
             <button className="btn primary" disabled={!name.trim()} onClick={save}>{editing ? say('Enregistrer', 'Save') : say('Créer', 'Create')}</button>
           </div>
+          {editing?.active === false && <div className="small muted" style={{ marginTop: 6 }}>{say('Client désactivé : plus proposé pour une nouvelle facture.', 'Client deactivated: no longer offered for a new invoice.')}</div>}
         </div>
         {editing && <CustomerUnlettered entityId={entityId} customerId={editing.id} />}{/* [bumex-one] the receipts not wholly lettered (Sidaty, 2026-11-23) */}
       </aside>
@@ -585,15 +678,18 @@ function WithholdingSuffered({ entityId }: { entityId: Id }) {
   const entity = state.entities.find((e) => e.id === entityId)!;
   const acc = state.taxCodes.find((x) => x.entityId === entityId && x.kind === 'withholding' && x.deductibleAccountId);
   const account = acc ? state.accounts.find((a) => a.id === acc.deductibleAccountId) : undefined;
-  const exportXlsx = () => downloadXlsx(`wht-subie-${entity.code}-${from}-${to}.xlsx`, [{ name: 'WHT subie', rows: [['Date', 'Document', 'Client', 'Base HT', 'Taux', 'WHT', 'Devise', 'Statut'], ...st.suffered.map((r) => [r.date, r.document, r.counterparty, r.base, r.rate, r.amount, r.currency, r.status])] }, { name: 'Par mois', rows: [['Mois', 'Subies', 'Dues'], ...st.byMonth.map((m) => [m.month, m.suffered, m.due])] }], toast);
+  // [bumex-one] the base and the WHT are the floor's currency (withholdingStatement converts them at the invoice's rate);
+  // the invoice's own currency is said apart (2026-11-29: the base showed the converted amount beside the invoice's code)
+  const fc = entity.functionalCurrency;
+  const exportXlsx = () => downloadXlsx(`wht-subie-${entity.code}-${from}-${to}.xlsx`, [{ name: 'WHT subie', rows: [['Date', 'Document', 'Client', `Base HT (${fc})`, 'Taux', `WHT (${fc})`, 'Devise facture', 'Statut'], ...st.suffered.map((r) => [r.date, r.document, r.counterparty, r.base, r.rate, r.amount, r.currency, r.status])] }, { name: 'Par mois', rows: [['Mois', 'Subies', 'Dues'], ...st.byMonth.map((m) => [m.month, m.suffered, m.due])] }], toast);
   return (
     <div className="cols">
       <div className="grow">
         <div className="card flush">
           <table>
-            <thead><tr><th>Date</th><th>{say('Facture', 'Invoice')}</th><th>Client</th><th className="num">{say('Base HT', 'Base excl. tax')}</th><th className="num">{say('Taux', 'Rate')}</th><th className="num">WHT</th><th>{say('Statut', 'Status')}</th></tr></thead>
-            <tbody>{st.suffered.map((r, i) => <tr key={i}><td><D iso={r.date} /></td><td className="mono">{r.document}</td><td>{r.counterparty}</td><td className="num">{r.currency} {fmt(r.base)}</td><td className="num">{Math.round(r.rate * 1000) / 10} %</td><td className="num">{fmt(r.amount)}</td><td><Chip kind={r.status === 'réglée' ? 'good' : 'warn'}>{say(r.status, WHT_STATUS_EN[r.status] ?? r.status)}</Chip></td></tr>)}{st.suffered.length === 0 && <tr><td colSpan={7} className="muted small">{say('Aucune retenue subie sur la période', 'No withholding suffered in this period')}</td></tr>}</tbody>
-            <tfoot><tr><td colSpan={5}>{say(`Total retenu par les clients (contre-valeur ${entity.functionalCurrency})`, `Total withheld by clients (${entity.functionalCurrency} equivalent)`)}</td><td className="num">{fmt(st.sufferedTotal)}</td><td></td></tr></tfoot>
+            <thead><tr><th>Date</th><th>{say('Facture', 'Invoice')}</th><th>Client</th><th>{say('Devise facture', 'Invoice currency')}</th><th className="num">{say(`Base HT (${fc})`, `Base excl. tax (${fc})`)}</th><th className="num">{say('Taux', 'Rate')}</th><th className="num">{`WHT (${fc})`}</th><th>{say('Statut', 'Status')}</th></tr></thead>
+            <tbody>{st.suffered.map((r, i) => <tr key={i}><td><D iso={r.date} /></td><td className="mono">{r.document}</td><td>{r.counterparty}</td><td>{r.currency}</td><td className="num">{fmt(r.base)}</td><td className="num">{Math.round(r.rate * 1000) / 10} %</td><td className="num">{fmt(r.amount)}</td><td><Chip kind={r.status === 'réglée' ? 'good' : 'warn'}>{say(r.status, WHT_STATUS_EN[r.status] ?? r.status)}</Chip></td></tr>)}{st.suffered.length === 0 && <tr><td colSpan={8} className="muted small">{say('Aucune retenue subie sur la période', 'No withholding suffered in this period')}</td></tr>}</tbody>
+            <tfoot><tr><td colSpan={6}>{say(`Total retenu par les clients (contre-valeur ${entity.functionalCurrency})`, `Total withheld by clients (${entity.functionalCurrency} equivalent)`)}</td><td className="num">{fmt(st.sufferedTotal)}</td><td></td></tr></tfoot>
           </table>
         </div>
       </div>
@@ -601,7 +697,7 @@ function WithholdingSuffered({ entityId }: { entityId: Id }) {
         <div className="card">
           <h2>{say('Période', 'Period')}</h2>
           <div className="grid2"><Field label={say('Du', 'From')}><input className="in mono" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field><Field label={say('Au', 'To')}><input className="in mono" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field></div>
-          <div className="kv" style={{ marginTop: 10 }}><span className="k">{say('WHT subie', 'Withholding tax suffered')}</span><Money v={st.sufferedTotal} /><span className="k">{say('Compte de suivi', 'Tracking account')}</span><span className="mono">{account ? `${account.code} ${account.nameFr}` : '—'}</span><span className="k">{say('Retenues dues (achats)', 'Withholding due (purchases)')}</span><Money v={st.dueTotal} /></div>
+          <div className="kv" style={{ marginTop: 10 }}><span className="k">{say('WHT subie', 'Withholding tax suffered')}</span><Money v={st.sufferedTotal} cur={fc} /><span className="k">{say('Compte de suivi', 'Tracking account')}</span><span className="mono">{account ? `${account.code} ${account.nameFr}` : '—'}</span><span className="k">{say('Retenues dues (achats)', 'Withholding due (purchases)')}</span><Money v={st.dueTotal} cur={fc} /></div>
           <button className="btn" style={{ marginTop: 10, width: '100%', justifyContent: 'center' }} onClick={exportXlsx}>{say('Exporter (Excel)', 'Export (Excel)')}</button>
           <div className="small muted" style={{ marginTop: 8 }}>{say('Les retenues dues sur nos achats (3 % / 15 %) et leur reversement se suivent dans Fiscalité.', 'Withholding due on our purchases (3 % / 15 %) and its remittance are tracked in Tax.')}</div>
         </div>

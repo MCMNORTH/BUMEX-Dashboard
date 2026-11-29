@@ -1,13 +1,15 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import type { Id } from '@bumex/domain';
 import { toggleSubtaskAction } from '@/app/(app)/tickets/actions';
 import { myWorkAction, type MyWorkData } from '@/lib/erp/vanguard/myday-actions';
 import { markNotificationAsReadAction } from '@/lib/notifications/actions';
+import { localizeNotification } from '@/lib/notifications/localize';
 import { stageStatus } from '@/lib/tickets/workflow';
 import type { TicketStatus } from '@/types/ticket';
 import type { BoardWorkflow } from '@/types/workflow';
 import { useStore } from '../store';
 import { useBackLayer } from './back'; // [mobile]
+import { canOpenMyWork, useOneRole } from './one-role';
 import { Icon, Tabs } from '../ui/common';
 import { BoardHint, MoveReason, TicketBoard, boardColumns, stageIdOf, useTicketMove, type MissionTag, type MoveFlow, type MoveTarget } from './Board';
 import { dueIn, hasDeadline } from './Missions';
@@ -47,8 +49,27 @@ type Data = MyWorkData;
 type SetData = Dispatch<SetStateAction<Data | null | undefined>>;
 type Mission = MissionTag & { other: string | null };
 
-// the room: the rail's "Mon travail" (ui/Sidebar.tsx); tab: "board", "list", "ticket:<id>"
+// the room: the rail's "Mon travail" (ui/Sidebar.tsx); tab: "board", "list", "ticket:<id>". Not a shareholder's (BUMEX
+// One's my-work route, one-role.ts): the rail does not offer it them, and an old link (/my-work) says so here.
 export function MyWorkRoom({ entityId, initialTab }: { entityId: Id; initialTab?: string | null }) {
+  const say = useSay();
+  if (!canOpenMyWork(useOneRole())) {
+    return (
+      <>
+        <div className="sheet-head"><h1>{say('Mon travail', 'My work')}</h1></div>
+        <div className="sheet-body">
+          <div className="banner info">
+            {say('Mon travail réunit les tickets assignés : il n’est pas ouvert aux actionnaires.', 'My work gathers assigned tickets: it is not open to shareholders.')}{' '}
+            <button className="linkish" onClick={() => useStore.getState().openRoom('myday')}>{say('Ma journée', 'My day')} →</button>
+          </div>
+        </div>
+      </>
+    );
+  }
+  return <MyWorkScreen entityId={entityId} initialTab={initialTab} />;
+}
+
+function MyWorkScreen({ entityId, initialTab }: { entityId: Id; initialTab?: string | null }) {
   const say = useSay();
   // kept between visits; read again when the person's tickets, hours, sub-tasks or mentions move, or by ↻ (one/policies.ts)
   const work = useCached<Data | null>(['mywork'], () => myWorkAction(), POLICY.myWork);
@@ -67,6 +88,15 @@ export function MyWorkRoom({ entityId, initialTab }: { entityId: Id; initialTab?
     if (ticketOf(initialTab)) setTicketId(ticketOf(initialTab));
     else if (viewOf(initialTab)) { setView(viewOf(initialTab)!); setTicketId(null); }
   }
+  // a ticket asked to open here (a ticket's menu, its links: one/TicketMenu.tsx openTicket), even one this tab already
+  // named: taken, then cleared (the Tasks room would open it too)
+  const focus = useStore((s) => s.ui.focusTaskId);
+  const [seenFocus, setSeenFocus] = useState<string | null>(null);
+  if (focus !== seenFocus) {
+    setSeenFocus(focus);
+    if (focus) setTicketId(focus);
+  }
+  useEffect(() => { if (focus) useStore.getState().setUi({ focusTaskId: null }); }, [focus]);
   const [logging, setLogging] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const scroll = useRef<number | null>(null);
@@ -238,7 +268,7 @@ function MyWorkBody({ data, setData, view, entityId, onOpen, refresh, say }: {
         </>
       ) : (
         <div className="card mw-none">
-          <b>{say('Rien ne vous est assigné. Profitez-en !', 'Nothing is assigned to you.')}</b>
+          <b>{say('Rien ne vous est assigné.', 'Nothing is assigned to you.')}</b>
           <button className="linkish" onClick={() => useStore.getState().openRoom('tasks')}>{say("Voir les tâches de l'étage", "See the floor's tasks")} →</button>
         </div>
       )}
@@ -386,6 +416,7 @@ function SignOffBlock({ data, setData, missionOf, onOpen, refresh, say }: { data
 // the mentions and comments I have not read: read here (a ticket opens in My work), or all marked read
 function MentionsBlock({ data, setData, onOpen, say }: { data: Data; setData: SetData; onOpen: (id: string) => void; say: Say }) {
   const [now] = useState(Date.now);
+  const lang = useStore((st) => (st.ui.lang === 'en' ? 'en' : 'fr'));
   const read = async (m: Data['mentions'][number], go: boolean) => {
     setData((d) => d && { ...d, mentions: d.mentions.filter((x) => x.id !== m.id) });
     await markNotificationAsReadAction(m.id).catch(() => null);
@@ -403,13 +434,17 @@ function MentionsBlock({ data, setData, onOpen, say }: { data: Data; setData: Se
     <Block id="mw-mentions" title={say('Mentions et commentaires', 'Mentions and comments')} count={data.mentions.length}
       extra={<span className="mw-extra"><button className="linkish small" onClick={() => void readAll()}>{say('Tout marquer comme lu', 'Mark all read')}</button><button className="linkish small" onClick={() => useStore.getState().openRoom('inbox')}>{say('Notifications', 'Notifications')} →</button></span>}>
       <div className="mw-rows">
-        {data.mentions.map((m) => (
+        {data.mentions.map((m) => {
+          // in the person's language, as the bell and the inbox say it (the notifications are stored in English)
+          const text = localizeNotification(m, lang);
+          return (
           <div key={m.id} className="mw-mention">
-            <button className="linkish grow" onClick={() => void read(m, true)}><b>{m.title}</b><div className="small muted mw-clip">{m.body}</div></button>
+            <button className="linkish grow" onClick={() => void read(m, true)}><b>{text.title}</b><div className="small muted mw-clip">{text.body}</div></button>
             <span className="small muted">{ago(m.at, now, say)}</span>
             <button className="btn sm ghost" onClick={() => void read(m, false)} title={say('Marquer comme lu', 'Mark as read')} aria-label={say('Marquer comme lu', 'Mark as read')}><Icon name="close" size={12} /></button>
           </div>
-        ))}
+          );
+        })}
       </div>
     </Block>
   );
@@ -452,8 +487,11 @@ function SubtasksBlock({ data, setData, onOpen, refresh, say }: { data: Data; se
         {sorted.map((s) => (
           <div key={s.id} className="mw-ticket">
             <input type="checkbox" checked={s.done} onChange={(e) => void tick(s.id, e.target.checked)} aria-label={s.title} />
-            <span className={`grow ${s.done ? 'wk-done' : ''}`}>{s.title}</span>
-            {s.ticketId && <button className="linkish small mw-parent" onClick={() => onOpen(s.ticketId!)}>{s.ticketTitle ?? '—'}</button>}
+            {/* the sub-task, its ticket under it (side by side, a long ticket title squeezed the sub-task's to a column) */}
+            <span className="mw-subcol">
+              <span className={s.done ? 'wk-done' : ''}>{s.title}</span>
+              {s.ticketId && <button className="linkish small mw-parent" onClick={() => onOpen(s.ticketId!)}>{s.ticketTitle ?? '—'}</button>}
+            </span>
             <span className={`mw-due small ${!s.done && s.dueDate && s.dueDate < today ? 'late' : ''}`}>{s.dueDate ? dmy(s.dueDate).slice(0, 5) : ''}</span>
           </div>
         ))}

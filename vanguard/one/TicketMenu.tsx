@@ -27,6 +27,17 @@ export const ticketMenu = ({ id, key, projectId, title }: Shown) => ({
   'data-ticket-title': title ?? undefined,
 });
 
+/**
+ * Opens a ticket where the person is (2026-11-29): inside My work when they are there (its "ticket:<id>" tab), else
+ * on its page in the Tasks room. The focus asks the room to open it even when its tab already names that ticket (it
+ * was opened, then closed, from that same tab): My work takes it and clears it, the Tasks room clears it on close.
+ */
+export function openTicket(id: string) {
+  const s = useStore.getState();
+  s.openRoom(s.ui.room === 'mywork' ? 'mywork' : 'tasks', `ticket:${id}`);
+  s.setUi({ focusTaskId: id });
+}
+
 // where a right click stays the browser's: typing, a link (open in a new tab)
 const KEEP = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], a[href]';
 
@@ -107,8 +118,7 @@ function TicketMenu({ opened, onClose }: { opened: Opened; onClose: () => void }
   };
   const open = () => {
     onClose();
-    store().openRoom('tasks', `ticket:${opened.id}`);
-    store().setUi({ focusTaskId: opened.id }); // the tasks room already open on this ticket's tab opens it again
+    openTicket(opened.id); // in My work when the person is there, else in the Tasks room
   };
   const mission = () => {
     onClose();

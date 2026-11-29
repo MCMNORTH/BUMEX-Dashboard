@@ -462,6 +462,53 @@ await test('0002: payroll — net arithmetic checked, one posted run per month, 
   return 'one posted run for 2026-09, frozen';
 });
 
+await test('0023: depreciation runs — a top-up in the same year, a run cancelled gives its amount back; payroll cancelled then posted again; one posted disposal per asset', async (s) => {
+  const c = await one(`insert into erp.asset_category (entity_id, code, name_fr, default_life_months) values ($1, 'VEH', 'Véhicules', 60) returning id`, [s.entity]);
+  const a = await one(`insert into erp.asset (entity_id, category_id, code, name, acquisition_date, cost, currency, life_months) values ($1, $2, 'IMM-2026-101', 'Véhicule', '2026-01-10', 60000, 'MRU', 60) returning id`, [s.entity, c.id]);
+  const r1 = await one(`insert into erp.depreciation_run (entity_id, fiscal_year_id, run_date, status, total) values ($1, $2, '2026-06-30', 'posted', 6000) returning id`, [s.entity, s.fy]);
+  await db.query(`insert into erp.depreciation_run_line (run_id, asset_id, amount) values ($1, $2, 6000)`, [r1.id, a.id]);
+  const r2 = await one(`insert into erp.depreciation_run (entity_id, fiscal_year_id, run_date, status, total) values ($1, $2, '2026-12-31', 'posted', 6000) returning id`, [s.entity, s.fy]);
+  await db.query(`insert into erp.depreciation_run_line (run_id, asset_id, amount) values ($1, $2, 6000)`, [r2.id, a.id]);
+  const both = await one(`select accumulated from erp.asset where id = $1`, [a.id]);
+  await db.query(`update erp.depreciation_run set status = 'cancelled' where id = $1`, [r2.id]);
+  const after = await one(`select accumulated from erp.asset where id = $1`, [a.id]);
+  await expectError(() => db.query(`update erp.depreciation_run set status = 'posted' where id = $1`, [r2.id]), /only goes from posted to cancelled/);
+  if (Number(both.accumulated) !== 12000 || Number(after.accumulated) !== 6000) throw new Error(`accumulated ${both.accumulated} then ${after.accumulated}`);
+
+  const r = await one(`insert into erp.payroll_run (entity_id, month, run_date, gross, social_employee, health_employee, tax, net) values ($1, '2026-08', '2026-08-31', 100000, 0, 0, 0, 100000) returning id`, [s.entity]);
+  const je = await draftEntry(s, { date: '2026-08-31', period: 8, lines: [{ account: s.a.bank, debit: 100000 }, { account: s.a.bank, credit: 100000 }] });
+  await post(je);
+  await db.query(`update erp.payroll_run set status = 'posted', journal_entry_id = $2 where id = $1`, [r.id, je]);
+  await expectError(() => db.query(`update erp.payroll_run set status = 'simulated' where id = $1`, [r.id]), /can only be cancelled/);
+  await db.query(`update erp.payroll_run set status = 'reversed' where id = $1`, [r.id]);
+  await expectError(() => db.query(`update erp.payroll_run set status = 'posted' where id = $1`, [r.id]), /post the month again/);
+  const je2 = await draftEntry(s, { date: '2026-08-31', period: 8, lines: [{ account: s.a.bank, debit: 100000 }, { account: s.a.bank, credit: 100000 }] });
+  await post(je2);
+  await db.query(`insert into erp.payroll_run (entity_id, month, run_date, status, gross, net, journal_entry_id) values ($1, '2026-08', '2026-08-31', 'posted', 100000, 100000, $2)`, [s.entity, je2]);
+
+  await db.query(`insert into erp.asset_disposal (entity_id, asset_id, disposal_date, proceeds, currency, nbv_at_disposal) values ($1, $2, '2026-07-01', 50000, 'MRU', 54000)`, [s.entity, a.id]);
+  await expectError(() => db.query(`insert into erp.asset_disposal (entity_id, asset_id, disposal_date, proceeds, currency, nbv_at_disposal) values ($1, $2, '2026-07-02', 0, 'MRU', 54000)`, [s.entity, a.id]), /duplicate|unique/i);
+  await db.query(`update erp.asset_disposal set status = 'cancelled' where asset_id = $1`, [a.id]);
+  await db.query(`insert into erp.asset_disposal (entity_id, asset_id, disposal_date, proceeds, currency, nbv_at_disposal) values ($1, $2, '2026-07-02', 0, 'MRU', 54000)`, [s.entity, a.id]);
+  return 'two runs in 2026 (12 000), one cancelled (6 000) · 2026-08 cancelled and posted again · one posted disposal';
+});
+
+await test('0025: treasury — the cash threshold is never negative; a statement line takes a supplier payment\'s entry', async (s) => {
+  await db.query(`update erp.entity set cash_threshold = 2500000 where id = $1`, [s.entity]);
+  await db.query(`update erp.entity set cash_threshold = 0 where id = $1`, [s.entity]);
+  await expectError(() => db.query(`update erp.entity set cash_threshold = -1 where id = $1`, [s.entity]), /entity_cash_threshold_check|check/);
+  // a line matched to what is already posted: its entry, no new one (the engine's matchToSupplierPayment)
+  const b = await one(`insert into erp.bank_account (entity_id, name, bank_name, currency, gl_account_id) values ($1, 'BMCI MRU', 'BMCI', 'MRU', $2) returning id`, [s.entity, s.a.bank]);
+  const je = await draftEntry(s, { lines: [{ account: s.a.vat, debit: 43210 }, { account: s.a.bank, credit: 43210 }] });
+  await post(je);
+  const t = await one(`insert into erp.bank_transaction (bank_account_id, txn_date, amount, description, import_hash) values ($1, '2026-10-10', -43210, 'VIR EMIS', 'h1') returning id`, [b.id]);
+  await db.query(`update erp.bank_transaction set status = 'matched', journal_entry_id = $2 where id = $1`, [t.id, je]);
+  // a line twice in one file: the second keyed by its rank, the unique index keeps refusing a true repeat
+  await db.query(`insert into erp.bank_transaction (bank_account_id, txn_date, amount, description, import_hash) values ($1, '2026-10-10', -43210, 'VIR EMIS', 'h1-2')`, [b.id]);
+  await expectError(() => db.query(`insert into erp.bank_transaction (bank_account_id, txn_date, amount, description, import_hash) values ($1, '2026-10-10', -43210, 'VIR EMIS', 'h1')`, [b.id]), /duplicate|unique/i);
+  return 'threshold 0 accepted, −1 refused · a line matched to a posted entry · a repeat by rank accepted, a true repeat refused';
+});
+
 await test('0002: planning — duplicate assignment refused, inactive employee refused, weekly load computed', async (s) => {
   const e = await one(`insert into erp.employee (entity_id, code, name, first_name, last_name, category, gross_salary) values ($1, 'P002', 'B. Ba', 'B', 'Ba', 'senior', 100000) returning id`, [s.entity]);
   const gone = await one(`insert into erp.employee (entity_id, code, name, first_name, last_name, category, gross_salary, active) values ($1, 'P003', 'C. Camara', 'C', 'Camara', 'senior', 100000, false) returning id`, [s.entity]);

@@ -6,6 +6,7 @@ import { getTeamWorkload } from "@/lib/team/service";
 import { getTickets, isOpenTicket, isTicketOverdue, ticketNeedsAttention } from "@/lib/tickets/service";
 import { getCompletedStage, getSignOffStage } from "@/lib/tickets/workflow";
 import { getBoardWorkflows } from "@/lib/tickets/workflow-service";
+import { nextDeadlines } from "@/lib/overview/upcoming";
 import type { AppRole } from "@/types/auth";
 import type { ProjectHealth } from "@/types/project";
 import type { WorkloadRisk } from "@/types/team";
@@ -205,8 +206,10 @@ const projectHealthOrder: Record<ProjectHealth, number> = {
 export async function getOverviewDashboardData(
   role: AppRole,
   currentUserId: string,
+  // finance: false leaves the finance figures and deadlines out (My day shows none: they are not read for it)
+  options: { finance?: boolean } = {},
 ): Promise<OverviewDashboardData> {
-  const canSeeFinanceSignals = role === "admin" || role === "manager" || role === "shareholder";
+  const canSeeFinanceSignals = options.finance !== false && (role === "admin" || role === "manager" || role === "shareholder");
   const canSeeTeamWorkload = role === "admin" || role === "manager" || role === "supervisor";
   const isEmployee = role === "employee";
   const isShareholder = role === "shareholder";
@@ -349,9 +352,7 @@ export async function getOverviewDashboardData(
       total: signOffTickets.length,
       items: signOffTickets.slice(0, SIGN_OFF_LIMIT),
     },
-    upcoming: [...upcomingProjects, ...upcomingTickets, ...upcomingFinance]
-      .sort((left, right) => left.date.localeCompare(right.date))
-      .slice(0, 8),
+    upcoming: nextDeadlines([...upcomingProjects, ...upcomingTickets, ...upcomingFinance]),
     workload: workload
       .slice()
       .sort((left, right) => right.utilization_percentage - left.utilization_percentage)

@@ -290,11 +290,28 @@ export function reverseOnOpenDate(state: State, entryId: Id, reason: string): [S
   return reverseEntry(state, entryId, acceptsPosting(state, e.entityId, e.date) ? e.date : state.today, reason);
 }
 
-export function reverseEntry(state: State, entryId: Id, date: ISODate, reason: string): [State, JournalEntry] {
+// [bumex-one] An entry another module posted, whose document that module corrects itself: reversing it from the
+// Journals tab would leave the document as it was (an invoice still posted, a line still reconciled, a lettering
+// still there). The modules' own ways back reverse it with their document (asked on 2026-11-28).
+export function moduleCorrection(e: Pick<JournalEntry, 'sourceType' | 'postingRule'>): string | null {
+  if (e.postingRule === 'settlement_difference.v1' || e.sourceType === 'allocation') return 'Écriture de lettrage : la défaire en délettrant l\'encaissement (Clients › Encaissements)';
+  if (e.sourceType === 'sales_invoice') return 'Écriture d\'une facture client : la corriger par un avoir (Clients › Factures)';
+  if (e.sourceType === 'bank_transaction') return 'Écriture d\'une ligne de relevé : la défaire en dérapprochant la ligne (Trésorerie › Rapprochement)';
+  // [bumex-one] 0023: the payroll, the year's depreciation and a disposal are cancelled where they were posted
+  if (e.sourceType === 'payroll') return 'Écriture de paie : l\'annuler depuis RH › Paie, le mois se comptabilise ensuite à nouveau';
+  if (e.sourceType === 'depreciation') return 'Écriture de dotations : l\'annuler depuis Immobilisations › Dotations, l\'exercice se comptabilise ensuite à nouveau';
+  if (e.sourceType === 'asset_disposal') return 'Écriture de cession : l\'annuler depuis la fiche de l\'immobilisation (Immobilisations › Fiche)';
+  return null;
+}
+
+// fromJournals: asked by a person in the Journals tab (the modules reverse their own entries without it)
+export function reverseEntry(state: State, entryId: Id, date: ISODate, reason: string, opts?: { fromJournals?: boolean }): [State, JournalEntry] {
   requirePost(state);
   const e = state.entries.find((x) => x.id === entryId);
   if (!e) throw new DomainError('not_found', 'Écriture inconnue');
   if (e.status !== 'posted') throw new DomainError('state', 'Seule une écriture comptabilisée peut être extournée');
+  const elsewhere = opts?.fromJournals ? moduleCorrection(e) : null;
+  if (elsewhere) throw new DomainError('module', elsewhere);
   const [s1, draft] = createDraft(state, {
     entityId: e.entityId,
     journalId: e.journalId,

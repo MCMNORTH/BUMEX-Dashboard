@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { canOpenRoom } from '@bumex/domain';
+import { canOpenRoom, canUseModule } from '@bumex/domain';
 import { ROOM_KEYS, type Room } from '../i18n';
 import { MODULE_ONLY, useStore } from '../store';
 import { Icon } from '../ui/common';
@@ -45,7 +45,8 @@ export function DocsRoom({ entityId, initialTab }: { entityId: string; initialTa
     const reader = {
       admin: state.session.role === 'admin',
       managesAccess: state.session.managesAccess === true,
-      canOpen: (room: string) => state.entities.some((e) => canOpenRoom(state, e.id, room)),
+      // the HR room opens to whoever sees a floor (its People tab): an HR article needs the HR module itself
+      canOpen: (room: string) => (room === 'hr' ? canUseModule(state, 'hr') : state.entities.some((e) => canOpenRoom(state, e.id, room))),
     };
     return ARTICLES.filter((a) => mayRead(a, reader));
   }, [state]);

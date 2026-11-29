@@ -152,6 +152,7 @@ export async function loadVanguardState(
             e.phone, e.fax, e.email, e.web, e.capital_amount::float8 as "capitalAmount",
             e.capital_currency::text as "capitalCurrency", e.logo_url as "logoUrl",
             e.settlement_tolerance::float8 as "settlementTolerance", e.preparer_may_approve as "preparerMayApprove",
+            e.approval_manager_threshold::float8 as "approvalManager", e.approval_partner_threshold::float8 as "approvalPartner",
             case when r.entity_id is not null then jsonb_strip_nulls(jsonb_build_object(
               'customerPrefix', r.customer_prefix, 'supplierPrefix', r.supplier_prefix, 'digits', r.digits,
               'customerCollectiveId', r.customer_collective_id, 'supplierCollectiveId', r.supplier_collective_id)) end as rules
@@ -236,7 +237,7 @@ export async function loadVanguardState(
       where t.effective_to is null order by t.entity_id, t.priority`,
   );
 
-  type EntryRow = Omit<JournalEntry, "createdBy" | "postedBy"> & { createdBy: string; postedBy?: string };
+  type EntryRow = Omit<JournalEntry, "createdBy" | "postedBy"> & { createdBy: string; postedBy?: string; postedByName?: string };
   const entries = await records<EntryRow>(
     tx,
     `select e.id, e.entity_id as "entityId", e.journal_id as "journalId", e.fiscal_year_id as "fiscalYearId", e.period_id as "periodId",
@@ -244,6 +245,7 @@ export async function loadVanguardState(
             e.fx_rate::float8 as "fxRate", e.source_type as "sourceType", coalesce(e.source_id::text, e.source_ref) as "sourceId", e.posting_rule as "postingRule",
             e.reversal_of_id as "reversalOfId", e.reversed_by_id as "reversedById",
             to_char(e.posted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "postedAt", e.posted_by as "postedBy",
+            (select coalesce(nullif(p.full_name, ''), p.email) from work.person p where p.id = e.posted_by) as "postedByName",
             case when e.status <> 'draft' then encode(e.prev_hash, 'hex') end as "prevHash", encode(e.hash, 'hex') as hash,
             e.created_by as "createdBy",
             coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
@@ -357,6 +359,7 @@ export async function loadVanguardState(
     assetCategories: [],
     assets: [],
     depreciationRuns: [],
+    assetDisposals: [],
     employees: [],
     payrollRules: [],
     payrollRuns: [],

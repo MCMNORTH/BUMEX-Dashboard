@@ -3,7 +3,8 @@
 //
 // A target is a CSS selector, or { sel, text } (the first visible element matching sel whose text includes text; without
 // sel, the smallest visible element with that text), or { label } (an aria-label that includes it); { within: target }
-// looks inside another target only. In marks, a target may carry n (the number drawn beside it) and pad.
+// looks inside another target only; { smallest: true } takes the innermost match (nested cards). In marks, a target
+// may carry n (the number drawn beside it) and pad.
 
 const READY = "document.readyState === 'complete' && Boolean(document.querySelector('.rail')) && document.body.innerText.length > 60 && !document.querySelector('.loading, [aria-busy=\"true\"]')";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -19,7 +20,7 @@ const INSTALL = `(() => {
     let list = [...root.querySelectorAll(t.sel || (t.label ? '[aria-label]' : '*'))].filter(visible);
     if (t.label) list = list.filter((e) => (e.getAttribute('aria-label') || '').includes(t.label));
     if (t.text) list = list.filter((e) => [].concat(t.text).every((x) => (e.innerText || e.textContent || '').includes(x)));
-    if (t.sel) return list[0] || null;
+    if (t.sel && !t.smallest) return list[0] || null;
     return list.sort((a, b) => { const x = a.getBoundingClientRect(), y = b.getBoundingClientRect(); return x.width * x.height - y.width * y.height; })[0] || null;
   };
   const style = document.createElement('style');
@@ -112,6 +113,20 @@ export function helpers(tab, { lang, cookies, view, db }) {
       for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await tab.send("Input.dispatchMouseEvent", { type, x: r.x, y: r.y, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1, pointerType: "mouse" });
       await sleep(wait);
       await install();
+    },
+    // a file given to a file input (even a hidden one), as if picked by the person
+    async upload(selector, file, { wait = 1200 } = {}) {
+      const r = await tab.send("Runtime.evaluate", { expression: `document.querySelector(${js(selector)})` });
+      const objectId = r.result?.result?.objectId;
+      if (!objectId) throw new Error(`no file input: ${selector}`);
+      await tab.send("DOM.enable");
+      await tab.send("DOM.setFileInputFiles", { files: [file], objectId });
+      await sleep(wait);
+      await install();
+    },
+    // a click on the page's title: a list left open by a field (an account picker) closes, nothing else changes
+    async dismiss() {
+      await self.press(".sheet-head h1", { wait: 300 }).catch(() => undefined);
     },
     // types into a field as a person would (React sees each change)
     async type(target, text, { wait = 400 } = {}) {

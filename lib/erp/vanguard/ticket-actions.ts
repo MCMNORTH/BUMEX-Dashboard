@@ -3,6 +3,7 @@
 import { isManagerLikeRole } from "@/lib/auth/permissions";
 import { getCommentsForEntity } from "@/lib/comments/service";
 import { requireErpAccess } from "@/lib/erp/server";
+import { getCurrentLocale } from "@/lib/i18n/server";
 import { getTeamWorkload } from "@/lib/team/service";
 import { getTicketById, getTicketsFilterData } from "@/lib/tickets/service";
 import { getTicketSubtasks } from "@/lib/tickets/subtasks";
@@ -230,24 +231,30 @@ export async function searchTicketsAction(query: string, excludeId?: string): Pr
   );
 }
 
+// a refusal in the person's language (Vanguard's FR/EN switch sets the cookie getCurrentLocale() reads)
+const READ_ONLY: [string, string] = ["Les actionnaires consultent les tickets sans pouvoir les modifier.", "Shareholders have read-only ticket access."];
+
 export async function addTicketLinkAction(fromId: string, toId: string, kind: TicketLinkKind): Promise<{ error?: string }> {
   const { auth } = await requireErpAccess();
-  if (auth.role === "shareholder") return { error: "Read only." };
-  if (!LINK_KINDS.includes(kind) || !fromId || !toId || fromId === toId) return { error: "Lien invalide." };
+  const fr = (await getCurrentLocale()) === "fr";
+  const say = (words: [string, string]) => ({ error: fr ? words[0] : words[1] });
+  if (auth.role === "shareholder") return say(READ_ONLY);
+  if (!LINK_KINDS.includes(kind) || !fromId || !toId || fromId === toId) return say(["Lien invalide.", "Invalid link."]);
   try {
     await asPerson((tx) => tx.query("insert into work.task_link (from_task, to_task, kind) values ($1::uuid, $2::uuid, $3)", [fromId, toId, kind]));
     return {};
   } catch (error) {
     const key = dbErrorKey(error);
-    if (key === "23505") return { error: "Ce lien existe déjà." };
-    if (key === "test_task_mismatch") return { error: "Un ticket de l'étage de test ne se lie qu'à un autre ticket de test." };
-    return { error: "Vous ne pouvez pas lier ces tickets." };
+    if (key === "23505") return say(["Ce lien existe déjà.", "This link already exists."]);
+    if (key === "test_task_mismatch") return say(["Un ticket de l'étage de test ne se lie qu'à un autre ticket de test.", "A ticket of the test floor links only to another test ticket."]);
+    return say(["Vous ne pouvez pas lier ces tickets.", "You cannot link these tickets."]);
   }
 }
 
 export async function removeTicketLinkAction(linkId: string): Promise<{ error?: string }> {
   const { auth } = await requireErpAccess();
-  if (auth.role === "shareholder") return { error: "Read only." };
+  const fr = (await getCurrentLocale()) === "fr";
+  if (auth.role === "shareholder") return { error: fr ? READ_ONLY[0] : READ_ONLY[1] };
   const removed = await asPerson((tx) => select(tx, "delete from work.task_link where id = $1::uuid returning id", [linkId])).catch(() => []);
-  return removed.length ? {} : { error: "Vous ne pouvez pas retirer ce lien." };
+  return removed.length ? {} : { error: fr ? "Vous ne pouvez pas retirer ce lien." : "You cannot remove this link." };
 }

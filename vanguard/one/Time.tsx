@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { approveTimesheetWeekAction, approveTimesheetWeeksAction, copyPreviousWeekAction, deleteTimeAction, remindTimesheetWeekAction, returnTimesheetWeekAction, saveTimeAction, setMissionFavoriteAction, submitTimesheetWeekAction } from '@/app/(app)/timesheet/actions';
+import { parseTimeTab, timeRoomLink, timeTab, type TimeView } from '@/lib/timesheet/link';
 import { usePermissions } from '@/hooks/use-permissions';
 import { myTimeAction, reviewTicketsAction, teamTimeAction, type MyTime, type RecentTicket, type ReviewTicket, type TeamTime } from '@/lib/erp/vanguard/time-actions';
 import { TicketPanel } from './Ticket';
@@ -20,8 +21,9 @@ import { QuickLog, TIME_ERRORS, pickOf, ticketMission, whatOptions, type Pick } 
 import { ago } from './ticket-history';
 import { TeamCalendar } from './TimeCalendar';
 import { Loading, Sk, SkKpis, SkTable } from './skeleton';
-import { cap } from './labels';
+import { cap, valueLabel } from './labels';
 import { PageRefresh } from './PageRefresh';
+import { approveOutcome, remindOutcome, returnOutcome, type Outcome } from './time-outcomes';
 import { invalidate, useCached, useLastRead, changeTime } from './cache';
 import { reload } from './Tasks';
 import { POLICY } from './policies';
@@ -68,7 +70,7 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
   );
 }
 
-function WeekBar({ week, days, today, onWeek, say, children, simple }: { week: string; days: string[]; today: string; onWeek: (w: string) => void; say: Say; children?: ReactNode; simple?: boolean }) {
+function WeekBar({ week, days, today, onWeek, say, children, simple, link }: { week: string; days: string[]; today: string; onWeek: (w: string) => void; say: Say; children?: ReactNode; simple?: boolean; link?: string }) {
   const day = useDayLabel();
   const [go, setGo] = useState('');
   return (
@@ -81,8 +83,12 @@ function WeekBar({ week, days, today, onWeek, say, children, simple }: { week: s
       </div>
       {!simple && <div className="ts-weekacts">
         {children}
-        <label className="ts-goto small">{say('Aller à la semaine du', 'Go to the week of')}<input className="in mono" type="date" value={go} onChange={(e) => setGo(e.target.value)} /></label>
+        <label className="ts-goto small">{say('Aller à la semaine du', 'Go to the week of')}<input className="in mono" type="date" value={go} onChange={(e) => setGo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && go) { e.preventDefault(); onWeek(go); setGo(''); } }} /></label>
         <button className="btn sm" disabled={!go} onClick={() => { onWeek(go); setGo(''); }}>{say('Afficher', 'Show')}</button>
+        {/* the week by address (lib/timesheet/link.ts), to send to someone */}
+        {link && <button className="btn sm ghost" title={say('Copier le lien de cette semaine', 'Copy the link to this week')} onClick={async () => {
+          try { await navigator.clipboard.writeText(`${window.location.origin}${timeRoomLink(link)}`); useStore.getState().toast('ok', say('Lien copié', 'Link copied')); } catch { useStore.getState().toast('info', say('Copie impossible dans ce navigateur', 'Copy unavailable in this browser')); }
+        }}><Icon name="link" size={13} /> {say('Lien', 'Link')}</button>}
       </div>}
     </div>
   );
@@ -103,8 +109,19 @@ function logOf(tab?: string | null): { projectId: string; mission: string; taskI
 
 export function TimeRoom({ initialTab }: { initialTab?: string | null }) {
   const say = useSay();
-  const [tab, setTab] = useState<'mine' | 'team' | 'calendar'>(initialTab === 'team' || initialTab === 'calendar' ? initialTab : 'mine');
-  const [teamWeek, setTeamWeek] = useState<string | null>(null); // a week picked on the calendar opens in the review
+  // the tab asked for by a link or a notification: its view, its week, the person whose lines open
+  // (team:2026-11-23:<person>, mine:2026-11-23; lib/timesheet/link.ts)
+  const asked = parseTimeTab(initialTab);
+  const [tab, setTab] = useState<TimeView>(asked?.view ?? 'mine');
+  // the week the review opens on: a week picked on the calendar, or asked for (n: asked again, opened again)
+  const [teamWeek, setTeamWeek] = useState({ week: asked?.view === 'team' ? asked.week : null, person: asked?.person ?? null, n: 0 });
+  // another tab asked for while the room is open (a notification opened from here): shown
+  const [seen, setSeen] = useState(initialTab);
+  if (initialTab !== seen) {
+    setSeen(initialTab);
+    setTab(asked?.view ?? 'mine');
+    if (asked?.view === 'team') setTeamWeek({ week: asked.week, person: asked.person, n: teamWeek.n + 1 });
+  }
   // the administrator and managers review their people's weeks (BUMEX One's rule; the server checks it again)
   const { role } = usePermissions();
   // on the test floor (test mode, 0013), the person's test lines alone: no week to send, no review
@@ -118,7 +135,7 @@ export function TimeRoom({ initialTab }: { initialTab?: string | null }) {
         <PageRefresh />
       </div>
       <div className="sheet-body">
-        {tab === 'team' && canReview ? <TeamSheet key={teamWeek ?? ''} initialWeek={teamWeek} /> : tab === 'calendar' && canReview ? <TeamCalendar onWeek={(w) => { setTeamWeek(w); setTab('team'); }} /> : <MySheet key={`${initialTab ?? ''}:${test}`} log={logOf(initialTab)} test={test} />}
+        {tab === 'team' && canReview ? <TeamSheet key={`${teamWeek.week ?? ''}:${teamWeek.person ?? ''}:${teamWeek.n}`} initialWeek={teamWeek.week} initialPerson={teamWeek.person} /> : tab === 'calendar' && canReview ? <TeamCalendar onWeek={(w) => { setTeamWeek({ week: w, person: null, n: teamWeek.n + 1 }); setTab('team'); }} /> : <MySheet key={`${initialTab ?? ''}:${test}`} log={logOf(initialTab)} initialWeek={asked?.view === 'mine' ? asked.week : null} test={test} />}
       </div>
     </>
   );
@@ -134,11 +151,11 @@ const focusCell = (row: number, col: number) => (document.querySelector(`[data-c
 // typed into like a spreadsheet: a cell takes "2", "1h30" or "45min", Enter or Tab saves it, an empty cell removes the
 // line, the arrows move; a cell with several lines opens them. "+ Ajouter une ligne" adds a ticket or a mission to
 // the grid. On a phone, the days as a list.
-function MySheet({ log, test }: { log: { projectId: string; mission: string; taskId: string | null } | null; test: boolean }) {
+function MySheet({ log, initialWeek, test }: { log: { projectId: string; mission: string; taskId: string | null } | null; initialWeek?: string | null; test: boolean }) {
   const say = useSay();
   const { toast } = useStore();
   const day = useDayLabel();
-  const [week, setWeek] = useState<string | null>(null);
+  const [week, setWeek] = useState<string | null>(initialWeek ?? null); // a week asked for (mine:<Monday>: a notification)
   // each week kept between visits (the current one shared with the quick entry's window: QuickLog.tsx); read again when
   // hours, tickets or the week's state move (one/policies.ts)
   const mine = useCached<MyTime>(['time', 'mine', week, test], () => myTimeAction(week, test), POLICY.myTime);
@@ -413,7 +430,16 @@ function MySheet({ log, test }: { log: { projectId: string; mission: string; tas
         </details>
       )}
 
-      {selection && <EntryEditor data={data} selection={selection} onPick={(entry) => setSelection({ ...selection, entry, projectId: entry.project_id, mission: entry.mission, taskId: entry.task_id ?? null })} onClose={() => setSelection(null)} onSaved={async () => { setSelection(null); toast('ok', say('Temps enregistré.', 'Time saved.')); await refresh(); }} say={say} />}
+      {/* keyed by its entry: another one picked opens with its own values */}
+      {selection && <EntryEditor key={selection.entry?.id ?? 'new'} data={data} selection={selection} onPick={(entry) => setSelection({ ...selection, entry, projectId: entry.project_id, mission: entry.mission, taskId: entry.task_id ?? null })} onClose={() => setSelection(null)} onSaved={async () => { setSelection(null); toast('ok', say('Temps enregistré.', 'Time saved.')); await refresh(); }}
+        onChanged={refresh}
+        onDeleted={async (gone) => {
+          // the cell's other entries stay open, the next one shown; none left, the window closes
+          const rest = selection.entries.filter((e) => e.id !== gone.id);
+          setSelection(rest.length ? { ...selection, entries: rest, entry: rest[0], projectId: rest[0].project_id, mission: rest[0].mission, taskId: rest[0].task_id ?? null } : null);
+          toast('ok', say('Saisie supprimée.', 'Entry deleted.'));
+          await refresh();
+        }} say={say} />}
       {confirm === 'copy' && (
         <Modal title={say('Reprendre la semaine précédente ?', 'Copy the previous week?')} onClose={() => setConfirm(null)}>
           <p className="small">{say('Les missions, durées et notes de la semaine précédente seront copiées sur les mêmes jours cette semaine. Vous pourrez ensuite tout modifier.', "The previous week's missions, durations and notes are copied to the same days this week. You can change everything afterwards.")}</p>
@@ -564,9 +590,19 @@ function TimeCell({ row, col, minutes, lines, saving, can, future, label, onComm
   );
 }
 
-function EntryEditor({ data, selection, onPick, onClose, onSaved, say }: { data: MyTime; selection: Selection; onPick: (e: TimeEntry) => void; onClose: () => void; onSaved: () => void; say: Say }) {
+// A day's entry of the week, or a new one: changed, deleted (asked on 2026-11-29: a cell holding several entries could
+// not lose one), or its mission made a favourite (the window stays open).
+function EntryEditor({ data, selection, onPick, onClose, onSaved, onChanged, onDeleted, say }: {
+  data: MyTime; selection: Selection; onPick: (e: TimeEntry) => void; onClose: () => void; onSaved: () => void;
+  onChanged: () => Promise<void>; onDeleted: (entry: TimeEntry) => Promise<void>; say: Say;
+}) {
   const entry = selection.entry;
   const day = useDayLabel();
+  const toast = useStore((s) => s.toast);
+  // a sent week is locked until it is returned (the database refuses its changes too: timesheet_week_locked)
+  const locked = Boolean(data.weekStatus && data.weekStatus.status !== 'returned');
+  const [deleting, setDeleting] = useState(false); // asked to confirm
+  const [faving, setFaving] = useState(false);
   const [projectId, setProjectId] = useState(entry?.project_id ?? selection.projectId);
   const [mission, setMission] = useState(entry?.mission ?? selection.mission);
   const [taskId, setTaskId] = useState<string | null>(entry ? entry.task_id ?? null : selection.taskId);
@@ -605,9 +641,31 @@ function EntryEditor({ data, selection, onPick, onClose, onSaved, say }: { data:
       setSaving(false);
     }
   };
+  // a favourite is not the entry: the window stays open, the entry unsaved
   const toggleFavorite = async () => {
-    await setMissionFavoriteAction({ projectId, mission, favorite: !favorite }).catch(() => null);
-    onSaved();
+    setFaving(true);
+    try {
+      const result = await setMissionFavoriteAction({ projectId, mission, favorite: !favorite }).catch(() => ({ error: 'unavailable' as const }));
+      if ('error' in result) { toast('error', result.error === 'project' ? say(...TIME_ERRORS.project) : say('Le favori n’a pas pu être enregistré.', 'The favourite could not be saved.')); return; }
+      toast('ok', favorite ? say('Retiré des favoris', 'Removed from favourites') : say('Ajouté aux favoris', 'Added to favourites'));
+      await onChanged();
+    } finally {
+      setFaving(false);
+    }
+  };
+  const remove = async () => {
+    if (!entry) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const result = await deleteTimeAction(entry.id, entry.updated_at, data.test);
+      if ('error' in result) { setError(result.error); setDeleting(false); }
+      else await onDeleted(entry);
+    } catch {
+      setError('unavailable');
+    } finally {
+      setSaving(false);
+    }
   };
   return (
     <Modal title={entry ? say('Modifier le temps passé', 'Edit time spent') : say('Ajouter du temps', 'Add time')} onClose={onClose} wide>
@@ -626,18 +684,30 @@ function EntryEditor({ data, selection, onPick, onClose, onSaved, say }: { data:
       {linked && <div className="banner info small">{say('Ce temps comptera sur le ticket', 'This time counts on the ticket')} <b>{ticketLabel(linked)}</b>.</div>}
       <Field label={say('Détail du travail (facultatif)', 'Work details (optional)')}><textarea className="in" style={{ height: 70, padding: 8 }} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       {error && <div className="banner crit">{say(...TIME_ERRORS[error])}</div>}
-      <div className="actions">
-        {projectId && mission.trim() && !data.test && <button className="btn sm ghost" style={{ marginRight: 'auto' }} onClick={toggleFavorite}>{favorite ? say('★ Retirer des favoris', '★ Remove from favourites') : say('☆ Ajouter aux favoris', '☆ Add to favourites')}</button>}
-        <button className="btn sm" onClick={onClose} disabled={saving}>{say('Annuler', 'Cancel')}</button>
-        <button className="btn sm primary" disabled={saving || !projectId || !mission.trim() || hours * 60 + minutes <= 0} onClick={save}>{saving ? say('Enregistrement…', 'Saving…') : say('Enregistrer', 'Save')}</button>
-      </div>
+      {entry && deleting ? (
+        <div className="actions">
+          <span className="small" style={{ marginRight: 'auto' }}>{say(`Supprimer cette saisie de ${duration(entry.duration_minutes)} ? Elle ne pourra pas être récupérée.`, `Delete this ${duration(entry.duration_minutes)} entry? It cannot be recovered.`)}</span>
+          <button className="btn sm" onClick={() => setDeleting(false)} disabled={saving}>{say('Garder', 'Keep it')}</button>
+          <button className="btn sm danger" onClick={remove} disabled={saving}>{saving ? say('Suppression…', 'Deleting…') : say('Supprimer', 'Delete')}</button>
+        </div>
+      ) : (
+        <div className="actions">
+          <span style={{ marginRight: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {entry && !locked && <button className="btn sm ghost" onClick={() => setDeleting(true)} disabled={saving}>{say('Supprimer la saisie', 'Delete the entry')}</button>}
+            {projectId && mission.trim() && !data.test && <button className="btn sm ghost" onClick={toggleFavorite} disabled={faving}>{favorite ? say('★ Retirer des favoris', '★ Remove from favourites') : say('☆ Ajouter aux favoris', '☆ Add to favourites')}</button>}
+          </span>
+          <button className="btn sm" onClick={onClose} disabled={saving}>{say('Annuler', 'Cancel')}</button>
+          <button className="btn sm primary" disabled={saving || !projectId || !mission.trim() || hours * 60 + minutes <= 0} onClick={save}>{saving ? say('Enregistrement…', 'Saving…') : say('Enregistrer', 'Save')}</button>
+        </div>
+      )}
     </Modal>
   );
 }
 
 type SortKey = 'control' | 'name' | 'time_desc' | 'time_asc';
 
-function TeamSheet({ initialWeek }: { initialWeek?: string | null }) {
+// initialPerson: whose lines open (a notification of their week sent: team:<Monday>:<person>)
+function TeamSheet({ initialWeek, initialPerson }: { initialWeek?: string | null; initialPerson?: string | null }) {
   const say = useSay();
   const { state, toast } = useStore();
   const day = useDayLabel();
@@ -652,8 +722,8 @@ function TeamSheet({ initialWeek }: { initialWeek?: string | null }) {
   const [entityFilter, setEntityFilter] = useState('all');
   const [sort, setSort] = useState<SortKey>('control');
   const [selected, setSelected] = useState<string[]>([]);
-  const [returning, setReturning] = useState<{ id: string; reason: string } | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
+  const [returning, setReturning] = useState<{ id: string; reason: string; approved: boolean } | null>(null); // approved: reopened
+  const [open, setOpen] = useState<string | null>(initialPerson ?? null);
   const [busy, setBusy] = useState(false);
   // a person's week opened: the tickets its lines were logged on, a card on hover, the ticket itself in a panel on the
   // right (the review stays where it is)
@@ -682,14 +752,23 @@ function TeamSheet({ initialWeek }: { initialWeek?: string | null }) {
     reviewTicketsAction(ids).then((list) => setTickets((all) => ({ ...all, ...Object.fromEntries(list.map((t) => [t.id, t])) }))).catch(() => ids.forEach((id) => asked.current.delete(id)));
   }, [open, data]);
 
+  // a person asked for: their row in view once the week is read
+  const shownPerson = useRef(false);
+  useEffect(() => {
+    if (!initialPerson || !data || shownPerson.current) return;
+    shownPerson.current = true;
+    window.setTimeout(() => document.querySelector(`[data-person="${CSS.escape(initialPerson)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+  }, [initialPerson, data]);
+
   if (data === undefined) return <Loading><SkKpis n={4} /><SkTable rows={6} cols={6} /></Loading>;
   if (data === null) return <div className="banner warn">{say("La revue des feuilles de temps est réservée à l'administrateur et aux managers.", 'Reviewing timesheets is for the administrator and managers.')}</div>;
   const refresh = async () => { setSelected([]); await team.refresh(); };
   // a week approved, returned or chased: its state is not in the audit log, so what shows it is made stale (this review,
   // read again; the person's own sheet and My day, the calendar)
-  const act = async (work: () => Promise<void>, done: string) => {
+  // what the server did is said, not what was asked (vanguard/one/time-outcomes.ts)
+  const act = async (work: () => Promise<Outcome>) => {
     setBusy(true);
-    try { await work(); toast('ok', done); invalidate(['timesheet']); await refresh(); } catch { toast('error', say("Serveur injoignable : rien n'a changé.", 'Server unreachable: nothing changed.')); } finally { setBusy(false); }
+    try { const said = await work(); toast(said.kind, said.text); invalidate(['timesheet']); await refresh(); } catch { toast('error', say("Serveur injoignable : rien n'a changé.", 'Server unreachable: nothing changed.')); } finally { setBusy(false); }
   };
   const totals = new Map<string, number>();
   const daily = new Map<string, Map<string, number>>();
@@ -710,7 +789,7 @@ function TeamSheet({ initialWeek }: { initialWeek?: string | null }) {
     return { p, total, st, incomplete: total < Math.max(p.weekly_capacity_hours, 1) * 60 };
   });
   const rows = all
-    .filter((r) => (!s || `${r.p.full_name} ${r.p.role} ${floorName(r.p.entity_code)}`.toLowerCase().includes(s))
+    .filter((r) => (!s || `${r.p.full_name} ${r.p.role} ${valueLabel('role', r.p.role, say)} ${floorName(r.p.entity_code)}`.toLowerCase().includes(s))
       && (statusFilter === 'all' || statusFilter === r.st || (statusFilter === 'incomplete' && r.incomplete))
       && (entityFilter === 'all' || (r.p.entity_code ?? '') === entityFilter))
     .sort((a, b) => {
@@ -726,7 +805,7 @@ function TeamSheet({ initialWeek }: { initialWeek?: string | null }) {
   const exportCsv = () => {
     const quote = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
     const head = [say('Collaborateur', 'Person'), say('Rôle', 'Role'), say('Entité', 'Entity'), say('Statut', 'Status'), ...data.days, say('Total (heures)', 'Total (hours)')];
-    const lines = rows.map((r) => [r.p.full_name, r.p.role, floorName(r.p.entity_code), say(STATUS[r.st][0], STATUS[r.st][1]), ...data.days.map((d) => ((daily.get(r.p.id)?.get(d) ?? 0) / 60).toFixed(2)), (r.total / 60).toFixed(2)]);
+    const lines = rows.map((r) => [r.p.full_name, valueLabel('role', r.p.role, say), floorName(r.p.entity_code), say(STATUS[r.st][0], STATUS[r.st][1]), ...data.days.map((d) => ((daily.get(r.p.id)?.get(d) ?? 0) / 60).toFixed(2)), (r.total / 60).toFixed(2)]);
     const csv = [head, ...lines].map((line) => line.map(quote).join(';')).join('\n');
     const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
@@ -744,7 +823,8 @@ function TeamSheet({ initialWeek }: { initialWeek?: string | null }) {
         <h2>{data.companyWide ? say("Temps de toute l'entreprise", 'Time across the company') : say('Temps de mon équipe', "My team's time")}</h2>
         <span className="small muted">{data.companyWide ? say('Tous les profils, toutes entités et temps déclarés pour la semaine.', 'Every profile, every entity and the time logged this week.') : say('Tous les profils de votre entité et leurs temps déclarés pour la semaine.', "Your entity's profiles and the time they logged this week.")}</span>
       </div>
-      <WeekBar week={data.week} days={data.days} today={data.today} onWeek={setWeek} say={say} />
+      {/* another week: the selection and the opened person are this week's, left behind */}
+      <WeekBar week={data.week} days={data.days} today={data.today} onWeek={(w) => { setSelected([]); setOpen(null); setReturning(null); setWeek(w); }} say={say} link={timeTab('team', data.week)} />
       <div className="grid4">
         <div className="kpi"><div className="l">{say('Profils', 'Profiles')}</div><div className="v">{data.profiles.length}</div></div>
         <div className="kpi"><div className="l">{say('Actifs', 'Active')}</div><div className="v">{all.filter((r) => r.total > 0).length}</div></div>
@@ -778,14 +858,15 @@ function TeamSheet({ initialWeek }: { initialWeek?: string | null }) {
         </Select>
         <button className="btn sm" onClick={exportCsv}><Icon name="download" size={13} /> {say('Exporter', 'Export')}</button>
         {filtered && <button className="btn sm ghost" onClick={() => { setQ(''); setStatusFilter('all'); setEntityFilter('all'); setSort('control'); }}>{say('Effacer', 'Clear')}</button>}
-        {selected.length > 0 && <button className="btn sm primary" disabled={busy} onClick={() => act(() => approveTimesheetWeeksAction(selected, data.week), say(`${selected.length} feuille(s) validée(s)`, `${selected.length} timesheet(s) approved`))}>{say('Valider la sélection', 'Approve the selection')} · {selected.length}</button>}
+        {selected.length > 0 && <button className="btn sm primary" disabled={busy} onClick={() => act(async () => approveOutcome(await approveTimesheetWeeksAction(selected, data.week), say))}>{say('Valider la sélection', 'Approve the selection')} · {selected.length}</button>}
       </div>
       {returning && (
         <Modal title={say('Retourner la feuille', 'Return the timesheet')} onClose={() => setReturning(null)}>
+          {returning.approved && <div className="banner warn small">{say('Cette feuille est validée : la retourner la rouvre. La personne la corrige et la renvoie, puis elle est validée à nouveau.', 'This timesheet is approved: returning it reopens it. The person corrects it and sends it again, then it is approved again.')}</div>}
           <Field label={say('Motif du retour (3 à 500 caractères)', 'Reason for returning it (3 to 500 characters)')}><textarea className="in" style={{ height: 80, padding: 8 }} value={returning.reason} maxLength={500} onChange={(e) => setReturning({ ...returning, reason: e.target.value })} autoFocus /></Field>
           <div className="actions">
             <button className="btn sm" onClick={() => setReturning(null)}>{say('Annuler', 'Cancel')}</button>
-            <button className="btn sm danger" disabled={busy || returning.reason.trim().length < 3} onClick={() => { const form = new FormData(); form.set('reason', returning.reason); const id = returning.id; setReturning(null); void act(() => returnTimesheetWeekAction(id, data.week, form), say('Feuille retournée', 'Timesheet returned')); }}>{say('Retourner', 'Return it')}</button>
+            <button className="btn sm danger" disabled={busy || returning.reason.trim().length < 3} onClick={() => { const form = new FormData(); form.set('reason', returning.reason); const id = returning.id; setReturning(null); void act(async () => returnOutcome(await returnTimesheetWeekAction(id, data.week, form), say)); }}>{say('Retourner', 'Return it')}</button>
           </div>
         </Modal>
       )}
@@ -803,9 +884,9 @@ function TeamSheet({ initialWeek }: { initialWeek?: string | null }) {
             <tbody>
               {rows.map(({ p, total, st, incomplete }) => (
                 <Fragment key={p.id}>
-                  <tr className={open === p.id ? 'sel' : ''}>
+                  <tr className={open === p.id ? 'sel' : ''} data-person={p.id}>
                     <td>{st === 'submitted' && p.id !== data.me && <input type="checkbox" checked={selected.includes(p.id)} onChange={(e) => setSelected(e.target.checked ? [...selected, p.id] : selected.filter((x) => x !== p.id))} aria-label={p.full_name} />}</td>
-                    <td className="click" onClick={() => setOpen(open === p.id ? null : p.id)}><b>{p.full_name}</b><div className="small muted">{p.role} · {floorName(p.entity_code)}</div></td>
+                    <td className="click" onClick={() => setOpen(open === p.id ? null : p.id)}><b>{p.full_name}</b><div className="small muted">{valueLabel('role', p.role, say)} · {floorName(p.entity_code)}</div></td>
                     {data.days.map((d) => { const m = daily.get(p.id)?.get(d) ?? 0; return <td key={d} className="num small">{m ? duration(m) : '—'}</td>; })}
                     <td className="num" style={{ color: incomplete ? 'var(--warn)' : undefined }}><b>{duration(total)}</b><div className="small muted">/ {p.weekly_capacity_hours} h</div></td>
                     <td>
@@ -815,9 +896,9 @@ function TeamSheet({ initialWeek }: { initialWeek?: string | null }) {
                     <td>
                       <div className="toolbar" style={{ justifyContent: 'flex-end' }}>
                         {st === 'submitted' && p.id === data.me && <span className="small muted">{say('À valider par un autre responsable', 'Another reviewer approves it')}</span>}
-                        {st === 'submitted' && p.id !== data.me && <button className="btn sm primary" disabled={busy} onClick={() => act(() => approveTimesheetWeekAction(p.id, data.week), say('Feuille validée', 'Timesheet approved'))}>{say('Valider', 'Approve')}</button>}
-                        {(st === 'submitted' || st === 'approved') && p.id !== data.me && <button className="btn sm" disabled={busy} onClick={() => setReturning({ id: p.id, reason: '' })}>{say('Retourner', 'Return')}</button>}
-                        {(st === 'draft' || st === 'returned') && p.id !== data.me && <button className="btn sm ghost" disabled={busy} onClick={() => act(() => remindTimesheetWeekAction(p.id, data.week), say('Rappel envoyé', 'Reminder sent'))}>{say('Relancer', 'Remind')}</button>}
+                        {st === 'submitted' && p.id !== data.me && <button className="btn sm primary" disabled={busy} onClick={() => act(async () => approveOutcome(await approveTimesheetWeekAction(p.id, data.week), say))}>{say('Valider', 'Approve')}</button>}
+                        {(st === 'submitted' || st === 'approved') && p.id !== data.me && <button className="btn sm" disabled={busy} onClick={() => setReturning({ id: p.id, reason: '', approved: st === 'approved' })}>{say('Retourner', 'Return')}</button>}
+                        {(st === 'draft' || st === 'returned') && p.id !== data.me && <button className="btn sm ghost" disabled={busy} onClick={() => act(async () => remindOutcome(await remindTimesheetWeekAction(p.id, data.week), say))}>{say('Relancer', 'Remind')}</button>}
                       </div>
                     </td>
                   </tr>

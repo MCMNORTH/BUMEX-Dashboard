@@ -217,7 +217,8 @@ await test('time: own lines on own floor or worked-on missions; 24 h a day; no f
   const events = await all(`select status, actor_id, note from work.timesheet_week_event order by created_at`);
   same(events.map((e) => [e.status, e.actor_id, e.note]), [['submitted', 'emp', null], ['returned', 'mgr', 'Compléter']], 'week events');
   await as('emp', () => db.query(`insert into erp.time_entry (engagement_id, user_id, work_date, minutes) values ($1, 'emp', '2026-10-20', 30)`, [ids.P1]));
-  same(await titles('mgr', `select minutes::text t from erp.time_entry where user_id = 'emp'`), ['30', '60'], 'the Audit manager reads the Audit lines');
+  // the Audit lines, and (0027) emp's on IT's mission: emp is of Audit, whose manager reviews their week
+  same(await titles('mgr', `select minutes::text t from erp.time_entry where user_id = 'emp'`), ['30', '30', '60'], 'the Audit manager reads the Audit lines and their people\'s');
   return `${hours} h logged; refusals: other floor, someone else, 24 h, future, sent week; returned week reopens`;
 });
 
@@ -613,6 +614,55 @@ await test('0017: an inbox and its e-mails are its person\'s, its token the serv
   await asSystem(() => db.query("delete from work.mail_connection where person_id = 'emp'"));
   same((await asSystem(() => one('select count(*)::int n from work.mail_token'))).n, 0, 'disconnecting removes the token');
   return 'own inbox; mgr and adm read T1\'s e-mail, sh not; tokens server-only; one e-mail per inbox set; one intake mission per entity';
+});
+
+// ---------------------------------------------------------------------------
+await test('0027: a week is its person\'s on every floor: their manager reads it, an approved one is returned and reopens; one reminder a day; the Monday reminder names the week', async () => {
+  await office();
+  // emp (Audit) logs time on IT's mission only (a sub-task of T2 is theirs), and sends the week
+  await as('emp', () => db.query(`insert into erp.time_entry (engagement_id, user_id, work_date, minutes) values ($1, 'emp', '2026-10-19', 60)`, [ids.P2]));
+  await as('emp2', () => db.query(`insert into erp.time_entry (engagement_id, user_id, work_date, minutes) values ($1, 'emp2', '2026-10-19', 45)`, [ids.P2]));
+  const counted = await as('emp', async () => (await one(`select count(*)::int n from erp.time_entry t join erp.entity x on x.id = t.entity_id
+    where t.user_id = 'emp' and not x.is_test and t.work_date >= '2026-10-19' and t.work_date < '2026-10-26'`)).n);
+  same(counted, 1, 'the week to send counts the line on another floor (app/(app)/timesheet/actions.ts)');
+  await as('emp', () => db.query(`insert into work.timesheet_week (user_id, week_start, entity_id) values ('emp', '2026-10-19', $1)`, [ids.bumex_audit]));
+  await expectError(() => as('emp', () => db.query(`insert into erp.time_entry (engagement_id, user_id, work_date, minutes) values ($1, 'emp', '2026-10-20', 30)`, [ids.P2])), /timesheet_week_locked/);
+  same(await titles('mgr', `select user_id || ' ' || minutes t from erp.time_entry`), ['emp 60'], 'the Audit manager reads their person\'s IT line, not an IT person\'s');
+  same(await titles('mgr2', `select user_id || ' ' || minutes t from erp.time_entry`), ['emp 60', 'emp2 45'], 'the IT manager reads the IT lines');
+  // approved, then returned by a reviewer: reopened, both steps in its history
+  const review = (status, from, note) => as('mgr', async () => (await db.query(`update work.timesheet_week set status = $1, reviewed_by = 'mgr', reviewed_at = now(), review_note = $3
+    where user_id = 'emp' and week_start = '2026-10-19' and status = any($2::text[])`, [status, from, note])).affectedRows);
+  same(await review('approved', ['submitted'], null), 1, 'approved');
+  same(await review('approved', ['submitted'], null), 0, 'approved twice: nothing to approve');
+  same(await review('returned', ['submitted', 'approved'], 'Erreur de mission'), 1, 'an approved week returned');
+  const events = await all(`select status, actor_id, note from work.timesheet_week_event where user_id = 'emp' order by created_at`);
+  same(events.map((e) => [e.status, e.actor_id, e.note]), [['submitted', 'emp', null], ['approved', 'mgr', null], ['returned', 'mgr', 'Erreur de mission']], 'week events');
+  await as('emp', () => db.query(`insert into erp.time_entry (engagement_id, user_id, work_date, minutes) values ($1, 'emp', '2026-10-20', 30)`, [ids.P2]));
+  // a reminder a day per person and week, whoever sends it
+  const remind = (uid) => as(uid, async () => (await db.query(`insert into work.timesheet_reminder (user_id, week_start, entity_id, sent_by) values ('emp', '2026-10-19', $1, $2) on conflict do nothing`, [ids.bumex_audit, uid])).affectedRows);
+  same([await remind('mgr'), await remind('adm')], [1, 0], 'reminded once today');
+  await expectError(() => remind('mgr2'), /row-level security/);
+  // the Monday reminder opens the person's sheet on its week
+  await asSystem(() => db.query(`select work.queue_weekly_timesheet_reminders('2026-10-26')`));
+  const monday = await one(`select subject_type, subject_id from work.notification where user_id = 'emp' and type = 'deadline'`);
+  same([monday.subject_type, monday.subject_id], ['timesheet', 'mine:2026-10-26'], 'Monday reminder subject');
+  same(await as('emp', async () => (await all(`select 1 from work.notification where user_id = 'emp'`)).length), 1, 'read by its person');
+  return 'IT line counted and locked; read by the Audit manager; approved → returned reopens; 1 reminder of 2; Monday → mine:2026-10-26';
+});
+
+await test('0026: a ticket created or updated is a change, not a comment (My work lists the mentions and comments); real comments stay', async () => {
+  await office();
+  await db.query(`insert into work.notification (user_id, type, title, body, skip_email) values
+    ('emp', 'comment', 'New ticket created', 'A was added to the operational queue.', true),
+    ('emp', 'comment', 'Ticket updated', 'A has new operational updates.', true),
+    ('emp', 'comment', 'New e-mail reply', 'X replied on AUD-1: A', true),
+    ('emp', 'mention', 'You were mentioned', 'You were mentioned in a comment on this ticket.', true)`);
+  await db.exec(readFileSync(join(migrations, '0026_work_fixes.sql'), 'utf8'));
+  const rows = await all(`select title, type from work.notification where user_id = 'emp' order by title`);
+  same(rows.map((r) => `${r.title}: ${r.type}`), ['New e-mail reply: comment', 'New ticket created: status_change', 'Ticket updated: status_change', 'You were mentioned: mention'], 'types');
+  const listed = await as('emp', async () => (await all(`select title from work.notification where user_id = 'emp' and type in ('mention', 'comment') order by title`)).map((r) => r.title));
+  same(listed, ['New e-mail reply', 'You were mentioned'], "My work's mentions and comments");
+  return 'created and updated → status_change; the e-mail reply and the mention kept';
 });
 
 // ---------------------------------------------------------------------------

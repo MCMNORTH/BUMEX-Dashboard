@@ -21,3 +21,13 @@ describe("a document's file", () => {
     expect(documentFileProblem({ name: "image.png", type: "image/svg+xml", size: 1000 })).toMatch(/cannot be uploaded/);
   });
 });
+
+describe("a refused file, said in the person's language", () => {
+  it("in French when asked, in English otherwise", () => {
+    expect(documentFileProblem({ name: "vide.pdf", size: 0 }, "fr")).toBe("Choisissez un fichier à envoyer.");
+    expect(documentFileProblem({ name: "gros.pdf", size: MAX_DOCUMENT_FILE_SIZE + 1 }, "fr")).toMatch(/10 Mo/);
+    expect(documentFileProblem({ name: "page.html", size: 10 }, "fr")).toMatch(/^Ce type de fichier ne peut pas être envoyé/);
+    expect(documentFileProblem({ name: "page.html", size: 10 })).toMatch(/^This type of file cannot be uploaded/);
+    expect(documentFileProblem({ name: "ok.pdf", size: 10 }, "fr")).toBeNull();
+  });
+});

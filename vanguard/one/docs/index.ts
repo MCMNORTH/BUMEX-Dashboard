@@ -50,6 +50,22 @@ export const ARTICLES: DocArticle[] = [
   { id: 'start/access', no: '0.7', fr: 'Rôles et modules : qui voit quoi', en: 'Roles and modules: who sees what', keywords: 'rôle role module accès access droits rights associé partner comptable accountant' },
   { id: 'start/deleting', no: '0.8', fr: 'Supprimer, et les demandes de suppression', en: 'Deleting, and deletion requests', room: 'settings', tab: 'deletions', keywords: 'supprimer delete suppression deletion demande request motif reason' },
   { id: 'start/test-floor', no: '0.9', fr: "L'étage de test", en: 'The test floor', keywords: 'test sous-sol basement essai trial' },
+  // 1 My day · My work
+  { id: 'day/myday', no: '1.1', fr: 'Ma journée', en: 'My day', room: 'myday', keywords: 'journée day tâches tasks valider sign off échéances deadlines missions à risque at risk' },
+  { id: 'day/mywork', no: '1.2', fr: 'Mon travail', en: 'My work', room: 'mywork', keywords: 'travail work charge load mentions sous-tâches sub-tasks signalés reported mes missions' },
+  // 2 Tasks
+  { id: 'tasks/create', no: '2.1', fr: 'Créer des tickets', en: 'Creating tickets', room: 'tasks', keywords: 'ticket tâche task créer create assigné assignee rapporteur reporter estimation estimate' },
+  { id: 'tasks/board', no: '2.2', fr: 'Le tableau', en: 'The board', room: 'tasks', keywords: 'tableau board kanban colonne column carte card déplacer move motif reason estimation' },
+  { id: 'tasks/list', no: '2.3', fr: 'La liste et les filtres', en: 'The list and filters', room: 'tasks', tab: 'list', keywords: 'liste list filtre filter grouper group trier sort recherche search' },
+  { id: 'tasks/ticket', no: '2.4', fr: "La page d'un ticket", en: "A ticket's page", room: 'tasks', keywords: 'ticket description sous-tâche sub-task lien link pièce jointe attachment étiquette label mission' },
+  { id: 'tasks/comments', no: '2.5', fr: 'Commentaires, mentions et historique', en: 'Comments, mentions and history', room: 'tasks', keywords: 'commentaire comment mention @ historique history activité activity e-mail outlook' },
+  { id: 'tasks/menu', no: '2.6', fr: 'Le menu du clic droit', en: 'The right-click menu', room: 'tasks', keywords: 'clic droit right-click menu copier copy lien link clé key supprimer delete' },
+  { id: 'tasks/workflow', no: '2.7', fr: 'Étapes et règles du tableau', en: "The board's stages and rules", room: 'tasks', tab: 'rules', keywords: 'statuts statuses règles rules étapes stages workflow transitions retour backward réouverture reopen' },
+  // 3 Time
+  { id: 'time/log', no: '3.1', fr: 'Saisir son temps', en: 'Logging time', room: 'time', keywords: 'temps time feuille timesheet saisir log heures hours favori favourite grille grid' },
+  { id: 'time/send', no: '3.2', fr: 'Envoyer la semaine', en: 'Sending the week', room: 'time', keywords: 'envoyer send semaine week retournée returned corriger correct verrouillée locked' },
+  { id: 'time/review', no: '3.3', fr: "Valider les feuilles de l'équipe", en: "Reviewing the team's timesheets", room: 'time', tab: 'team', keywords: 'valider approve retourner return relancer remind revue review équipe team export' },
+  { id: 'time/calendar', no: '3.4', fr: 'Le calendrier des semaines', en: 'The weeks calendar', room: 'time', tab: 'calendar', keywords: 'calendrier calendar semaines weeks année year en attente pending' },
   // 6 Sales and invoicing
   { id: 'sales/new', no: '6.1', fr: 'Créer une facture', en: 'Creating an invoice', room: 'clients', tab: 'new', module: 'clients', keywords: 'facture invoice tva vat wht retenue withholding devise currency taux rate numéro number' },
   { id: 'sales/lifecycle', no: '6.2', fr: 'Brouillon, validation, comptabilisation', en: 'Draft, validation, posting', room: 'clients', tab: 'invoices', module: 'clients', keywords: 'statut status brouillon draft valider validate comptabiliser post payée paid modifier edit supprimer delete' },
@@ -63,6 +79,49 @@ export const ARTICLES: DocArticle[] = [
   { id: 'receipts/record', no: '7.1', fr: 'Enregistrer un encaissement', en: 'Recording a receipt', room: 'clients', tab: 'payments', module: 'clients', keywords: 'encaissement receipt paiement payment virement transfer lettrer letter' },
   { id: 'receipts/lettering', no: '7.2', fr: 'Lettrer plus tard, délettrer', en: 'Lettering later, unlettering', room: 'clients', tab: 'payments', module: 'clients', keywords: 'lettrage lettering délettrer unletter acompte advance' },
   { id: 'receipts/differences', no: '7.3', fr: 'Les écarts de règlement', en: 'Settlement differences', room: 'clients', tab: 'payments', module: 'clients', keywords: 'écart difference seuil threshold perte loss produit income trop-perçu overpayment 638 748' },
+  // 8 Treasury
+  { id: 'bank/accounts', no: '8.1', fr: 'Comptes bancaires et caisses', en: 'Bank accounts and cash desks', room: 'bank', tab: 'accounts', module: 'bank', keywords: 'banque bank caisse cash favori favorite iban rib bic solde balance seuil threshold' },
+  { id: 'bank/import', no: '8.2', fr: 'Importer un relevé', en: 'Importing a statement', room: 'bank', tab: 'import', module: 'bank', keywords: 'relevé statement csv importer import doublons duplicates' },
+  { id: 'bank/reconcile', no: '8.3', fr: 'Rapprocher le relevé', en: 'Reconciling the statement', room: 'bank', tab: 'recon', module: 'bank', keywords: 'rapprochement reconciliation proposition suggestion encaisser règles rules' },
+  { id: 'bank/assign', no: '8.4', fr: 'Affecter une ligne à des comptes', en: 'Assigning a line to accounts', room: 'bank', tab: 'recon', module: 'bank', keywords: 'affecter assign répartir split tiers third party fournisseur supplier salarié employee' },
+  { id: 'bank/transfers', no: '8.5', fr: 'Les virements internes', en: 'Internal transfers', room: 'bank', tab: 'recon', module: 'bank', keywords: 'virement transfer cession devise currency 580 caisse cash change fx commission' },
+  { id: 'bank/rules', no: '8.6', fr: 'Les règles de libellé', en: 'Description rules', room: 'bank', tab: 'rules', module: 'bank', keywords: 'règle rule libellé description frais fees automatique' },
+  { id: 'bank/suspense', no: '8.7', fr: "Compte d'attente et reclassement", en: 'Suspense and reclassification', room: 'bank', tab: 'recon', module: 'bank', keywords: 'attente suspense 488 reclasser reclassify' },
+  { id: 'bank/undo', no: '8.8', fr: 'Dérapprocher, supprimer une ligne', en: 'Unmatching, deleting a line', room: 'bank', tab: 'recon', module: 'bank', keywords: 'dérapprocher unmatch supprimer delete extourne reversal' },
+  { id: 'bank/forecast', no: '8.9', fr: 'La prévision de trésorerie', en: 'The cash forecast', room: 'bank', tab: 'forecast', module: 'bank', keywords: 'prévision forecast 13 semaines weeks' },
+  { id: 'bank/loans', no: '8.10', fr: 'Les emprunts', en: 'Loans', room: 'bank', tab: 'loans', module: 'bank', keywords: 'emprunt loan échéancier schedule échéance instalment intérêts interest' },
+  // 9 Suppliers
+  { id: 'suppliers/records', no: '9.1', fr: 'Les fiches fournisseurs', en: 'Supplier records', room: 'suppliers', tab: 'suppliers', module: 'suppliers', keywords: 'fournisseur supplier fiche record compte auxiliaire retenue withholding' },
+  { id: 'suppliers/new', no: '9.2', fr: 'Saisir une facture fournisseur', en: 'Entering a supplier invoice', room: 'suppliers', tab: 'new', module: 'suppliers', keywords: 'facture invoice achat purchase tva vat retenue withholding 3 % 15 %' },
+  { id: 'suppliers/approval', no: '9.3', fr: 'Approuver ou rejeter une facture', en: 'Approving or rejecting an invoice', room: 'suppliers', tab: 'invoices', module: 'suppliers', keywords: 'approuver approve rejeter reject seuil threshold manager associé partner' },
+  { id: 'suppliers/pay', no: '9.4', fr: 'Régler les fournisseurs', en: 'Paying suppliers', room: 'suppliers', tab: 'payments', module: 'suppliers', keywords: 'régler pay règlement payment à payer payables dettes' },
+  // 10 Accounting
+  { id: 'accounting/entry', no: '10.1', fr: 'Saisir une écriture', en: 'Entering a journal entry', room: 'accounting', tab: 'entry', module: 'accounting', keywords: 'écriture entry saisie od brouillon draft raccourcis shortcuts équilibrée balanced' },
+  { id: 'accounting/journals', no: '10.2', fr: "Les journaux et l'extourne", en: 'Journals and reversals', room: 'accounting', tab: 'journals', module: 'accounting', keywords: 'journal extourner reverse annuler cancel écriture entry' },
+  { id: 'accounting/ledger', no: '10.3', fr: 'Grand livre et balance', en: 'General ledger and trial balance', room: 'accounting', tab: 'tb', module: 'accounting', keywords: 'grand livre ledger balance trial export csv excel solde' },
+  { id: 'accounting/chart', no: '10.4', fr: 'Le plan comptable', en: 'The chart of accounts', room: 'accounting', tab: 'coa', module: 'accounting', keywords: 'plan comptable chart compte account pcm syscohada cgnc excel import' },
+  { id: 'accounting/setup', no: '10.5', fr: 'Journaux et comptes des tiers', en: 'Journals and third-party accounts', room: 'accounting', tab: 'setup', module: 'accounting', keywords: 'journal préfixe prefix auxiliaire subsidiary collectif control' },
+  { id: 'accounting/rules', no: '10.6', fr: 'Règles de gestion et comptes de paramétrage', en: 'Management rules and account settings', room: 'accounting', tab: 'setup', module: 'accounting', keywords: 'seuil threshold préparateur preparer approuver approve paramétrage settings 580 637 638 748' },
+  { id: 'accounting/closing', no: '10.7', fr: 'Exercices et périodes', en: 'Fiscal years and periods', room: 'accounting', tab: 'closing', module: 'accounting', keywords: 'exercice fiscal year période period clôture closing verrouiller lock douce soft' },
+  { id: 'accounting/rates', no: '10.8', fr: 'Les taux de change', en: 'Exchange rates', room: 'settings', tab: 'rates', module: 'accounting', keywords: 'taux rate change exchange bcm devise currency import' },
+  { id: 'accounting/revaluation', no: '10.9', fr: "La réévaluation de fin d'exercice", en: 'The year-end revaluation', room: 'accounting', tab: 'closing', module: 'accounting', keywords: 'réévaluation revaluation devise currency écart conversion translation 484 485 778 678' },
+  { id: 'accounting/integrity', no: '10.10', fr: "L'intégrité des journaux", en: 'Journal integrity', room: 'accounting', tab: 'integrity', module: 'accounting', keywords: 'intégrité integrity hash chaîne chain sceau seal' },
+  // 11 Fixed assets
+  { id: 'assets/categories', no: '11.1', fr: "Les catégories d'immobilisations", en: 'Asset categories', room: 'assets', tab: 'categories', module: 'assets', keywords: 'catégorie category durée life linéaire straight-line dégressif declining terrain land' },
+  { id: 'assets/new', no: '11.2', fr: 'Enregistrer une immobilisation', en: 'Recording a fixed asset', room: 'assets', tab: 'new', module: 'assets', keywords: 'immobilisation asset acquisition achat purchase série serial' },
+  { id: 'assets/sheet', no: '11.3', fr: "Le registre et la fiche d'un bien", en: "The register and an asset's record", room: 'assets', tab: 'register', module: 'assets', keywords: 'registre register fiche record vnc nbv cession disposal supprimer delete' },
+  { id: 'assets/depreciation', no: '11.4', fr: "Les dotations de l'exercice", en: "The year's depreciation", room: 'assets', tab: 'yearend', module: 'assets', keywords: 'dotation depreciation amortissement 68 clôture year-end' },
+  // 12 HR and payroll
+  { id: 'hr/people', no: '12.1', fr: "Les personnes de l'étage", en: "The floor's people", room: 'hr', tab: 'people', keywords: 'personne person équipe team disponibilité availability charge load profil profile' },
+  { id: 'hr/employees', no: '12.2', fr: 'Les fiches des collaborateurs', en: 'Employee records', room: 'hr', tab: 'employees', module: 'hr', keywords: 'collaborateur employee fiche record salaire salary contrat contract matricule' },
+  { id: 'hr/rules', no: '12.3', fr: 'Les règles de paie', en: 'Payroll rules', room: 'hr', tab: 'rules', module: 'hr', keywords: 'cnss cnam its barème brackets taux rates gta exonération exemption' },
+  { id: 'hr/payroll', no: '12.4', fr: 'La paie du mois', en: "The month's payroll", room: 'hr', tab: 'payroll', module: 'hr', keywords: 'paie payroll salaire salary net comptabiliser post bulletin payslip' },
+  { id: 'hr/statements', no: '12.5', fr: 'Effectifs et états de paie', en: 'Headcount and payroll statements', room: 'hr', tab: 'statements', module: 'hr', keywords: 'effectif headcount état statement déclaration return cnss cnam its' },
+  // 13 Tax
+  { id: 'tax/summary', no: '13.1', fr: 'La synthèse TVA et WHT', en: 'The VAT and WHT summary', room: 'tax', tab: 'summary', module: 'tax', keywords: 'tva vat collectée output déductible input synthèse summary' },
+  { id: 'tax/withholding', no: '13.2', fr: 'Les retenues et la déclaration', en: 'Withholdings and the return', room: 'tax', tab: 'withholding', module: 'tax', keywords: 'retenue withholding wht déclaration return trésor treasury 433' },
+  { id: 'tax/notes', no: '13.3', fr: 'Les mentions des factures', en: 'Invoice notes', room: 'tax', tab: 'notes', module: 'tax', keywords: 'mention note légale legal facture invoice gta' },
+  { id: 'tax/codes', no: '13.4', fr: 'Codes taxe et règles de TVA', en: 'Tax codes and VAT rules', room: 'tax', tab: 'codes', module: 'tax', keywords: 'code taxe tax code règle rule taux rate régime regime catégorie category' },
 ];
 
 /** The address of an article's text and of a picture (app/api/docs/[...path]/route.ts). */

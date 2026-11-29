@@ -93,4 +93,18 @@ describe("My work's tickets", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('never keep the search: not written, and one kept before is dropped (a forgotten search would hide tickets)', () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('window', { localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) } });
+    try {
+      writeFilters('tasks', { ...NO_FILTERS, search: 'audit', mine: true });
+      expect(JSON.parse(kept.get('tasks')!).search).toBe('');
+      expect(readFilters('tasks')).toEqual({ ...NO_FILTERS, mine: true });
+      kept.set('older', JSON.stringify({ search: 'clôture', due: 'late' }));
+      expect(readFilters('older')).toEqual({ ...NO_FILTERS, due: 'late' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

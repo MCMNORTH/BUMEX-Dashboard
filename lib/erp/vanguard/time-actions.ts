@@ -99,6 +99,26 @@ async function recentTickets(me: string): Promise<Omit<RecentTicket, "projectNam
   );
 }
 
+// A ticket the quick entry was asked for and cannot log on (vanguard/one/QuickLog.tsx): why (asked on 2026-11-29: it
+// blamed the project when the ticket was simply not one of the person's open tickets). Read in the person's session:
+// null for a ticket they cannot read.
+export type LogTicket = { id: string; key: string | null; title: string; projectId: string | null; mine: boolean; open: boolean };
+
+export async function logTicketAction(id: string): Promise<LogTicket | null> {
+  const auth = await requireRouteAccess("timesheet");
+  if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const [ticket] = await asPerson((tx) =>
+    select<LogTicket>(
+      tx,
+      `select k.id::text as id, kx.ticket_prefix || '-' || k.number as key, k.title, k.engagement_id::text as "projectId",
+              k.assignee_id is not distinct from $2 as mine, k.status not in ('done', 'archived') as open
+         from erp.task k join erp.entity kx on kx.id = k.entity_id where k.id = $1::uuid`,
+      [id, auth.profile.id],
+    ),
+  );
+  return ticket ?? null;
+}
+
 export type TeamTime = Week & {
   profiles: TimesheetProfile[];
   entries: TimeEntry[];

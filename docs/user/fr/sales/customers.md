@@ -32,8 +32,12 @@ Cliquez **Modifier** sur sa ligne : la fiche s'ouvre à droite avec son compte a
 
 Sous la liste, la carte **Relations** montre les clients du groupe (ceux des missions). **Ouvrir un compte client** crée la fiche comptable d'une relation qui n'en a pas encore sur cet étage.
 
+## Désactiver un client
+
+Sur la fiche, **Désactiver** retire le client des nouvelles factures (après confirmation). Ses factures, ses encaissements et son compte auxiliaire restent ; il peut encore régler et être relancé. **Réactiver** le remet. La liste filtre *Tous*, *Actifs* et *Inactifs* ; un client désactivé y porte *inactif*.
+
 > [!tip] Bon à savoir
-> - Un client qui a des factures ou des missions ne se supprime pas.
+> - Un client qui a des factures ou des missions ne se supprime pas : désactivez-le.
 > - La retenue et le régime de la fiche sont repris sur chaque nouvelle facture, et restent modifiables facture par facture.
 
 ## Voir aussi

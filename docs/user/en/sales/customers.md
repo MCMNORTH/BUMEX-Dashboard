@@ -32,8 +32,12 @@ Click **Edit** on their row: the record opens on the right with its sub-ledger a
 
 Under the list, the **Relations** card shows the group's clients (those of the engagements). **Open a customer account** creates the accounting record of a relationship that has none yet on this floor.
 
+## Deactivating a customer
+
+On the record, **Deactivate** takes the customer off new invoices (after confirming). Their invoices, receipts and sub-ledger account stay; they can still pay and be reminded. **Reactivate** brings them back. The list filters *All*, *Active* and *Inactive*; a deactivated customer carries *inactive* there.
+
 > [!tip] Good to know
-> - A customer with invoices or engagements cannot be deleted.
+> - A customer with invoices or engagements cannot be deleted: deactivate them.
 > - The record's withholding and regime are brought into each new invoice, and stay editable invoice by invoice.
 
 ## See also

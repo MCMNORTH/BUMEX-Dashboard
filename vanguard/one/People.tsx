@@ -87,8 +87,9 @@ export function People({ entityId, onOpen, personId }: { entityId: Id; onOpen: (
                 <td style={{ minWidth: 150 }} title={say(workload[0], workload[1])}><LoadBar load={p.load} say={say} compact /><div className="small muted">{hoursText(p.load.weekHours, say)} / {hoursText(p.load.capacityHours, say)} · {p.load.percent} %</div></td>
                 <td onClick={(ev) => ev.stopPropagation()}>
                   {/* the sheet opens on the record's own floor (its payroll rules and departments are that entity's) */}
-                  {record && record.entityId === entityId && <button className="btn sm" onClick={() => onOpen(record.id)}><span className="mono">{record.code}</span> · {record.contractType} · <D iso={record.hireDate} /></button>}
-                  {record && record.entityId !== entityId && <span className="small"><span className="mono">{record.code}</span> · {record.contractType} · <D iso={record.hireDate} /></span>}
+                  {/* the record opens for the HR module only (its sheet carries the salary); the others see it named */}
+                  {record && hr && record.entityId === entityId && <button className="btn sm" onClick={() => onOpen(record.id)}><span className="mono">{record.code}</span> · {record.contractType} · <D iso={record.hireDate} /></button>}
+                  {record && (!hr || record.entityId !== entityId) && <span className="small"><span className="mono">{record.code}</span> · {record.contractType} · <D iso={record.hireDate} /></span>}
                   {!record && <span className="small muted">—</span>}
                 </td>
                 {hr && <td className="num">{record ? fmt(r2(record.grossSalary + record.allowances), 0) : ''}</td>}

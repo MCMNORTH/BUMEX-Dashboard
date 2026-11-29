@@ -1,6 +1,7 @@
 import "server-only";
 
 import { isAppMailConfigured, sendAppMail } from "@/lib/email/send";
+import { parseTimeTab, timeRoomLink } from "@/lib/timesheet/link";
 import { asSystem, select } from "@/lib/work/db";
 
 const MAX_ATTEMPTS = 5;
@@ -46,7 +47,7 @@ function getNotificationPath(notification: Pick<NotificationEmail, "entity_type"
     case "invoice": return `/finance/invoices/${id}`;
     case "payment": return "/finance/payments";
     case "transfer": return "/finance/transfers";
-    case "timesheet": return "/timesheet";
+    case "timesheet": return timeRoomLink(parseTimeTab(notification.entity_id) ? notification.entity_id : null); // its week (lib/timesheet/link.ts)
     default: return "/notifications";
   }
 }

@@ -123,10 +123,13 @@ export async function getAdminTimesheetOverview(week: string) {
           where $1::text is null or p.entity_code = $1 order by p.full_name, p.id`,
         [scope],
       ),
+      // the lines on the entity's missions, and its people's on other floors' missions (0015): the week a manager approves
+      // holds them all (the rules let them read those, 0027)
       entries: await select<TimeEntry>(
         tx,
         `select ${TIME_ENTRY_COLUMNS} from erp.time_entry t join erp.entity x on x.id = t.entity_id
-          where t.work_date >= $1::date and t.work_date < $2::date and ($3::text is null or x.code = $3) and not x.is_test
+          where t.work_date >= $1::date and t.work_date < $2::date and not x.is_test
+            and ($3::text is null or x.code = $3 or exists (select 1 from work.person p where p.id = t.user_id and p.entity_code = $3))
           order by t.work_date, t.user_id, t.id`,
         [bounds.start, bounds.end, scope],
       ),

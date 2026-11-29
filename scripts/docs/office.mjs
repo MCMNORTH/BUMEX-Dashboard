@@ -5,6 +5,8 @@
 // every change of Vanguard): the chart, the fiscal year, a bank account and a cash desk, customers, invoices in every
 // state, a receipt, a statement to reconcile, a supplier invoice to approve, a draft entry. Nothing here is real.
 
+import { seedWork } from "./work.mjs";
+
 const ME = "mohamed.cheikh"; // an administrator: every module, every floor
 export const ADMIN_NAME = "El Havedh Mohamed Saleh"; // how the pictures show them
 const n = (k) => `00000000-0000-4000-9000-${String(k).padStart(12, "0")}`; // the docs' own ids (the smoke's are 8000)
@@ -133,7 +135,8 @@ export async function seedOffice({ act, db, today = "2026-11-28" }) {
     ];
     let k = 100;
     for (const [u, m, day, minutes] of hours) {
-      await q("insert into erp.time_entry (id, entity_id, engagement_id, user_id, work_date, minutes, mission) values ($1, $2, $3, $4, $5, $6, '')", [n(k++), E, m, u, day, minutes]);
+      // the line of the mission they worked on (an empty line reads "Mission à préciser")
+      await q("insert into erp.time_entry (id, entity_id, engagement_id, user_id, work_date, minutes, mission) values ($1, $2, $3, $4, $5, $6, $7)", [n(k++), E, m, u, day, minutes, m === M.diag ? "Analyse financière" : "Modélisation"]);
     }
     await q("insert into work.timesheet_week (user_id, week_start, entity_id, status, submitted_at, reviewed_at, reviewed_by) values ($1, '2026-11-16', $2, 'approved', '2026-11-21T16:00:00Z', '2026-11-22T09:00:00Z', $3)", [P.coumba, E, P.brahim]);
     await q("insert into work.timesheet_week (user_id, week_start, entity_id, status, submitted_at) values ($1, '2026-11-23', $2, 'submitted', '2026-11-27T17:30:00Z')", [P.coumba, E]);
@@ -177,7 +180,7 @@ export async function seedOffice({ act, db, today = "2026-11-28" }) {
     if (post) await change("postInvoice", made.id);
     return made;
   };
-  const line = (description, quantity, unitPrice, more = {}) => ({ description, quantity, unitPrice, serviceCategory: "advisory", ...more });
+  const line = (description, quantity, unitPrice, more = {}) => ({ description, quantity, unitPrice, serviceCategory: "ADVISORY", ...more });
   const ras7 = await id("select id from erp.tax_code where entity_id = $1 and code = 'RAS-7'", [E]);
   await invoice(atlas, "2026-07-15", [line("Diagnostic financier — acompte à la commande", 1, 540000)], { engagementId: M.diag });
   const paid = await invoice(oasis, "2026-09-01", [line("Évaluation de la filiale — phase 1", 1, 300000), line("Frais de déplacement", 1, 25000)], { engagementId: M.valuation });
@@ -223,9 +226,125 @@ export async function seedOffice({ act, db, today = "2026-11-28" }) {
   await change("createDraft", { entityId: E, journalId: await journal("OD"), date: "2026-11-26", description: "Provision honoraires avocat (à compléter)", currency: "MRU", lines: [{ accountId: expense, debitTxn: 120000 }, { accountId: await firstAccount("408"), creditTxn: 120000 }] })
     .catch((e) => console.log(`  · ${e.message}`));
 
+  // ---- treasury (part 8): a USD account and the rates, a two-currency transfer and a cash deposit to make, a rule
+  // on the rent, a supplier invoice approved and its payment on the statement, a line in suspense, one reconciled,
+  // a loan with four instalments paid and the fifth overdue ----
+  for (const day of ["2026-11-20", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", today]) {
+    await change("setFxRate", { date: day, from: "USD", to: "MRU", rate: 39.85, source: "BCM" });
+  }
+  await change("addBankAccount", { entityId: E, name: "BMCI · compte USD", bankName: "Banque Mauritanienne pour le Commerce International", accountNumber: "00012 34567 90", iban: "MR13 0002 1000 0123 4567 9012 345", bic: "BMCIMRMR", currency: "USD", glAccountId: await firstAccount("5502"), journalId: await journal("BQ") });
+  const usd = await id("select id from erp.bank_account where entity_id = $1 and name = $2", [E, "BMCI · compte USD"]);
+  await change("importStatement", usd, [
+    { date: "2026-11-02", amount: 12000, description: "VIR RECU SAHEL ENERGY CONSULTING", reference: "SWIFT 2611" },
+    { date: "2026-11-24", amount: -5000, description: "VIR INTERNE CESSION USD VERS MRU", reference: "CES-1124" },
+  ]);
+  await change("importStatement", bank, [
+    { date: "2026-11-24", amount: 198500, description: "VIREMENT INTERNE CESSION USD", reference: "CES-1124" },
+    { date: "2026-11-26", amount: 50000, description: "VIREMENT INTERNE VERSEMENT ESPECES", reference: "VERS-26" },
+    { date: "2026-11-21", amount: -120000, description: "VIR EMIS CABINET HORIZON CONSEIL JURIDIQUE", reference: "VE-2111" },
+    { date: "2026-11-19", amount: 75000, description: "VIR RECU REF 88412", reference: "88412" },
+  ]);
+  await change("addBankRule", { entityId: E, pattern: "LOYER", label: "Loyer des bureaux", accountId: await firstAccount("6200") });
+  await change("addSupplier", { entityId: E, name: "Cabinet Horizon Conseil juridique", regime: "standard", paymentTermsDays: 15, email: "compta@horizon.example" });
+  const horizon = await id("select id from erp.supplier where entity_id = $1 and name = $2", [E, "Cabinet Horizon Conseil juridique"]);
+  let st = await change("createSupplierInvoice", { entityId: E, supplierId: horizon, supplierRef: "CH-2026-77", date: "2026-11-05", currency: "MRU", totalHt: 120000, taxCodeId: null, withholdingCodeId: null, expenseAccountId: expense, description: "Consultation juridique — contrats de bail" });
+  // approved by someone else than who prepared it (separation of duties): Mariem, a manager on the floor
+  const approved = await act("mariem.sow", "runVanguardChangeAction", { args: [{ calls: [{ name: "approveSupplierInvoice", input: 0, args: [st.supplierInvoices.find((x) => x.supplierRef === "CH-2026-77").id], ids: [] }], result: 1 }] });
+  if (!approved?.ok) throw new Error(`docs office: approveSupplierInvoice refused — ${approved?.error ?? JSON.stringify(approved).slice(0, 300)}`);
+  // the Oasis transfer reconciled to its receipt; the unexplained 75 000 parked in suspense
+  st = (await act(ME, "reloadVanguardAction")).state;
+  const statementLine = (text) => st.bankTransactions.find((t) => t.description === text);
+  const oasisReceipt = st.customerPayments.find((x) => x.reference === "VIR OASIS 0210");
+  await change("matchToPayment", statementLine("VIR RECU GROUPE OASIS DISTRIBUTION").id, oasisReceipt.id);
+  await change("bookToSuspense", statementLine("VIR RECU REF 88412").id);
+  // a loan drawn in June, four instalments paid, the fifth (1 November) overdue
+  st = await change("addLoan", { entityId: E, lender: "BMCI", reference: "BMCI-PRET-2026-014", currency: "MRU", principal: 6000000, annualRate: 0.09, months: 36, startDate: "2026-06-01", frequency: "monthly", method: "annuity", feePerInstalment: 2500, bankAccountId: bank, notes: "Financement de l'aménagement des bureaux", postDrawdown: true });
+  const loan = st.loans.find((x) => x.reference === "BMCI-PRET-2026-014");
+  for (const [no, day] of [[1, "2026-07-01"], [2, "2026-08-01"], [3, "2026-09-01"], [4, "2026-10-01"]]) await change("payInstalment", { loanId: loan.id, instalmentNo: no, date: day });
+
+  // ---- suppliers (part 9): an invoice entered by Mariem waiting for the manager's approval (≥ 100 000 incl. tax),
+  // and a consultant whose invoices bear the 3 % withholding we pay to the Treasury ----
+  const asMariem = async (name, ...args) => {
+    const r = await act("mariem.sow", "runVanguardChangeAction", { args: [{ calls: [{ name, input: 0, args, ids: [] }], result: 1 }] });
+    if (!r?.ok) throw new Error(`docs office: ${name} (Mariem) refused — ${r?.error ?? JSON.stringify(r).slice(0, 300)}`);
+    return r.state;
+  };
+  const vat16 = await id("select id from erp.tax_code where entity_id = $1 and code = 'TVA-16'", [E]);
+  const ras3 = await id("select id from erp.tax_code where entity_id = $1 and code = 'RAS-3'", [E]);
+  await asMariem("createSupplierInvoice", { entityId: E, supplierId: horizon, supplierRef: "CH-2026-91", date: "2026-11-20", currency: "MRU", totalHt: 90000, taxCodeId: vat16, withholdingCodeId: null, expenseAccountId: expense, description: "Revue juridique des contrats clients" });
+  await change("addSupplier", { entityId: E, name: "Ely Salem · consultant indépendant", regime: "standard", withholdingCodeId: ras3, paymentTermsDays: 15, email: "ely.salem@example.mr", nif: "40055667" });
+  const ely = await id("select id from erp.supplier where entity_id = $1 and name = $2", [E, "Ely Salem · consultant indépendant"]);
+  st = await asMariem("createSupplierInvoice", { entityId: E, supplierId: ely, supplierRef: "ES-14", date: "2026-11-08", currency: "MRU", totalHt: 240000, taxCodeId: null, expenseAccountId: expense, description: "Mission d'appui · modélisation financière Atlas" });
+  await change("approveSupplierInvoice", st.supplierInvoices.find((x) => x.supplierRef === "ES-14").id);
+
+  // ---- fixed assets (part 11) and HR (part 12), before the periods are locked: three categories, five assets (one bought
+  // through the bank in February, one taken over at its book value, one sold in October), the year's depreciation left to post; the team's
+  // HR records (linked to the people by their e-mail) and the payroll of August to October posted ----
+  const category = async (codeKey, name, months, asset, depr) => {
+    await change("addAssetCategory", { entityId: E, code: codeKey, name, lifeMonths: months, method: "linear", assetAccountId: await firstAccount(asset), accDeprAccountId: await firstAccount(depr) });
+    return id("select id from erp.asset_category where entity_id = $1 and code = $2", [E, codeKey]);
+  };
+  const itCat = await category("IT", "Matériel informatique", 36, "2183", "2814");
+  const carCat = await category("VEHICLE", "Matériel de transport", 60, "2182", "2812");
+  const furnCat = await category("FURNITURE", "Mobilier de bureau", 120, "2184", "2815");
+  await change("addAsset", { entityId: E, name: "Serveur de fichiers", serial: "SRV-2026-01", categoryId: itCat, acquisitionDate: "2026-02-15", cost: 1200000, location: "Siège · salle serveur", acquisition: { credit: "bank", bankAccountId: bank, vatAmount: 192000 } });
+  await change("addAsset", { entityId: E, name: "Véhicule de liaison", serial: "AA-1234-NKT", categoryId: carCat, acquisitionDate: "2025-09-01", cost: 8500000, residual: 500000, location: "Parking du siège", notes: "Repris au bilan d'ouverture", accumulated: 566667 });
+  await change("addAsset", { entityId: E, name: "Mobilier de l'open space", categoryId: furnCat, acquisitionDate: "2026-06-10", cost: 950000, location: "Étage 5 · open space" });
+  await change("addAsset", { entityId: E, name: "Ordinateurs portables (6)", serial: "LAP-2026-06", categoryId: itCat, acquisitionDate: "2026-09-05", cost: 1080000, location: "Étage 5" });
+  // an old printer taken over with its depreciation, sold in October at a loss (the disposal posts the year to the date)
+  await change("addAsset", { entityId: E, name: "Imprimante laser (ancien siège)", serial: "PRN-2024-06", categoryId: itCat, acquisitionDate: "2024-06-01", cost: 480000, location: "Réserve", notes: "Reprise au bilan d'ouverture", accumulated: 253333.33 });
+  const printer = await id("select id from erp.asset where entity_id = $1 and serial = 'PRN-2024-06'", [E]);
+  await change("disposeAsset", { assetId: printer, date: "2026-10-20", proceeds: 60000, bankAccountId: bank, reason: "Vendue à un salarié" });
+
+  const employee = (firstName, lastName, jobTitle, department, cat, hireDate, grossSalary, allowances, email, contractType = "CDI") =>
+    change("addEmployee", { entityId: E, firstName, lastName, jobTitle, department, category: cat, hireDate, grossSalary, allowances, email, contractType });
+  await employee("Aïssata", "Kane", "Associée", "Direction", "partner", "2019-03-01", 1450000, 250000, "aissata.kane@example.mr", "Associé");
+  await employee("Brahim", "Ould Ahmed", "Manager", "Conseil", "manager", "2021-09-01", 780000, 120000, "brahim.ahmed@example.mr");
+  await employee("Coumba", "Sy", "Consultante senior", "Conseil", "senior", "2023-01-15", 420000, 60000, "coumba.sy@example.mr");
+  await employee("Yacoub", "Diop", "Consultant", "Conseil", "assistant", "2024-10-01", 280000, 40000, "yacoub.diop@example.mr");
+  await employee("Mariam", "Ba", "Assistante de direction", "Support", "support", "2022-05-02", 220000, 30000, undefined);
+  await employee("Sidi Mohamed", "Vall", "Stagiaire", "Conseil", "intern", "2026-09-01", 80000, 0, undefined, "Stage");
+  for (const [month, day] of [["2026-08", "2026-08-31"], ["2026-09", "2026-09-30"], ["2026-10", "2026-10-31"]]) await change("postPayroll", E, month, day);
+
+  // ---- accounting (part 10): EUR rates and more USD ones; a non-resident customer invoiced in USD and paid in part
+  // into the USD account (something to revalue at the year end); an entry posted then reversed; 2027 created; January
+  // to September locked, October soft-closed. Last: locking needs every posting of those months done. ----
+  for (const [day, from, rate] of [["2026-10-01", "USD", 39.6], ["2026-10-10", "USD", 39.5], ["2026-11-02", "USD", 39.7], ["2026-11-27", "EUR", 43.1], [today, "EUR", 43.05]]) {
+    await change("setFxRate", { date: day, from, to: "MRU", rate, source: "BCM" });
+  }
+  await change("addCustomer", { entityId: E, name: "Sahel Energy Consulting Ltd", regime: "non_resident", country: "XX", defaultCurrency: "USD", paymentTermsDays: 30, email: "accounts@sahel-energy.example" });
+  const sahelEnergy = await customer("Sahel Energy Consulting Ltd");
+  st = await change("createInvoice", { entityId: E, customerId: sahelEnergy, date: "2026-10-10", currency: "USD", fxRate: 39.5, bankAccountId: usd, lines: [{ description: "Due diligence financière — rapport final", quantity: 1, unitPrice: 15000, serviceCategory: "ADVISORY" }] });
+  const usdInvoice = st.salesInvoices.find((i) => i.entityId === E && i.status === "draft" && i.customerId === sahelEnergy);
+  await change("postInvoice", usdInvoice.id);
+  st = await change("recordPayment", { entityId: E, customerId: sahelEnergy, date: "2026-11-02", currency: "USD", amountTxn: 12000, bankAccountId: usd, reference: "SWIFT 2611", allocations: [{ invoiceId: usdInvoice.id, amountTxn: 12000 }] });
+  const usdReceipt = st.customerPayments.find((x) => x.reference === "SWIFT 2611");
+  await change("matchToPayment", st.bankTransactions.find((t) => t.description === "VIR RECU SAHEL ENERGY CONSULTING").id, usdReceipt.id);
+  // an entry posted to the wrong account, then reversed
+  st = await change("createDraft", { entityId: E, journalId: await journal("OD"), date: "2026-11-03", description: "Frais de déplacement Atlas (imputation erronée)", currency: "MRU", lines: [{ accountId: await firstAccount("6310"), debitTxn: 18000 }, { accountId: await firstAccount("408"), creditTxn: 18000 }] });
+  const wrong = st.entries.find((e) => e.entityId === E && e.status === "draft" && e.description.startsWith("Frais de déplacement Atlas"));
+  await change("postEntry", wrong.id);
+  await change("reverseEntry", wrong.id, today, "erreur d'imputation : frais refacturables au client");
+  // the next year (the revaluation's reversal goes there), and the periods closed so far
+  st = await change("createFiscalYear", E, 2027);
+  const fy2026 = st.fiscalYears.find((f) => f.entityId === E && f.label === "2026");
+  const periods = st.periods.filter((x) => x.entityId === E && x.fiscalYearId === fy2026.id).sort((a, b) => a.periodNo - b.periodNo);
+  for (const period of periods.filter((x) => x.periodNo <= 9)) await change("setPeriodStatus", period.id, "locked");
+  await change("setPeriodStatus", periods.find((x) => x.periodNo === 10).id, "soft_closed");
+
   // a deletion asked by someone who may not delete: the administrator decides (Settings › Deletion requests)
   const asked = await act("mariem.sow", "runVanguardChangeAction", { args: [{ calls: [{ name: "requestDeletion", input: 0, args: [{ table: "sales_invoice", rowId: draft.id, label: "Facture brouillon · Atlas Énergie SA · MRU 540 000", reason: "Saisie en double avec la facture du 24 novembre", entityId: E }], ids: [] }], result: 1 }] });
   if (!asked?.ok) console.log(`  · requestDeletion: ${asked?.error ?? JSON.stringify(asked).slice(0, 200)}`);
+
+  // ---- parts 1–3: the administrator's own tickets, hours and weeks (work.mjs) ----
+  await seedWork({ q, act, ME, E, office: OFFICE, adminEmail: "mohamed.cheikh@bumex.mr" });
+
+  // the pictures' administrator, with their own address (the People list shows the e-mail)
+  // (the address is locked by a trigger: in this throwaway database, the superuser sets it with the triggers off)
+  await q("begin");
+  await q("set local session_replication_role = replica");
+  await q("update work.person set email = 'el.havedh@bumex.mr' where email = 'mohamed.cheikh@bumex.mr'");
+  await q("commit");
 
   return { entityId: E, bankId: bank };
 }

@@ -4,10 +4,17 @@ import { r2, sum, addDays, daysBetween } from './money';
 import { nextId, audit, mapped, fxRate, nextNumber, requirePost, PARTNER_ROLES, apAccountFor, bankJournalFor } from './core';
 import { nextThirdPartyCode, checkThirdPartyCode, ensureAuxiliaryAccount } from './chart';
 import { createDraft, postEntry, type DraftLineInput } from './ledger';
+import { refusePostingTwice } from './bank'; // [bumex-one] a payment from a statement line, while the same one waits for its line
 
 // Suppliers: the full cycle of a purchase invoice — entry, approval by threshold, posting, payment, payables.
 
 export const APPROVAL_THRESHOLDS = { manager: 100000, partner: 500000 }; // functional currency, TTC
+
+// [bumex-one] 0023: each floor sets its own (Comptabilité › Journaux · tiers › Règles de gestion); these are the defaults
+export function approvalThresholds(state: State, entityId: Id): { manager: number; partner: number } {
+  const e = state.entities.find((x) => x.id === entityId);
+  return { manager: e?.approvalManager ?? APPROVAL_THRESHOLDS.manager, partner: e?.approvalPartner ?? APPROVAL_THRESHOLDS.partner };
+}
 
 export function addSupplier(state: State, input: { entityId: Id; code?: string; name: string; regime: CounterpartyRegime; withholdingCodeId?: Id; paymentTermsDays?: number; email?: string; phone?: string; nif?: string; address?: string; expenseAccountId?: Id; collectiveId?: Id; groupEntityId?: Id }): [State, Supplier] {
   if (!input.name.trim()) throw new DomainError('name', 'Le nom du fournisseur est obligatoire');
@@ -62,9 +69,9 @@ export interface SupplierInvoiceInput {
 }
 
 function approverFor(state: State, entityId: Id, ttcFunctional: number): Role | null {
-  void state; void entityId;
-  if (ttcFunctional >= APPROVAL_THRESHOLDS.partner) return 'partner';
-  if (ttcFunctional >= APPROVAL_THRESHOLDS.manager) return 'manager';
+  const t = approvalThresholds(state, entityId);
+  if (ttcFunctional >= t.partner) return 'partner';
+  if (ttcFunctional >= t.manager) return 'manager';
   return null;
 }
 
@@ -164,6 +171,11 @@ export function rejectSupplierInvoice(state: State, id: Id, reason: string): Sta
   if (!si) throw new DomainError('not_found', 'Facture fournisseur inconnue');
   if (si.status !== 'pending_approval') throw new DomainError('state', 'Facture déjà traitée');
   if (!reason.trim()) throw new DomainError('reason', 'Motif du rejet requis');
+  // [bumex-one] 0023: who may approve may reject (and who prepared it may withdraw it)
+  if (si.preparedBy !== state.session.actorId) {
+    if (si.approverRole === 'partner' && !PARTNER_ROLES.includes(state.session.role)) throw new DomainError('forbidden', 'Rejet réservé à un associé (seuil dépassé)');
+    if (si.approverRole === 'manager' && !['admin', 'partner', 'raf', 'manager'].includes(state.session.role)) throw new DomainError('forbidden', 'Rejet réservé à un manager');
+  }
   return audit({ ...state, supplierInvoices: state.supplierInvoices.map((x) => (x.id === id ? { ...x, status: 'rejected' as const } : x)) }, 'supplier_invoice', id, 'U', `Rejetée · ${reason.trim()}`, si.entityId);
 }
 
@@ -181,6 +193,7 @@ export function paySupplierInvoice(state: State, input: { invoiceId: Id; date: I
   if (input.bankTransactionId) { // [bumex-one]
     const t = state.bankTransactions.find((x) => x.id === input.bankTransactionId);
     if (!t || t.bankAccountId !== bank.id || t.status !== 'unmatched' || t.amount >= 0) throw new DomainError('state', 'Ligne de relevé inconnue, déjà traitée ou qui n\'est pas une sortie de ce compte');
+    refusePostingTwice(state, t, [{ accountId: '', amount, supplierId: si.supplierId }]); // [bumex-one] 2026-11-29
   }
   if (amount <= 0 || amount > open + 0.004) throw new DomainError('amount', `Montant entre 0 et ${open}`);
   const supplier = state.suppliers.find((x) => x.id === si.supplierId)!;

@@ -13,6 +13,7 @@ import { PageRefresh } from './PageRefresh';
 import { useCached } from './cache';
 import { POLICY } from './policies';
 import { reload } from './Tasks';
+import { canOpenMyWork, useOneRole } from './one-role';
 
 // "My day": the home's panel (the building stays the home), with what BUMEX One's overview showed: my tickets, what
 // waits for my sign-off, the missions at risk, the coming deadlines and the team's workload. "Mon travail" is a room
@@ -40,8 +41,10 @@ export function MyDay({ initialTab }: { initialTab?: string | null }) {
   const { state, toast, openRoom } = useStore();
   const say = useSay();
   const router = useRouter();
+  // My work is not a shareholder's (BUMEX One's my-work route: one-role.ts)
+  const myWork = canOpenMyWork(useOneRole());
   // the old "Mon travail" tab (links, bookmarks) is a room of its own now
-  useEffect(() => { if (initialTab === 'work') openRoom('mywork'); }, [initialTab, openRoom]);
+  useEffect(() => { if (initialTab === 'work' && myWork) openRoom('mywork'); }, [initialTab, openRoom, myWork]);
   // kept between visits; read again when the person's tickets, hours or sub-tasks move, or by ↻ (one/policies.ts)
   const day = useCached<MyDayData>(['myday'], () => myDayAction(), POLICY.myDay);
   const data = day.data ?? null;
@@ -69,7 +72,7 @@ export function MyDay({ initialTab }: { initialTab?: string | null }) {
 
   return (
     <>
-      <div className="sheet-head"><h1>{say('Ma journée', 'My day')}</h1><button className="btn sm" onClick={() => openRoom('mywork')}>{say('Mon travail', 'My work')} →</button><span className="small muted">{state.session.actorName}</span><PageRefresh /></div>
+      <div className="sheet-head"><h1>{say('Ma journée', 'My day')}</h1>{myWork && <button className="btn sm" onClick={() => openRoom('mywork')}>{say('Mon travail', 'My work')} →</button>}<span className="small muted">{state.session.actorName}</span><PageRefresh /></div>
       <div className="sheet-body">
         {!data ? (day.error
           ? <div className="banner warn">{say('Ma journée est indisponible.', 'My day is unavailable.')} <button className="btn sm" onClick={() => void day.refresh()}>{say('Réessayer', 'Retry')}</button></div>

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  createSupplierInvoice, approveSupplierInvoice, rejectSupplierInvoice, paySupplierInvoice, supplierPayables, addSupplier, updateSupplier, fxRate, mapped, APPROVAL_THRESHOLDS, nextThirdPartyCode, collectiveFor, accountBalance,
+  createSupplierInvoice, approveSupplierInvoice, rejectSupplierInvoice, paySupplierInvoice, supplierPayables, addSupplier, updateSupplier, fxRate, mapped, approvalThresholds, nextThirdPartyCode, collectiveFor, accountBalance,
   fmt, r2, parseAmount, type Id, type Currency, type CounterpartyRegime, type SupplierInvoice,
   favoritesFirst, DomainError, // [bumex-one]
+  daysBetween, fmtDate, // [bumex-one] a payment's statement line (2026-11-29)
 } from '@bumex/domain';
 import { useStore } from '../../store';
 import { Tabs, Field, Chip, D, Money, STATUS_KIND, STATUS_FR, StatusChip, DeleteButton, downloadXlsx, entryRef } from '../common';
@@ -46,7 +47,12 @@ export function SuppliersPanel({ entityId, initialTab }: { entityId: Id; initial
   );
 }
 
-function approverLabel(si: SupplierInvoice, say: Say): string {
+// [bumex-one] 0023: the floor's thresholds (Comptabilité › Journaux · tiers › Règles de gestion), no longer fixed
+type Thresholds = ReturnType<typeof approvalThresholds>;
+// [bumex-one] a rate as a percentage without the binary tail (0.07 × 100 = 7.000000000000001)
+const pct = (rate: number) => `${Math.round(rate * 10000) / 100} %`;
+
+function approverLabel(si: SupplierInvoice, say: Say, APPROVAL_THRESHOLDS: Thresholds): string {
   return si.approverRole === 'partner' ? say(`Associé (≥ ${fmt(APPROVAL_THRESHOLDS.partner, 0)})`, `Partner (≥ ${fmt(APPROVAL_THRESHOLDS.partner, 0)})`) : si.approverRole === 'manager' ? say(`Manager (≥ ${fmt(APPROVAL_THRESHOLDS.manager, 0)})`, `Manager (≥ ${fmt(APPROVAL_THRESHOLDS.manager, 0)})`) : say('Aucun · comptabilisée à la saisie', 'None · posted on entry');
 }
 
@@ -67,6 +73,9 @@ function Invoices({ entityId, onPay }: { entityId: Id; onPay: (id: Id) => void }
   const approvalBlock = useApprovalBlock(); // [bumex-one]
   const { state, t, apply } = useStore();
   const say = useSay();
+  const APPROVAL_THRESHOLDS = approvalThresholds(state, entityId); // [bumex-one] 0023: the floor's
+  // [bumex-one] 0023: who may approve may reject (who prepared it may withdraw it)
+  const rejectBlock = (id: Id): string | null => { try { rejectSupplierInvoice(state, id, '·'); return null; } catch (err) { const m = err instanceof DomainError ? err.message : String(err); return say(m, englishMessage(m)); } };
   const [filter, setFilter] = useState<'all' | 'pending' | 'open' | 'paid' | 'rejected'>('all');
   const [detail, setDetail] = useState<Id | null>(null);
   const all = state.supplierInvoices.filter((s) => s.entityId === entityId).sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -94,9 +103,9 @@ function Invoices({ entityId, onPay }: { entityId: Id; onPay: (id: Id) => void }
                   <tr key={si.id} className={si.id === detail ? 'sel' : ''} onClick={() => setDetail(si.id)} style={{ cursor: 'pointer' }}>
                     <td className="mono">{si.number ?? '—'}</td><td>{s?.name}</td><td className="mono small">{si.supplierRef}</td><td><D iso={si.date} /></td><td>{overdue ? <Chip kind="crit"><D iso={si.dueDate} /></Chip> : <D iso={si.dueDate} />}</td>
                     <td className="num">{si.currency !== 'MRU' ? si.currency + ' ' : ''}{fmt(si.totalHt)}</td><td className="num">{fmt(si.totalTax)}</td><td className="num">{si.withholdingAmount ? fmt(si.withholdingAmount) : '—'}</td><td className="num">{fmt(si.netPayable)}</td><td className="num">{fmt(si.amountPaid)}</td>
-                    <td><StatusChip status={si.status} />{si.status === 'pending_approval' && <div className="small muted">{approverLabel(si, say)}</div>}</td>
+                    <td><StatusChip status={si.status} />{si.status === 'pending_approval' && <div className="small muted">{approverLabel(si, say, approvalThresholds(state, entityId))}</div>}</td>
                     <td style={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
-                      {si.status === 'pending_approval' && <><button className="btn sm primary" disabled={!!approvalBlock(si.id)} title={approvalBlock(si.id) ?? undefined} onClick={() => apply((s) => approveSupplierInvoice(s, si.id), say('Approuvée et comptabilisée', 'Approved and posted'))}>{say('Approuver', 'Approve')}</button>{' '}<button className="btn sm" onClick={() => { void textAsk({ title: say('Rejeter la facture', 'Reject invoice'), label: say('Motif du rejet', 'Reason for rejection'), required: true, confirm: say('Rejeter', 'Reject'), danger: true }).then((reason) => { if (reason) apply((s) => rejectSupplierInvoice(s, si.id, reason), sayNow('Facture rejetée', 'Invoice rejected')); }); }}>{say('Rejeter', 'Reject')}</button></>}
+                      {si.status === 'pending_approval' && <><button className="btn sm primary" disabled={!!approvalBlock(si.id)} title={approvalBlock(si.id) ?? undefined} onClick={() => apply((s) => approveSupplierInvoice(s, si.id), say('Approuvée et comptabilisée', 'Approved and posted'))}>{say('Approuver', 'Approve')}</button>{' '}<button className="btn sm" disabled={!!rejectBlock(si.id)} title={rejectBlock(si.id) ?? undefined} onClick={() => { void textAsk({ title: say('Rejeter la facture', 'Reject invoice'), label: say('Motif du rejet', 'Reason for rejection'), required: true, confirm: say('Rejeter', 'Reject'), danger: true }).then((reason) => { if (reason) apply((s) => rejectSupplierInvoice(s, si.id, reason), sayNow('Facture rejetée', 'Invoice rejected')); }); }}>{say('Rejeter', 'Reject')}</button></>}
                       {si.status === 'posted' && <button className="btn sm primary" onClick={() => onPay(si.id)}>{say('Régler', 'Pay')}</button>}
                     </td>
                   </tr>
@@ -121,8 +130,8 @@ function Invoices({ entityId, onPay }: { entityId: Id; onPay: (id: Id) => void }
               <span className="k">{say('Net à payer', 'Net payable')}</span><Money v={sel.netPayable} cur={sel.currency} />
               <span className="k">{say('Réglé · reste', 'Paid · remaining')}</span><span className="num">{fmt(sel.amountPaid)} · {fmt(r2(sel.netPayable - sel.amountPaid))}</span>
               <span className="k">{say('Compte de charge', 'Expense account')}</span><span className="mono">{state.accounts.find((a) => a.id === sel.expenseAccountId)?.code} {state.accounts.find((a) => a.id === sel.expenseAccountId)?.nameFr}</span>
-              <span className="k">{say('Préparée par', 'Prepared by')}</span><span>{sel.preparedBy}</span>
-              <span className="k">{say('Approbation', 'Approval')}</span><span>{approverLabel(sel, say)}</span>
+              <span className="k">{say('Préparée par', 'Prepared by')}</span><span>{sel.preparedByName ?? (sel.preparedBy === state.session.actorId ? state.session.actorName : sel.preparedBy)}</span>
+              <span className="k">{say('Approbation', 'Approval')}</span><span>{approverLabel(sel, say, approvalThresholds(state, entityId))}</span>
               {sel.paidAt && <><span className="k">{say('Soldée le', 'Paid on')}</span><span><D iso={sel.paidAt} /></span></>}
             </div>
             {entry && (
@@ -152,6 +161,7 @@ function Invoices({ entityId, onPay }: { entityId: Id; onPay: (id: Id) => void }
 function NewInvoice({ entityId, onDone }: { entityId: Id; onDone: () => void }) {
   const { state, t, apply } = useStore();
   const say = useSay();
+  const APPROVAL_THRESHOLDS = approvalThresholds(state, entityId); // [bumex-one] 0023: the floor's
   const entity = state.entities.find((e) => e.id === entityId)!;
   const suppliers = state.suppliers.filter((s) => s.entityId === entityId && s.active);
   const [supplierId, setSupplierId] = useState(suppliers[0]?.id ?? '');
@@ -170,18 +180,23 @@ function NewInvoice({ entityId, onDone }: { entityId: Id; onDone: () => void }) 
   const [description, setDescription] = useState('');
   const [tracked, setTracked] = useState(supplierId);
   if (tracked !== supplierId) { setTracked(supplierId); if (supplier?.expenseAccountId) setExpenseAccountId(supplier.expenseAccountId); }
-  const rate = useMemo(() => { try { return fxRate(state, currency, entity.functionalCurrency, date); } catch { return 1; } }, [state, currency, entity.functionalCurrency, date]);
+  // [bumex-one] the rate of the table at the date, or typed; none on file and none typed: the invoice waits (was 1)
+  const [rateText, setRateText] = useState('');
+  const tableRate = useMemo(() => { try { return fxRate(state, currency, entity.functionalCurrency, date); } catch { return null; } }, [state, currency, entity.functionalCurrency, date]);
+  const foreign = currency !== entity.functionalCurrency;
+  const rate = !foreign ? 1 : (parseAmount(rateText) ?? 0) > 0 ? parseAmount(rateText)! : tableRate;
+  const rateMissing = foreign && !rate;
   const amount = parseAmount(ht) ?? 0;
   const vat = vatCodes.find((x) => x.id === taxCodeId);
   const whId = wht === 'default' ? supplier?.withholdingCodeId : wht || undefined;
   const whCode = whId ? state.taxCodes.find((x) => x.id === whId) : undefined;
   const tax = r2(amount * (vat?.rate ?? 0)), ttc = r2(amount + tax), withholding = r2(amount * (whCode?.rate ?? 0)), net = r2(ttc - withholding);
-  const ttcFunctional = r2(ttc * rate);
+  const ttcFunctional = r2(ttc * (rate ?? 0));
   const approver = ttcFunctional >= APPROVAL_THRESHOLDS.partner ? 'Associé' : ttcFunctional >= APPROVAL_THRESHOLDS.manager ? 'Manager' : 'aucune · comptabilisée immédiatement';
   const approverEn = ttcFunctional >= APPROVAL_THRESHOLDS.partner ? 'Partner' : ttcFunctional >= APPROVAL_THRESHOLDS.manager ? 'Manager' : 'none · posted immediately'; // [bumex-one] shown only; the logic reads `approver`
   const ap = (() => { try { return mapped(state, entityId, 'AP_CONTROL'); } catch { return null; } })();
   const save = () => {
-    const ok = apply((s) => createSupplierInvoice(s, { entityId, supplierId, supplierRef: ref, date, dueDays: dueDays.trim() ? Number(dueDays) : undefined, currency, fxRate: rate, totalHt: amount, taxCodeId: taxCodeId || null, withholdingCodeId: wht === 'default' ? undefined : wht || null, expenseAccountId, description }), approver.startsWith('aucune') ? say('Facture enregistrée et comptabilisée', 'Invoice saved and posted') : say(`Facture enregistrée · approbation ${approver.toLowerCase()} requise`, `Invoice saved · ${approverEn.toLowerCase()} approval required`));
+    const ok = apply((s) => createSupplierInvoice(s, { entityId, supplierId, supplierRef: ref, date, dueDays: dueDays.trim() ? Number(dueDays) : undefined, currency, fxRate: rate ?? undefined, totalHt: amount, taxCodeId: taxCodeId || null, withholdingCodeId: wht === 'default' ? undefined : wht || null, expenseAccountId, description }), approver.startsWith('aucune') ? say('Facture enregistrée et comptabilisée', 'Invoice saved and posted') : say(`Facture enregistrée · approbation ${approver.toLowerCase()} requise`, `Invoice saved · ${approverEn.toLowerCase()} approval required`));
     if (ok) onDone();
   };
   return (
@@ -192,8 +207,9 @@ function NewInvoice({ entityId, onDone }: { entityId: Id; onDone: () => void }) 
             <Field label={say('Fournisseur', 'Supplier')}><Select recent="suppliers" className="in" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
             <Field label={say('N° de facture du fournisseur', 'Supplier invoice no.')}><input className="in mono" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="F-2026-0412" /></Field>
             <Field label={say(`${t('date')} · échéance ${dueDays.trim() ? dueDays + ' j' : (supplier?.paymentTermsDays ?? 30) + ' j (fiche)'}`, `${t('date')} · due in ${dueDays.trim() ? dueDays + ' d' : (supplier?.paymentTermsDays ?? 30) + ' d (supplier default)'}`)}><div style={{ display: 'flex', gap: 6 }}><input className="in mono" type="date" value={date} onChange={(e) => setDate(e.target.value)} /><input className="in num" style={{ width: 70 }} placeholder={String(supplier?.paymentTermsDays ?? 30)} value={dueDays} onChange={(e) => setDueDays(e.target.value)} aria-label={say('Délai en jours', 'Payment terms in days')} /></div></Field>
-            <Field label={say(`Montant HT · ${currency}${currency !== entity.functionalCurrency ? ` · taux ${rate}` : ''}`, `Amount excl. tax · ${currency}${currency !== entity.functionalCurrency ? ` · rate ${rate}` : ''}`)}><div style={{ display: 'flex', gap: 6 }}><Select className="in" style={{ width: 90 }} value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>{['MRU', 'USD', 'EUR', 'MAD'].map((c) => <option key={c}>{c}</option>)}</Select><input className="in num" value={ht} onChange={(e) => setHt(e.target.value)} placeholder="0,00" /></div></Field>
-            <Field label={say('TVA', 'VAT')}><Select className="in" value={taxCodeId} onChange={(e) => setTaxCodeId(e.target.value)}><option value="">{say('Sans TVA', 'No VAT')}</option>{vatCodes.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.rate * 100} %</option>)}</Select></Field>
+            <Field label={say(`Montant HT · ${currency}`, `Amount excl. tax · ${currency}`)}><div style={{ display: 'flex', gap: 6 }}><Select className="in" style={{ width: 90 }} value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>{['MRU', 'USD', 'EUR', 'MAD'].map((c) => <option key={c}>{c}</option>)}</Select><input className="in num" value={ht} onChange={(e) => setHt(e.target.value)} placeholder="0,00" /></div></Field>
+            {foreign && <Field label={say(`Taux · ${entity.functionalCurrency} pour 1 ${currency}`, `Rate · ${entity.functionalCurrency} per 1 ${currency}`)}><input className="in num" style={rateMissing ? { borderColor: 'var(--crit)' } : undefined} value={rateText} placeholder={tableRate ? String(tableRate) : say('à saisir', 'to enter')} onChange={(e) => setRateText(e.target.value)} aria-invalid={rateMissing || undefined} /></Field>}
+            <Field label={say('TVA', 'VAT')}><Select className="in" value={taxCodeId} onChange={(e) => setTaxCodeId(e.target.value)}><option value="">{say('Sans TVA', 'No VAT')}</option>{vatCodes.map((x) => <option key={x.id} value={x.id}>{x.code} · {pct(x.rate)}</option>)}</Select></Field>
             <Field label={say('Retenue à la source (que nous retenons)', 'Withholding tax (we withhold)')}><Select className="in" value={wht} onChange={(e) => setWht(e.target.value)}><option value="default">{supplier?.withholdingCodeId ? say(`Fiche · ${state.taxCodes.find((x) => x.id === supplier.withholdingCodeId)?.code}`, `Supplier default · ${state.taxCodes.find((x) => x.id === supplier.withholdingCodeId)?.code}`) : say('Fiche · aucune', 'Supplier default · none')}</option><option value="">{say('Aucune', 'None')}</option>{whtCodes.map((x) => <option key={x.id} value={x.id}>{x.code} · {Math.round(x.rate * 1000) / 10} %</option>)}</Select></Field>
             <Field label={say('Compte de charge ou d\'immobilisation', 'Expense or fixed asset account')}><Select recent="accounts" className="in mono" value={expenseAccountId} onChange={(e) => setExpenseAccountId(e.target.value)}>{expenseAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} {a.nameFr}</option>)}</Select></Field>
             <Field label={say('Libellé', 'Description')} style={{ gridColumn: 'span 2' }}><input className="in" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={say('Loyer octobre · Licences · Honoraires…', 'October rent · Licenses · Fees…')} /></Field>
@@ -201,14 +217,15 @@ function NewInvoice({ entityId, onDone }: { entityId: Id; onDone: () => void }) 
           <table>
             <tbody>
               <tr><td>{say('Montant HT', 'Amount excl. tax')}</td><td className="num">{fmt(amount)}</td></tr>
-              <tr><td>{say('TVA', 'VAT')} {vat ? `${vat.rate * 100} %` : ''}</td><td className="num">{fmt(tax)}</td></tr>
+              <tr><td>{say('TVA', 'VAT')} {vat ? pct(vat.rate) : ''}</td><td className="num">{fmt(tax)}</td></tr>
               <tr><td>{say('Total TTC', 'Total incl. tax')} {currency !== entity.functionalCurrency ? `(${fmt(ttcFunctional)} ${entity.functionalCurrency})` : ''}</td><td className="num">{fmt(ttc)}</td></tr>
               {withholding > 0 && <tr><td>{say('Retenue à la source', 'Withholding tax')} {whCode ? `${Math.round(whCode.rate * 1000) / 10} %` : ''} · {say('reversée au Trésor', 'paid to the Treasury')}</td><td className="num">−{fmt(withholding)}</td></tr>}
               <tr><td><b>{say('Net à payer au fournisseur', 'Net payable to supplier')}</b></td><td className="num"><b>{currency} {fmt(net)}</b></td></tr>
               <tr><td className="small muted" colSpan={2}>{say('Approbation requise : ', 'Approval required: ')}{say(approver, approverEn)}{say(' · écriture prévue : ', ' · planned journal entry: ')}{state.accounts.find((a) => a.id === expenseAccountId)?.code} {say('D', 'Dr')} {fmt(amount)}{tax ? say(` · TVA déductible D ${fmt(tax)}`, ` · input VAT Dr ${fmt(tax)}`) : ''} · {ap?.code ?? '401'} {say('C', 'Cr')} {fmt(net)}{withholding ? say(` · retenue C ${fmt(withholding)}`, ` · withholding Cr ${fmt(withholding)}`) : ''}</td></tr>
             </tbody>
           </table>
-          <div className="actions"><button type="submit" className="btn primary" disabled={!supplierId || !ref.trim() || amount <= 0 || !expenseAccountId}>{say('Enregistrer la facture', 'Save invoice')}</button></div>
+          {rateMissing && <div className="small" style={{ color: 'var(--crit)' }}>{say(`Pas de taux ${currency}/${entity.functionalCurrency} au ${date} dans la table : le saisir ci-dessus, ou dans Comptabilité › Taux de change.`, `No ${currency}/${entity.functionalCurrency} rate on ${date} in the table: enter it above, or in Accounting › Exchange rates.`)}</div>}
+          <div className="actions"><button type="submit" className="btn primary" disabled={!supplierId || !ref.trim() || amount <= 0 || !expenseAccountId || rateMissing}>{say('Enregistrer la facture', 'Save invoice')}</button></div>
         </div>
       </form>
       <aside className="side">
@@ -235,6 +252,11 @@ function Payments({ entityId, preselect }: { entityId: Id; preselect: Id | null 
   const [tracked, setTracked] = useState(invoiceId);
   if (tracked !== invoiceId) { setTracked(invoiceId); const o = open.find((x) => x.id === invoiceId); setAmount(o ? String(r2(o.netPayable - o.amountPaid)) : ''); const b = state.bankAccounts.find((x) => x.entityId === entityId && x.currency === o?.currency); if (b) setBankId(b.id); }
   const payments = state.supplierPayments.filter((p) => p.entityId === entityId).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 60);
+  // [bumex-one] the payment's statement line, already imported (2026-11-29): matched with it, so that reconciling the
+  // line does not post the payment a second time (the bank's lines are read with the bank module only)
+  const [withLine, setWithLine] = useState(true);
+  const payAmount = parseAmount(amount);
+  const stmt = payAmount === null ? undefined : state.bankTransactions.filter((x) => x.bankAccountId === bankId && x.status === 'unmatched' && Math.abs(x.amount + payAmount) < 0.005 && Math.abs(daysBetween(x.date, date)) <= 7).sort((a, b) => Math.abs(daysBetween(a.date, date)) - Math.abs(daysBetween(b.date, date)))[0];
   return (
     <div className="cols">
       <div className="grow">
@@ -253,7 +275,8 @@ function Payments({ entityId, preselect }: { entityId: Id; preselect: Id | null 
           <Field label={t('date')} style={{ marginTop: 8 }}><input className="in mono" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label={say('Compte bancaire (même devise)', 'Bank account (same currency)')} style={{ marginTop: 8 }}><Select className="in" value={bankId} onChange={(e) => setBankId(e.target.value)}>{banks.map((b) => <option key={b.id} value={b.id}>{b.favorite ? '★ ' : ''}{b.bankName} · {b.name}</option>)}</Select></Field>
           <Field label={say('Référence du virement', 'Transfer reference')} style={{ marginTop: 8 }}><input className="in" value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
-          <button className="btn primary" style={{ marginTop: 10, width: '100%', justifyContent: 'center' }} disabled={!sel || !bankId} onClick={() => { const amt = parseAmount(amount); if (!sel || amt === null) return; apply((s) => paySupplierInvoice(s, { invoiceId: sel.id, date, bankAccountId: bankId, amount: amt, reference: ref || undefined }), say('Règlement comptabilisé', 'Payment posted')); }}>{say('Enregistrer le règlement', 'Save payment')}</button>
+          {stmt && <label className="small" style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 8 }}><input type="checkbox" checked={withLine} onChange={(e) => setWithLine(e.target.checked)} /> {say(`Rapprocher avec la ligne du relevé du ${fmtDate(stmt.date)} « ${stmt.description} »`, `Reconcile with the statement line of ${fmtDate(stmt.date)} “${stmt.description}”`)}</label>}
+          <button className="btn primary" style={{ marginTop: 10, width: '100%', justifyContent: 'center' }} disabled={!sel || !bankId} onClick={() => { const amt = parseAmount(amount); if (!sel || amt === null) return; const line = stmt && withLine ? stmt.id : undefined; apply((s) => paySupplierInvoice(s, { invoiceId: sel.id, date, bankAccountId: bankId, amount: amt, reference: ref || undefined, bankTransactionId: line }), line ? say('Règlement comptabilisé, ligne du relevé rapprochée', 'Payment posted, statement line reconciled') : say('Règlement comptabilisé', 'Payment posted')); }}>{say('Enregistrer le règlement', 'Save payment')}</button>
           <div className="small muted" style={{ marginTop: 8 }}>{say('Écriture fournisseur D · banque C ; un règlement partiel laisse la facture ouverte pour le solde.', 'Journal entry: supplier Dr · bank Cr; a partial payment leaves the invoice open for the balance.')}</div>
         </div>
       </aside>

@@ -7,7 +7,7 @@ const emblem = emblemImage.src;
 import { Select } from './Select';
 import { Icon } from './common';
 import { useScreen } from '../one/screen'; // [mobile]
-import { goBack, useCanGoBack } from '../one/back'; // [mobile]
+import { backOneLevel, goBack, useCanGoBack } from '../one/back'; // [mobile] [bumex-one] backOneLevel: Escape (2026-11-29)
 import { modalOpen } from '../one/modal';
 import { NO_FISCAL_YEAR, fiscalYearChoices } from '../one/fiscal-years'; // [bumex-one] // [bumex-one] a dialog's keys are its own (2026-11-20)
 import { setThemePref, useTheme } from '@/lib/theme'; // [bumex-one] light or dark (2026-11-19)
@@ -42,6 +42,11 @@ export function Header() {
         }
         const s = useStore.getState();
         if (s.ui.flyout) { s.setUi({ flyout: null }); return; }
+        // [bumex-one] typing in a field: Escape is the field's (it closes its list, cancels its edit), never the page's
+        const el = document.activeElement;
+        if (el instanceof HTMLElement && (el.isContentEditable || el.matches('textarea, select, input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="file"])'))) return;
+        // [bumex-one] an open ticket or detail page (a tab with ":"): back one level, the room stays (one/back.ts, 2026-11-29)
+        if (backOneLevel()) return;
         if (s.ui.room) s.openRoom(null); // [bumex-one] the pages only: Escape closes the open page (the 3D steps retired, 2026-11-28)
       }
       // ("F" switched Flat/3D: removed on 2026-11-02, it fired while typing in the rich-text editors; the header's buttons do it)

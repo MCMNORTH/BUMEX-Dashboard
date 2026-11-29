@@ -314,7 +314,7 @@ async function newTicket(run: Run, row: store.MailMessageRow, message: GraphMess
       { user_id: assignee.personId, type: "assignment", title: "New ticket from an e-mail", body: `${checked.title}, from ${from.name}.`, entity_type: "ticket", entity_id: ticket.id, skip_email: true },
       ...team
         .filter((member) => member.id !== assignee.personId)
-        .map((member) => ({ user_id: member.id, type: "comment" as const, title: "New ticket created", body: `${checked.title} was added from an e-mail.`, entity_type: "ticket" as const, entity_id: ticket.id })),
+        .map((member) => ({ user_id: member.id, type: "status_change" as const, title: "New ticket created", body: `${checked.title} was added from an e-mail.`, entity_type: "ticket" as const, entity_id: ticket.id })),
     ];
     const ids = await insertNotifications(tx, notifications);
     await store.settleMessage(tx, row.id, {

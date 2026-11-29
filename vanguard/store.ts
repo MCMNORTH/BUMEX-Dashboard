@@ -102,7 +102,7 @@ const EMPTY: State = {
   entities: [], fxRates: [], fiscalYears: [], periods: [], accounts: [], journals: [], mappings: [], taxCodes: [], taxRules: [], entries: [],
   chains: {}, counters: {}, customers: [], salesInvoices: [], creditNotes: [], customerPayments: [], allocations: [], suppliers: [],
   supplierInvoices: [], supplierPayments: [], loans: [], loanPayments: [], bankAccounts: [], bankTransactions: [], bankRules: [], engagements: [],
-  assignments: [], assetCategories: [], assets: [], depreciationRuns: [], employees: [], payrollRules: [], payrollRuns: [], users: [],
+  assignments: [], assetCategories: [], assets: [], depreciationRuns: [], assetDisposals: [], employees: [], payrollRules: [], payrollRuns: [], users: [],
   deletionRequests: [], tasks: [], archives: [], auditLog: [], seq: 0,
 };
 // BUMEX One's language (it keeps the two apps on the same one: components/vanguard/vanguard-app.tsx)

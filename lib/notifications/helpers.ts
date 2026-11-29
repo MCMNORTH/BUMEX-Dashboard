@@ -1,3 +1,4 @@
+import { parseTimeTab, timeRoomLink } from "@/lib/timesheet/link";
 import type { NotificationEntityType, NotificationRecord, NotificationSeverity, NotificationType } from "@/types/notification";
 
 export function getNotificationLink(entityType: NotificationEntityType, entityId: string) {
@@ -21,7 +22,9 @@ export function getNotificationLink(entityType: NotificationEntityType, entityId
     case "milestone":
       return "/roadmap";
     case "timesheet":
-      return "/timesheet";
+      // its week: the review for a reviewer, the person's own sheet for them (lib/timesheet/link.ts); older ones held a
+      // person's id and open the room
+      return timeRoomLink(parseTimeTab(entityId) ? entityId : null);
     default:
       return "/overview";
   }

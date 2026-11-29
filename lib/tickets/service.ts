@@ -380,10 +380,11 @@ export async function createTicket(
 
   const projectRecipients = await getNotificationRecipientsForProject(payload.project_id);
 
-  // The assignee already got "New ticket assignment" for this ticket.
+  // The assignee already got "New ticket assignment" for this ticket. A change on the mission, not a comment (My work's
+  // "Mentions and comments" lists those: lib/erp/vanguard/myday-actions.ts).
   await createScopedNotifications({
     userIds: projectRecipients.map((recipient) => recipient.id).filter((id) => id !== payload.assignee_id),
-    type: "comment",
+    type: "status_change",
     title: "New ticket created",
     body: `${payload.title} was added to the operational queue.`,
     entityType: "ticket",
@@ -509,7 +510,7 @@ export async function updateTicket(
         getNotificationRecipientsForProject(payload.project_id).then((recipients) =>
           createScopedNotifications({
             userIds: recipients.map((recipient) => recipient.id),
-            type: "comment",
+            type: "status_change", // a change, not a comment (as "New ticket created" above)
             title: "Ticket updated",
             body: `${payload.title} has new operational updates.`,
             entityType: "ticket",

@@ -16,21 +16,24 @@ Only **posted** invoices are included.
 
 ## Reminders
 
-![The reminders to make](shot:sales-dunning)
+![The reminders: Send by email (1) and Record as sent (2)](shot:sales-dunning)
 
-1. Open **Clients › Dunning**.
-2. Each overdue invoice suggests a **level** and a **template**:
+1. Open **Clients › Dunning**. Each posted invoice 15 days overdue or more is listed: customer and the e-mail on their record, invoice, balance due, due date, days overdue, **level**, last reminder and **template**.
+2. The level follows how late the invoice is, the same for every floor:
 
 | Level | Overdue | Template |
 |---|---|---|
-| 1 · Friendly reminder | 15 days | Email + PDF |
+| 1 · Friendly reminder | 15 days | E-mail + PDF |
 | 2 · Formal notice | 45 days | Letter signed by a partner |
 | 3 · Litigation | 90 days | Handed over to BUMEX Avocats |
 
-3. Send the reminder to the customer yourself (e-mail, letter), then click **Send** to record it.
+3. **Send by email (1)** records the reminder (level and date) and opens your mail app with the message ready, addressed to the e-mail on the customer's record, in the invoice's language: number and date, due date, days overdue, balance due and the invoice's link; the tone firms up at levels 2 and 3. Check it and send it.
+4. **Record as sent (2)** records a reminder made by letter or by phone, without an e-mail.
+
+With no e-mail on the record, **Send by email** is greyed out: add it to [the customer's record](doc:sales/customers). The invoice then shows *· reminder N* in its Payment column.
 
 > [!warn] Careful
-> **Send** sends nothing: it records the reminder (its level and date) on the invoice, whose payment status then reads *· reminder 1*. Each click raises the invoice by one level: a long-overdue invoice stays in the list until its level reaches the suggested one.
+> The e-mail leaves from your mail app, not from Vanguard: the reminder is recorded at the click, even if the message is not sent. An invoice less than 15 days overdue, or already settled, is not reminded.
 
 ## See also
 

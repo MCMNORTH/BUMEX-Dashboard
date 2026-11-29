@@ -7,6 +7,7 @@ import { FloorList, useNavItems, type Item } from '../ui/Sidebar';
 import { useBackLayer } from './back';
 import { useSay } from './say';
 import { NO_FISCAL_YEAR, fiscalYearChoices } from './fiscal-years';
+import { canOpenMyWork, useOneRole } from './one-role';
 import { setThemePref, useThemePref } from '@/lib/theme'; // light or dark (2026-11-19)
 
 // A phone's navigation (docs/plans/mobile-tablet.md, step 3): the rail is hidden, a bar at the bottom carries the
@@ -27,11 +28,14 @@ export function PhoneNav() {
   const [more, setMore] = useState(false);
   const current: Room = ui.room ?? 'myday';
   const badge = (room: Room) => work.find((w) => w.room === room)?.badge;
-  const inBar = BAR.some((b) => b.room === current);
+  // My work is not a shareholder's (BUMEX One's my-work route: one/one-role.ts)
+  const myWork = canOpenMyWork(useOneRole());
+  const bar = BAR.filter((b) => b.room !== 'mywork' || myWork);
+  const inBar = bar.some((b) => b.room === current);
   return (
     <>
       <nav className="pnav" aria-label="Navigation">
-        {BAR.map((b) => (
+        {bar.map((b) => (
           <button key={b.room} className={!more && current === b.room ? 'on' : ''} aria-current={current === b.room ? 'page' : undefined} onClick={() => { setMore(false); openRoom(b.room); }}>
             <Icon name={b.icon} size={22} />
             <span>{say(b.fr, b.en)}</span>

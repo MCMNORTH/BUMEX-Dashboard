@@ -27,7 +27,7 @@ const READERS: Partial<Record<Collection, ErpModuleKey[]>> = {
   allocations: ["clients", "bank"],
   suppliers: ["suppliers", "accounting", "assets", "bank", "tax"],
   supplierInvoices: ["suppliers", "bank", "tax"],
-  supplierPayments: ["suppliers"],
+  supplierPayments: ["suppliers", "bank"], // bank: a statement line matched to a payment already posted (2026-11-29)
   bankAccounts: ["bank", "clients", "suppliers", "assets", "accounting"],
   bankTransactions: ["bank"],
   bankRules: ["bank"], // [bumex-one] 0020
@@ -36,6 +36,7 @@ const READERS: Partial<Record<Collection, ErpModuleKey[]>> = {
   assetCategories: ["assets"],
   assets: ["assets"],
   depreciationRuns: ["assets"],
+  assetDisposals: ["assets"], // 0023
   // the runs' totals: the treasury forecast and the closing checklist (their lines stay with HR, below)
   payrollRuns: ["hr", "bank", "accounting"],
 };

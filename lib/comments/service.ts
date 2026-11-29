@@ -16,6 +16,10 @@ const COMMENT_SQL = `
          '[]'::jsonb as attachments
     from work.comment c`;
 
+type Locale = "en" | "fr";
+// a refusal in the person's language (the actions pass getCurrentLocale(); English when none is given)
+const tr = (locale: Locale, fr: string, en: string) => (locale === "fr" ? fr : en);
+
 function toActivityEntityType(entityType: CommentEntityType) {
   if (entityType === "ticket") {
     return "task" as const;
@@ -58,9 +62,9 @@ export async function getCommentsForEntities(entityType: CommentEntityType, enti
   }, {});
 }
 
-export async function createComment(values: CommentFormValues, actor: { id: string; role: AppRole }) {
+export async function createComment(values: CommentFormValues, actor: { id: string; role: AppRole }, locale: Locale = "en") {
   if (!canCommentByRole(actor.role, values.entity_type)) {
-    throw new Error("You do not have permission to comment on this entity.");
+    throw new Error(tr(locale, "Vous n’avez pas le droit de commenter ici.", "You do not have permission to comment on this entity."));
   }
 
   const payload = {
@@ -116,22 +120,26 @@ async function getCommentById(id: string) {
   );
 }
 
-export async function updateComment(commentId: string, body: string, actor: { id: string; role: AppRole }) {
+export async function updateComment(commentId: string, body: string, actor: { id: string; role: AppRole }, locale: Locale = "en") {
   const existing = await getCommentById(commentId);
 
   if (!existing) {
-    throw new Error("Comment not found.");
+    throw new Error(tr(locale, "Commentaire introuvable.", "Comment not found."));
   }
 
   if (actor.role !== "admin" && existing.author_id !== actor.id) {
-    throw new Error("You do not have permission to edit this comment.");
+    throw new Error(tr(locale, "Vous ne pouvez pas modifier ce commentaire.", "You do not have permission to edit this comment."));
   }
 
   if (existing.deleted_at) {
-    throw new Error("Deleted comments cannot be edited.");
+    throw new Error(tr(locale, "Un commentaire supprimé ne se modifie plus.", "Deleted comments cannot be edited."));
   }
 
-  await asPerson((tx) => tx.run("update work.comment set body = $2 where id = $1::uuid", [commentId, body.trim()]));
+  const updated = await asPerson((tx) => tx.run("update work.comment set body = $2 where id = $1::uuid", [commentId, body.trim()]));
+
+  if (!updated) {
+    throw new Error(tr(locale, "Vous ne pouvez pas modifier ce commentaire.", "You do not have permission to edit this comment."));
+  }
 
   await logActivity({
     userId: actor.id,
@@ -146,18 +154,23 @@ export async function updateComment(commentId: string, body: string, actor: { id
   });
 }
 
-export async function deleteComment(commentId: string, actor: { id: string; role: AppRole }) {
+export async function deleteComment(commentId: string, actor: { id: string; role: AppRole }, locale: Locale = "en") {
   const existing = await getCommentById(commentId);
 
   if (!existing) {
-    throw new Error("Comment not found.");
+    throw new Error(tr(locale, "Commentaire introuvable.", "Comment not found."));
   }
 
   if (actor.role !== "admin" && existing.author_id !== actor.id) {
-    throw new Error("You do not have permission to delete this comment.");
+    throw new Error(tr(locale, "Vous ne pouvez pas supprimer ce commentaire.", "You do not have permission to delete this comment."));
   }
 
-  await asPerson((tx) => tx.run("update work.comment set deleted_at = now() where id = $1::uuid", [commentId]));
+  // the database's rules decide too (0008): a row left as it was is a refusal, not a success
+  const deleted = await asPerson((tx) => tx.run("update work.comment set deleted_at = now() where id = $1::uuid", [commentId]));
+
+  if (!deleted) {
+    throw new Error(tr(locale, "Vous ne pouvez pas supprimer ce commentaire.", "You do not have permission to delete this comment."));
+  }
 
   await logActivity({
     userId: actor.id,
@@ -172,13 +185,13 @@ export async function deleteComment(commentId: string, actor: { id: string; role
   });
 }
 
-export function validateCommentBody(body: string): CommentActionState | null {
+export function validateCommentBody(body: string, locale: Locale = "en"): CommentActionState | null {
   if (!body.trim()) {
-    return { error: "Comment body is required." };
+    return { error: tr(locale, "Le commentaire est vide.", "Comment body is required.") };
   }
 
   if (body.trim().length < 3) {
-    return { error: "Comment body is too short." };
+    return { error: tr(locale, "Le commentaire est trop court (3 caractères au moins).", "Comment body is too short (3 characters at least).") };
   }
 
   return null;

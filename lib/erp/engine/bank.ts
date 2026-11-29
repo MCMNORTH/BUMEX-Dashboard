@@ -1,4 +1,4 @@
-import type { State, Id, ISODate, Currency, BankTransaction, BankAccount, BankRule, CustomerPayment, SalesInvoice } from './types';
+import type { State, Id, ISODate, Currency, BankTransaction, BankAccount, BankRule, CustomerPayment, SalesInvoice, SupplierPayment, LoanPayment, Loan } from './types'; // [bumex-one] payments and loans matched
 import { DomainError } from './types';
 import { r2, sum, addDays, daysBetween } from './money';
 import { nextId, audit, mapped, fxRate, requirePost, bankJournalFor, requireRole, PARTNER_ROLES } from './core';
@@ -14,21 +14,44 @@ export interface StatementLineInput {
 }
 
 // CSV in the common bank export shape: date;libellé;montant (or date,label,amount). Amount may use a comma.
-export function parseStatementCsv(text: string): StatementLineInput[] {
-  const out: StatementLineInput[] = [];
-  for (const raw of text.split(/\r?\n/)) {
+// [bumex-one] Every line the reader cannot take is reported with its reason, never dropped in silence (asked on
+// 2026-11-29): a header, fewer than three columns, a date or an amount it cannot read. Amounts like 1.250,50 or
+// 1 250,50 (thousands, then the decimal comma) are read; an empty amount is unreadable, not zero.
+export interface StatementReadIssue { line: number; text: string; reason: 'header' | 'columns' | 'date' | 'amount' }
+export interface StatementRead { lines: (StatementLineInput & { line: number })[]; skipped: StatementReadIssue[] }
+
+export function readStatementCsv(text: string): StatementRead {
+  const lines: StatementRead['lines'] = [];
+  const skipped: StatementReadIssue[] = [];
+  let first = true;
+  text.replace(/^﻿/, '').split(/\r?\n/).forEach((raw, i) => {
     const line = raw.trim();
-    if (!line) continue;
+    if (!line) return;
+    const head = first;
+    first = false;
     const sep = line.includes(';') ? ';' : ',';
     const cells = line.split(sep).map((c) => c.trim().replace(/^"|"$/g, ''));
-    if (cells.length < 3) continue;
+    if (cells.length < 3) return void skipped.push({ line: i + 1, text: line, reason: 'columns' });
     const date = normaliseDate(cells[0]);
-    if (!date) continue;
-    const amount = Number(cells[2].replace(/[\s ]/g, '').replace(',', '.'));
-    if (!Number.isFinite(amount)) continue;
-    out.push({ date, description: cells[1], amount: r2(amount), reference: cells[3] });
-  }
-  return out;
+    const amount = readAmount(cells[2]);
+    if (!date) return void skipped.push({ line: i + 1, text: line, reason: head && amount === null ? 'header' : 'date' });
+    if (amount === null) return void skipped.push({ line: i + 1, text: line, reason: 'amount' });
+    lines.push({ line: i + 1, date, description: cells[1], amount: r2(amount), reference: cells[3] || undefined });
+  });
+  return { lines, skipped };
+}
+
+export function parseStatementCsv(text: string): StatementLineInput[] {
+  return readStatementCsv(text).lines.map(({ date, description, amount, reference }) => ({ date, description, amount, reference }));
+}
+
+function readAmount(cell: string): number | null {
+  let v = cell.replace(/[\s  ]/g, '').replace(/^\((.*)\)$/, '-$1').replace(/^−/, '-');
+  if (!v) return null;
+  if (v.includes(',') && v.includes('.')) v = v.lastIndexOf(',') > v.lastIndexOf('.') ? v.replace(/\./g, '').replace(',', '.') : v.replace(/,/g, '');
+  else v = v.replace(',', '.');
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
 }
 
 function normaliseDate(s: string): ISODate | null {
@@ -39,48 +62,190 @@ function normaliseDate(s: string): ISODate | null {
   return null;
 }
 
-export function importStatement(state: State, bankAccountId: Id, lines: StatementLineInput[], closingBalance?: number): [State, number] {
-  const bank = state.bankAccounts.find((b) => b.id === bankAccountId);
-  if (!bank) throw new DomainError('not_found', 'Compte bancaire inconnu');
-  let s = state;
-  let added = 0;
-  const txns: BankTransaction[] = [];
-  for (const l of lines) {
-    const hash = sha256(`${bankAccountId}|${l.date}|${l.amount}|${l.description}|${l.reference ?? ''}`).slice(0, 16);
-    if (s.bankTransactions.some((t) => t.bankAccountId === bankAccountId && t.importHash === hash) || txns.some((t) => t.importHash === hash)) continue;
-    const [s1, id] = nextId(s, 'btx');
-    s = s1;
-    txns.push({ id, bankAccountId, date: l.date, amount: l.amount, description: l.description, reference: l.reference, status: 'unmatched', importHash: hash });
-    added++;
-  }
-  const last = [...lines].sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-  const banks = s.bankAccounts.map((b) => (b.id === bankAccountId ? { ...b, statementBalance: closingBalance ?? r2(b.statementBalance + sum(txns.map((t) => t.amount))), statementDate: last ? (b.statementDate && b.statementDate > last.date ? b.statementDate : last.date) : b.statementDate } : b));
-  return [audit({ ...s, bankTransactions: [...s.bankTransactions, ...txns], bankAccounts: banks }, 'bank_statement', bankAccountId, 'I', `${added} ligne(s) importée(s)`, bank.entityId), added];
+// [bumex-one] What an import will do (2026-11-29): the lines already imported on the account are skipped (and named);
+// a line repeated in the same file is two operations (two identical fees the same day) and comes in twice, the second
+// one keyed by its rank so that importing the file again still recognises both. The account's last statement balance
+// plus the new lines must give the statement's closing balance, when it is typed.
+export interface StatementImportCheck {
+  fresh: number[]; // indexes of the lines that come in
+  duplicates: number[]; // indexes of the lines already imported on this account (skipped)
+  repeated: number[]; // indexes of the lines identical to an earlier line of the same file (they come in too)
+  opening: number; // the account's statement balance before the import
+  total: number; // the new lines' sum
+  expected: number; // opening + total
 }
 
+function statementHashes(bankAccountId: Id, lines: StatementLineInput[]): { hash: string; repeat: boolean }[] {
+  const seen = new Map<string, number>();
+  return lines.map((l) => {
+    const key = `${bankAccountId}|${l.date}|${l.amount}|${l.description}|${l.reference ?? ''}`;
+    const rank = (seen.get(key) ?? 0) + 1;
+    seen.set(key, rank);
+    return { hash: sha256(rank > 1 ? `${key}|${rank}` : key).slice(0, 16), repeat: rank > 1 };
+  });
+}
+
+export function checkStatementImport(state: State, bankAccountId: Id, lines: StatementLineInput[]): StatementImportCheck {
+  const bank = state.bankAccounts.find((b) => b.id === bankAccountId);
+  if (!bank) throw new DomainError('not_found', 'Compte bancaire inconnu');
+  const known = new Set(state.bankTransactions.filter((t) => t.bankAccountId === bankAccountId).map((t) => t.importHash));
+  const out: StatementImportCheck = { fresh: [], duplicates: [], repeated: [], opening: r2(bank.statementBalance ?? 0), total: 0, expected: 0 };
+  statementHashes(bankAccountId, lines).forEach(({ hash, repeat }, i) => {
+    if (known.has(hash)) return void out.duplicates.push(i);
+    out.fresh.push(i);
+    if (repeat) out.repeated.push(i);
+  });
+  out.total = r2(sum(out.fresh.map((i) => lines[i].amount)));
+  out.expected = r2(out.opening + out.total);
+  return out;
+}
+
+export function importStatement(state: State, bankAccountId: Id, lines: StatementLineInput[], closingBalance?: number | null, options?: { acceptDifference?: boolean } | null): [State, number] {
+  const bank = state.bankAccounts.find((b) => b.id === bankAccountId);
+  if (!bank) throw new DomainError('not_found', 'Compte bancaire inconnu');
+  const check = checkStatementImport(state, bankAccountId, lines);
+  // [bumex-one] the closing balance typed is checked (2026-11-29): a difference is refused unless the person accepts it
+  const closing = closingBalance == null ? undefined : r2(closingBalance);
+  if (closing !== undefined && !Number.isFinite(closing)) throw new DomainError('balance', 'Solde de clôture illisible');
+  const gap = closing === undefined ? 0 : r2(closing - check.expected);
+  if (Math.abs(gap) > 0.004 && !options?.acceptDifference) throw new DomainError('balance', `Le solde de clôture (${closing}) ne concorde pas : solde précédent ${check.opening} + lignes importées ${check.total} = ${check.expected}, écart ${gap}`);
+  const hashes = statementHashes(bankAccountId, lines);
+  let s = state;
+  const txns: BankTransaction[] = [];
+  for (const i of check.fresh) {
+    const l = lines[i];
+    const [s1, id] = nextId(s, 'btx');
+    s = s1;
+    txns.push({ id, bankAccountId, date: l.date, amount: l.amount, description: l.description, reference: l.reference || undefined, status: 'unmatched', importHash: hashes[i].hash });
+  }
+  const added = txns.length;
+  const last = [...lines].sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+  const banks = s.bankAccounts.map((b) => (b.id === bankAccountId ? { ...b, statementBalance: closing ?? r2(b.statementBalance + sum(txns.map((t) => t.amount))), statementDate: last ? (b.statementDate && b.statementDate > last.date ? b.statementDate : last.date) : b.statementDate } : b));
+  const said = `${added} ligne(s) importée(s)${check.duplicates.length ? ` · ${check.duplicates.length} déjà importée(s), ignorée(s)` : ''}${closing !== undefined ? ` · solde de clôture ${closing}${Math.abs(gap) > 0.004 ? ` · écart accepté ${gap}` : ' concordant'}` : ''}`;
+  return [audit({ ...s, bankTransactions: [...s.bankTransactions, ...txns], bankAccounts: banks }, 'bank_statement', bankAccountId, 'I', said, bank.entityId), added];
+}
+
+// [bumex-one] What a line can be matched to, as proposed (2026-11-29): a receipt, a supplier payment or a loan instalment
+// already posted, or an open invoice to collect, each with its third party's name; `named` when the line's label or
+// reference names it. The same amount for several third parties, none named: `choose`, the person picks (the first open
+// invoice of the amount, whatever the client, was proposed before).
+export type MatchSuggestion =
+  | { kind: 'payment'; payment: CustomerPayment; party: string; named: boolean; label: string }
+  | { kind: 'supplierPayment'; payment: SupplierPayment; party: string; named: boolean; label: string }
+  | { kind: 'loanPayment'; payment: LoanPayment; loan: Loan; party: string; named: boolean; label: string }
+  | { kind: 'invoice'; invoice: SalesInvoice; party: string; basis: 'number' | 'named' | 'amount'; label: string };
+
 export type Suggestion =
-  | { kind: 'payment'; payment: CustomerPayment; label: string }
-  | { kind: 'invoice'; invoice: SalesInvoice; label: string }
+  | MatchSuggestion
+  | { kind: 'choose'; options: MatchSuggestion[]; label: string } // [bumex-one]
   | { kind: 'assign'; rule: BankRule; label: string } // [bumex-one] a rule someone made: its account and third party
   | { kind: 'rule'; mappingKey: string; label: string }
   | { kind: 'transfer'; label: string }
   | { kind: 'none'; label: string };
 
+const MATCH_DAYS = 7; // [bumex-one] a payment and its statement line: the same amount, within a week
+const POSTED_TWICE_DAYS = 31; // [bumex-one] a payment waiting for its line, when the line is posted instead
+
+// [bumex-one] Who a statement line names: 2 its whole name or code in the label or reference, 1 a word of its name that
+// tells it apart (four letters or more, not a company form nor a word every label has), 0 none.
+type Party = { id: Id; name: string; code?: string };
+const COMMON_WORDS = new Set(['SARL', 'SUARL', 'SOCIETE', 'GROUPE', 'GROUP', 'CABINET', 'HOTEL', 'BANQUE', 'COMPAGNIE', 'ENTREPRISE', 'ETABLISSEMENTS', 'INTERNATIONAL', 'GENERALE', 'NATIONALE', 'SERVICES', 'CONSULTING', 'CONSEIL', 'MAURITANIE', 'NOUAKCHOTT', 'VIREMENT', 'RECU', 'EMIS', 'CHEQUE', 'REGLEMENT', 'FACTURE', 'PAIEMENT', 'CLIENT', 'FOURNISSEUR']);
+const spaced = (v: string) => ` ${foldLabel(v).replace(/[^A-Z0-9]+/g, ' ').trim()} `;
+const partyWords = new WeakMap<object, { name: string; code: string; words: string[] }>();
+
+export function partyNamed(txn: Pick<BankTransaction, 'description' | 'reference'>, party: Party): 0 | 1 | 2 {
+  let p = partyWords.get(party);
+  if (!p) {
+    const name = spaced(party.name);
+    p = { name, code: party.code ? spaced(party.code) : '', words: name.trim().split(' ').filter((w) => w.length >= 4 && !COMMON_WORDS.has(w)) };
+    partyWords.set(party, p);
+  }
+  const label = spaced(`${txn.description} ${txn.reference ?? ''}`);
+  if (p.name.trim().length >= 3 && label.includes(p.name)) return 2;
+  if (p.code.trim().length >= 3 && label.includes(p.code)) return 2;
+  return p.words.some((w) => label.includes(` ${w} `)) ? 1 : 0;
+}
+
+// the candidates of one amount (the closest first): the third party the line names; all of one third party, the first,
+// unless the line names another one by its whole name; else the person chooses
+function choose<T>(txn: BankTransaction, items: T[], partyOf: (item: T) => Party, everyone: Party[]): { one?: T; score: number; several?: T[] } {
+  if (!items.length) return { score: 0 };
+  const scored = items.map((item) => ({ item, party: partyOf(item), score: partyNamed(txn, partyOf(item)) }));
+  const score = Math.max(...scored.map((x) => x.score));
+  const top = scored.filter((x) => x.score === score);
+  const parties = new Set(top.map((x) => x.party.id));
+  if (parties.size === 1 && (score === 2 || !everyone.some((p) => !parties.has(p.id) && partyNamed(txn, p) === 2))) return { one: top[0].item, score };
+  return { score, several: (score > 0 ? top : scored).map((x) => x.item) };
+}
+
+const withNamed = (s: MatchSuggestion, named: boolean): MatchSuggestion => (s.kind === 'invoice' ? { ...s, basis: named ? 'named' : 'amount' } : { ...s, named });
+
+// [bumex-one] The supplier payments and loan instalments of a bank account posted and on no statement line yet: their
+// entry is on no line (paid from a line, or matched to one since, they are).
+const linesEntries = new WeakMap<BankTransaction[], Set<Id>>();
+const entryStatus = new WeakMap<State['entries'], Map<Id, string>>();
+function waiting(state: State, entryId: Id | undefined): boolean {
+  if (!entryId) return false;
+  let on = linesEntries.get(state.bankTransactions);
+  if (!on) linesEntries.set(state.bankTransactions, (on = new Set(state.bankTransactions.filter((t) => t.status !== 'unmatched' && t.journalEntryId).map((t) => t.journalEntryId!))));
+  let status = entryStatus.get(state.entries);
+  if (!status) entryStatus.set(state.entries, (status = new Map(state.entries.map((e) => [e.id, e.status]))));
+  return !on.has(entryId) && status.get(entryId) === 'posted';
+}
+export function waitingSupplierPayments(state: State, bankAccountId: Id): SupplierPayment[] {
+  return state.supplierPayments.filter((p) => p.bankAccountId === bankAccountId && waiting(state, p.journalEntryId));
+}
+export function waitingLoanPayments(state: State, bankAccountId: Id): LoanPayment[] {
+  return state.loanPayments.filter((p) => p.bankAccountId === bankAccountId && waiting(state, p.journalEntryId));
+}
+
 export function suggestFor(state: State, txn: BankTransaction): Suggestion {
   const bank = state.bankAccounts.find((b) => b.id === txn.bankAccountId)!;
-  // 1. a payment already recorded for the same amount, not yet matched
-  const pay = state.customerPayments.find((p) => p.entityId === bank.entityId && p.bankAccountId === bank.id && !p.bankTransactionId && Math.abs(p.amountTxn - txn.amount) < 0.005 && Math.abs(daysBetween(p.date, txn.date)) <= 7);
-  if (pay) return { kind: 'payment', payment: pay, label: `Encaissement ${pay.number} · 100 %` };
+  const near = (date: ISODate) => Math.abs(daysBetween(date, txn.date)) <= MATCH_DAYS;
+  const closest = <T extends { date: ISODate }>(a: T, b: T) => Math.abs(daysBetween(a.date, txn.date)) - Math.abs(daysBetween(b.date, txn.date));
+  const customers = state.customers.filter((c) => c.entityId === bank.entityId);
+  const customer = (id: Id): Party => customers.find((c) => c.id === id) ?? { id, name: '' };
+  if (txn.amount > 0) {
+    // 1. a payment already recorded for the same amount, not yet matched — [bumex-one] of the client the line names
+    const pays = state.customerPayments.filter((p) => p.entityId === bank.entityId && p.bankAccountId === bank.id && !p.bankTransactionId && Math.abs(p.amountTxn - txn.amount) < 0.005 && near(p.date)).sort(closest);
+    const receipt = (p: CustomerPayment): MatchSuggestion => ({ kind: 'payment', payment: p, party: customer(p.customerId).name, named: false, label: `Encaissement ${p.number ?? ''} · ${customer(p.customerId).name}` });
+    const paid = choose(txn, pays, (p) => customer(p.customerId), customers);
+    if (paid.one) return withNamed(receipt(paid.one), paid.score > 0);
+    if (paid.several) return { kind: 'choose', options: paid.several.map(receipt), label: `Même montant : ${paid.several.length} encaissements · à choisir` };
+  } else if (txn.amount < 0) {
+    // 1. [bumex-one] a supplier payment or a loan instalment already posted for the same amount, on no line yet: matched,
+    // not posted a second time (2026-11-29)
+    const amount = r2(-txn.amount);
+    const suppliers = state.suppliers.filter((x) => x.entityId === bank.entityId);
+    const lenders = state.loans.filter((l) => l.entityId === bank.entityId).map((l) => ({ id: l.id, name: l.lender, code: l.reference, loan: l }));
+    const options: (MatchSuggestion & { date: ISODate; who: Party })[] = [
+      ...waitingSupplierPayments(state, bank.id).filter((p) => Math.abs(p.amount - amount) < 0.005 && near(p.date)).map((p) => {
+        const who: Party = suppliers.find((x) => x.id === p.supplierId) ?? { id: p.supplierId, name: '' };
+        return { kind: 'supplierPayment' as const, payment: p, party: who.name, named: false, label: `Règlement ${p.number ?? ''} · ${who.name}`, date: p.date, who };
+      }),
+      ...waitingLoanPayments(state, bank.id).filter((p) => Math.abs(p.total - amount) < 0.005 && near(p.date)).flatMap((p) => {
+        const who = lenders.find((l) => l.id === p.loanId);
+        return who ? [{ kind: 'loanPayment' as const, payment: p, loan: who.loan, party: who.name, named: false, label: `Échéance ${p.instalmentNo} · ${who.loan.reference} · ${who.name}`, date: p.date, who }] : [];
+      }),
+    ].sort(closest);
+    const strip = ({ date: _d, who: _w, ...s }: MatchSuggestion & { date: ISODate; who: Party }) => s as MatchSuggestion;
+    const paid = choose(txn, options, (o) => o.who, [...suppliers, ...lenders]);
+    if (paid.one) return withNamed(strip(paid.one), paid.score > 0);
+    if (paid.several) return { kind: 'choose', options: paid.several.map(strip), label: `Même montant : ${paid.several.length} règlements ou échéances · à choisir` };
+  }
   // 2. an open invoice whose number appears in the description
   const open = txn.amount > 0 ? openInvoices(state, bank.entityId) : [];
+  const collect = (o: (typeof open)[number], basis: 'number' | 'named' | 'amount'): MatchSuggestion => ({ kind: 'invoice', invoice: o.invoice, party: o.customer.name, basis, label: `Encaisser ${o.invoice.number} · ${o.customer.name}` });
   const byNumber = open.find((o) => o.invoice.number && txn.description.toUpperCase().includes(o.invoice.number.toUpperCase()));
-  if (byNumber) return { kind: 'invoice', invoice: byNumber.invoice, label: `Encaisser ${byNumber.invoice.number} · ${byNumber.customer.name}` };
+  if (byNumber) return collect(byNumber, 'number');
   // 3. [bumex-one] a rule someone made on the label: it says more than an amount that happens to match
   const own = ownRuleFor(state, txn);
   if (own) return { kind: 'assign', rule: own, label: own.label };
-  // 4. an open invoice of the same amount
-  const byAmount = open.find((o) => o.invoice.currency === bank.currency && Math.abs(o.openTxn - txn.amount) < 0.005);
-  if (byAmount) return { kind: 'invoice', invoice: byAmount.invoice, label: `Encaisser ${byAmount.invoice.number} · ${byAmount.customer.name}` };
+  // 4. an open invoice of the same amount — [bumex-one] of the client the line names; several clients, none named: to choose
+  const byAmount = open.filter((o) => o.invoice.currency === bank.currency && Math.abs(o.openTxn - txn.amount) < 0.005);
+  const due = choose(txn, byAmount, (o) => customer(o.customer.id), customers);
+  if (due.one) return collect(due.one, due.score > 0 ? 'named' : 'amount');
+  if (due.several) return { kind: 'choose', options: due.several.map((o) => collect(o, 'amount')), label: `Même montant : ${due.several.length} factures de clients différents · à choisir` };
   // 5. a recognition rule of the chart on the description
   for (const rule of state.bankRules.filter((r) => r.entityId === bank.entityId && !r.accountId && r.mappingKey)) {
     if (ruleMatches(rule, txn)) {
@@ -95,11 +260,70 @@ export function matchToPayment(state: State, txnId: Id, paymentId: Id): State {
   const txn = state.bankTransactions.find((t) => t.id === txnId);
   const pay = state.customerPayments.find((p) => p.id === paymentId);
   if (!txn || !pay) throw new DomainError('not_found', 'Ligne ou paiement inconnu');
+  if (txn.status !== 'unmatched') throw new DomainError('state', 'Ligne déjà rapprochée ou comptabilisée'); // [bumex-one]
   const bank = state.bankAccounts.find((b) => b.id === txn.bankAccountId)!;
   return audit(
     { ...state, bankTransactions: state.bankTransactions.map((t) => (t.id === txnId ? { ...t, status: 'matched' as const, journalEntryId: pay.journalEntryId } : t)), customerPayments: state.customerPayments.map((p) => (p.id === paymentId ? { ...p, bankTransactionId: txnId } : p)) },
     'reconciliation_match', txnId, 'I', `Rapprochée avec ${pay.number}`, bank.entityId,
   );
+}
+
+// [bumex-one] A statement line matched to what is already posted (asked on 2026-11-29): a supplier payment entered in
+// Fournisseurs › Règlements, a loan instalment paid in Banque › Emprunts. Each booked its own bank line; the statement
+// line takes that entry and nothing is posted again (assigning the line instead posted the operation twice).
+function outgoingLine(state: State, txnId: Id): BankTransaction {
+  const txn = state.bankTransactions.find((t) => t.id === txnId);
+  if (!txn) throw new DomainError('not_found', 'Ligne inconnue');
+  if (txn.status !== 'unmatched') throw new DomainError('state', 'Ligne déjà rapprochée ou comptabilisée');
+  if (!(txn.amount < 0)) throw new DomainError('state', "Seule une sortie se rapproche d'un règlement ou d'une échéance");
+  return txn;
+}
+const matched = (state: State, txn: BankTransaction, entryId: Id) => state.bankTransactions.map((t) => (t.id === txn.id ? { ...t, status: 'matched' as const, journalEntryId: entryId } : t));
+
+export function matchToSupplierPayment(state: State, txnId: Id, paymentId: Id): State {
+  const txn = outgoingLine(state, txnId);
+  const pay = state.supplierPayments.find((p) => p.id === paymentId);
+  if (!pay) throw new DomainError('not_found', 'Règlement fournisseur inconnu');
+  if (pay.bankAccountId !== txn.bankAccountId) throw new DomainError('bank', `Le règlement ${pay.number} a été payé sur un autre compte que celui de la ligne`);
+  if (Math.abs(pay.amount + txn.amount) > 0.004) throw new DomainError('amount', `Montants différents : la ligne fait ${r2(-txn.amount)}, le règlement ${pay.number} ${pay.amount}`);
+  if (!waiting(state, pay.journalEntryId)) throw new DomainError('state', `Le règlement ${pay.number} est déjà rapproché d'une ligne de relevé, ou son écriture n'est plus comptabilisée`);
+  const bank = state.bankAccounts.find((b) => b.id === txn.bankAccountId)!;
+  return audit({ ...state, bankTransactions: matched(state, txn, pay.journalEntryId!) }, 'reconciliation_match', txnId, 'I', `Rapprochée avec le règlement ${pay.number}`, bank.entityId);
+}
+
+export function matchToLoanPayment(state: State, txnId: Id, loanPaymentId: Id): State {
+  const txn = outgoingLine(state, txnId);
+  const pay = state.loanPayments.find((p) => p.id === loanPaymentId);
+  const loan = pay && state.loans.find((l) => l.id === pay.loanId);
+  if (!pay || !loan) throw new DomainError('not_found', 'Échéance inconnue');
+  if (pay.bankAccountId !== txn.bankAccountId) throw new DomainError('bank', `L'échéance ${pay.instalmentNo} de ${loan.reference} a été payée sur un autre compte que celui de la ligne`);
+  if (Math.abs(pay.total + txn.amount) > 0.004) throw new DomainError('amount', `Montants différents : la ligne fait ${r2(-txn.amount)}, l'échéance ${pay.instalmentNo} de ${loan.reference} ${pay.total}`);
+  if (!waiting(state, pay.journalEntryId)) throw new DomainError('state', `L'échéance ${pay.instalmentNo} de ${loan.reference} est déjà rapprochée d'une ligne de relevé, ou son écriture n'est plus comptabilisée`);
+  const bank = state.bankAccounts.find((b) => b.id === txn.bankAccountId)!;
+  return audit({ ...state, bankTransactions: matched(state, txn, pay.journalEntryId!) }, 'reconciliation_match', txnId, 'I', `Rapprochée avec l'échéance ${pay.instalmentNo} de ${loan.reference}`, bank.entityId);
+}
+
+// [bumex-one] Posting twice (2026-11-29): a line going out of an account, put to the account of a supplier (or with the
+// supplier as third party) or of a loan, while a payment of the same amount, posted on this account within a month,
+// waits for its statement line, is refused: the line is to be matched to it. Also paying a supplier invoice from a line.
+export function refusePostingTwice(state: State, txn: BankTransaction, splits: { accountId: Id; amount: number; supplierId?: Id }[]): void {
+  if (!(txn.amount < 0)) return;
+  const total = r2(-txn.amount);
+  const near = (date: ISODate) => Math.abs(daysBetween(date, txn.date)) <= POSTED_TWICE_DAYS;
+  const same = (a: number, s: { amount: number }) => Math.abs(a - s.amount) < 0.005 || Math.abs(a - total) < 0.005;
+  const sideAccounts = (entryId?: Id) => new Set((state.entries.find((e) => e.id === entryId)?.lines ?? []).filter((l) => !l.bankAccountId).map((l) => l.accountId));
+  for (const p of waitingSupplierPayments(state, txn.bankAccountId).filter((x) => near(x.date))) {
+    const accounts = sideAccounts(p.journalEntryId);
+    const hit = splits.some((s) => same(p.amount, s) && (s.supplierId ? s.supplierId === p.supplierId : accounts.has(s.accountId)));
+    if (hit) throw new DomainError('posted_twice', `Le règlement ${p.number} de ${state.suppliers.find((x) => x.id === p.supplierId)?.name ?? ''} (${p.amount}, ${p.date}) est déjà comptabilisé et attend sa ligne de relevé : rapprochez la ligne de ce règlement au lieu de le comptabiliser une seconde fois`);
+  }
+  for (const p of waitingLoanPayments(state, txn.bankAccountId).filter((x) => near(x.date) && Math.abs(x.total - total) < 0.005)) {
+    const accounts = sideAccounts(p.journalEntryId);
+    if (splits.some((s) => accounts.has(s.accountId))) {
+      const loan = state.loans.find((l) => l.id === p.loanId);
+      throw new DomainError('posted_twice', `L'échéance ${p.instalmentNo} de ${loan?.reference ?? ''} (${p.total}, ${p.date}) est déjà comptabilisée et attend sa ligne de relevé : rapprochez la ligne de cette échéance au lieu de la comptabiliser une seconde fois`);
+    }
+  }
 }
 
 // bank_fee.v1 / bank_interest.v1 — Dr expense (or Cr income) / Cr bank, from a recognition rule
@@ -250,8 +474,9 @@ export function unmatchStatementLine(state: State, txnId: Id, reason: string): S
   const lines = new Set([txnId]);
   const payment = s.customerPayments.find((p) => p.bankTransactionId === txnId || (txn.journalEntryId && p.journalEntryId === txn.journalEntryId));
   const supplierPayment = s.supplierPayments.find((p) => txn.journalEntryId && p.journalEntryId === txn.journalEntryId);
-  if (payment || supplierPayment) {
-    // the receipt or the supplier payment stays as a document; only its link to the line goes
+  const loanPayment = s.loanPayments.find((p) => txn.journalEntryId && p.journalEntryId === txn.journalEntryId); // [bumex-one] its entry was reversed, the instalment left paid
+  if (payment || supplierPayment || loanPayment) {
+    // the receipt, the supplier payment or the loan instalment stays as a document; only its link to the line goes
     if (payment) s = { ...s, customerPayments: s.customerPayments.map((p) => (p.id === payment.id ? { ...p, bankTransactionId: undefined } : p)) };
   } else {
     // what the line booked — its entry, a reclassification out of the suspense account, both entries of a transfer and
@@ -398,6 +623,7 @@ export function assignStatementLine(state: State, txnId: Id, splits: StatementSp
   }
   const split = r2(sum(clean.map((s) => s.amount)));
   if (Math.abs(split - total) > 0.004) throw new DomainError('amount', `La répartition (${split}) doit faire le montant de la ligne (${total})`);
+  refusePostingTwice(state, txn, clean); // [bumex-one] a supplier payment or a loan instalment already posted: match it
 
   const out = txn.amount < 0; // money out: the accounts are debited
   const parkedEntry = parked ? state.entries.find((e) => e.id === parked.entryId)! : undefined;
@@ -642,6 +868,17 @@ export function setBankAccountActive(state: State, id: Id, active: boolean): [St
   if (!active && state.loans.some((l) => l.bankAccountId === id && l.status === 'active')) throw new DomainError('in_use', 'Un emprunt actif est domicilié sur ce compte');
   const next = { ...b, active };
   return [audit({ ...state, bankAccounts: state.bankAccounts.map((x) => (x.id === id ? next : x)) }, 'bank_account', id, 'U', `Compte bancaire ${b.name} ${active ? 'réactivé' : 'désactivé'}`, b.entityId), next];
+}
+
+// [bumex-one] The entity's cash threshold (asked on 2026-11-29: it could be changed nowhere): below it the cash is in alert
+// (Banque › Comptes, the forecast's line, the floor's signal and alerts). A partner, the finance lead or the administrator.
+export function setCashThreshold(state: State, entityId: Id, amount: number): State {
+  requireRole(state, PARTNER_ROLES, 'de modifier le seuil de trésorerie');
+  const entity = state.entities.find((e) => e.id === entityId);
+  if (!entity) throw new DomainError('not_found', 'Entité inconnue');
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0 || amount > 1e15) throw new DomainError('threshold', 'Seuil de trésorerie : un montant positif ou nul');
+  const next = { ...entity, cashThreshold: r2(amount) };
+  return audit({ ...state, entities: state.entities.map((e) => (e.id === entityId ? next : e)) }, 'entity', entityId, 'U', `Seuil de trésorerie ${entity.cashThreshold} → ${next.cashThreshold} ${entity.functionalCurrency}`, entityId);
 }
 
 export function activeBankAccounts(state: State, entityId: Id): BankAccount[] {

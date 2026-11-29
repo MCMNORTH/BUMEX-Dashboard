@@ -7,6 +7,7 @@ import { MyDayButton } from '../one/MyDay'; // [bumex-one]
 import { useScreen } from '../one/screen'; // [mobile]
 import { useSay } from '../one/say';
 import { FloorLamps } from '../one/FloorLamps'; // [bumex-one] the lamps say what they are
+import { canOpenMyWork, useOneRole } from '../one/one-role'; // [bumex-one] My work is not a shareholder's (2026-11-29)
 // [bumex-one] bilingual: every text follows the person's language, say('français', 'English') (vanguard/one/say.ts, 2026-11-21)
 
 // The left rail: slim by default, expandable for labels. It routes to the existing modules and the new ones; the
@@ -26,6 +27,7 @@ export function useNavItems() {
   const toArchive = archiveQueue(state, entityId).length;
   const allowed = (r: string) => canOpenRoom(state, entityId, r);
   const atOverview = ui.room === 'overview' || !ui.room; // [bumex-one] the floor's overview (the pages only since 2026-11-28)
+  const myWork = canOpenMyWork(useOneRole()); // [bumex-one] BUMEX One's my-work route: a shareholder has none (one/one-role.ts)
   const modules: Item[] = entity.isHolding
     ? [{ id: 'penthouse', icon: 'penthouse', label: t('room_penthouse'), room: 'penthouse', off: !allowed('penthouse') }]
     : [
@@ -40,7 +42,7 @@ export function useNavItems() {
       ];
   // [bumex-one] the person's work together (asked on 2026-10-27): My day, My work, the tasks, the time, the archives
   const work: Item[] = [
-    { id: 'mywork', icon: 'mywork', label: t('nav_mywork'), room: 'mywork' },
+    ...(myWork ? [{ id: 'mywork', icon: 'mywork', label: t('nav_mywork'), room: 'mywork' } as Item] : []), // [bumex-one] not a shareholder's
     { id: 'tasks', icon: 'tasks', label: t('nav_tasks'), badge: ts.overdue, room: 'tasks' },
     { id: 'time', icon: 'clock', label: t('nav_time'), room: 'time' }, // [bumex-one] BUMEX One's timesheet (vanguard/one/Time.tsx)
     { id: 'archives', icon: 'archives', label: t('nav_archives'), badge: toArchive, room: 'archives', off: entity.isHolding || !allowed('archives') },

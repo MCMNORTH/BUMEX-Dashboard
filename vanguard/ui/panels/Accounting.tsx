@@ -3,7 +3,7 @@ import {
   createDraft, updateDraft, deleteDraft, postEntry, reverseEntry, checkPostable, verifyChain, journalEntries, generalLedger, trialBalance, setPeriodStatus, setFiscalYearClosed, createFiscalYear, addAccount, updateAccount, periodFor,
   CHART_TEMPLATES, CHART_COLUMNS, ACCOUNT_KIND_FR, applyChartTemplate, exportChartRows, validateChartImport, applyChartImport, accountBalance, findAccountByCode, chartView, JOURNAL_KINDS, addJournal, updateJournal, deleteJournal, journalUsage,
   thirdPartyRulesFor, setThirdPartyRules, collectiveFor, nextThirdPartyCode,
-  fxRate, parseAmount, fmt, r2, type State, type Id, type JournalEntry, type Currency, type Account, type DraftInput, type CoaTemplate, type ChartImportReport, type JournalKind, DomainError,
+  fxRate, parseAmount, fmt, r2, type State, type Id, type JournalEntry, type Currency, type Account, type DraftInput, type DraftLineInput, type CoaTemplate, type ChartImportReport, type JournalKind, DomainError,
 } from '@bumex/domain';
 import { useStore } from '../../store';
 import { FxRevaluationCard } from '../../one/FxRevaluation'; // [bumex-one] foreign currencies revalued at year end
@@ -24,8 +24,15 @@ const TEMPLATE_EN: Record<CoaTemplate, string> = { PCM: 'Mauritanian chart of ac
 
 type Tab = 'entry' | 'journals' | 'gl' | 'tb' | 'closing' | 'coa' | 'setup' | 'integrity';
 
-interface LineDraft { code: string; description: string; debit: string; credit: string; dim: string }
+// [bumex-one] dim: the customer, supplier or engagement the account requires; keep: a draft's other dimensions (tax code,
+// bank, asset, employee), carried through an edit unchanged (2026-11-28: editing a draft dropped them)
+interface LineDraft { code: string; description: string; debit: string; credit: string; dim: string; keep?: Partial<DraftLineInput> }
 const emptyLine = (): LineDraft => ({ code: '', description: '', debit: '', credit: '', dim: '' });
+const draftLine = (l: JournalEntry['lines'][number], code: string): LineDraft => ({
+  code, description: l.description, debit: l.debitTxn ? String(l.debitTxn) : '', credit: l.creditTxn ? String(l.creditTxn) : '',
+  dim: l.customerId ?? l.supplierId ?? l.engagementId ?? '',
+  keep: { engagementId: l.engagementId, taxCodeId: l.taxCodeId, bankAccountId: l.bankAccountId, assetId: l.assetId, employeeId: l.employeeId },
+});
 
 // "6310" and "631000" both resolve on a chart presented on six digits
 function accountOf(state: State, entityId: Id, code: string): Account | undefined {
@@ -77,30 +84,36 @@ function EntryForm({ entityId, editing, onDone }: { entityId: Id; editing: Id | 
   const journals = state.journals.filter((j) => j.entityId === entityId);
   const existing = editing ? state.entries.find((e) => e.id === editing) : undefined;
   const [date, setDate] = useState(existing?.date ?? state.today);
-  const [journalId, setJournalId] = useState(existing?.journalId ?? journals.find((j) => j.kind === 'misc')!.id);
+  const [journalId, setJournalId] = useState(existing?.journalId ?? journals.find((j) => j.kind === 'misc')?.id ?? journals[0]?.id ?? ''); // [bumex-one] no misc journal: the first one
   const [desc, setDesc] = useState(existing?.description ?? '');
   const [currency, setCurrency] = useState<Currency>(existing?.currency ?? entity.functionalCurrency);
   const [rate, setRate] = useState(existing ? String(existing.fxRate) : '1');
+  // [bumex-one] the rate comes from the table at the entry's date and follows the date until the person types one; none
+  // in the table leaves it empty and required (2026-11-28: it silently became 1)
+  const [rateTyped, setRateTyped] = useState(Boolean(existing));
+  const tableRate = (c: Currency, d: string) => { if (c === entity.functionalCurrency) return '1'; try { return String(fxRate(state, c, entity.functionalCurrency, d)); } catch { return ''; } };
   const [lines, setLines] = useState<LineDraft[]>(
     existing
-      ? existing.lines.map((l) => ({ code: state.accounts.find((a) => a.id === l.accountId)?.code ?? '', description: l.description, debit: l.debitTxn ? String(l.debitTxn) : '', credit: l.creditTxn ? String(l.creditTxn) : '', dim: l.customerId ?? l.supplierId ?? '' }))
+      ? existing.lines.map((l) => draftLine(l, state.accounts.find((a) => a.id === l.accountId)?.code ?? ''))
       : [emptyLine(), emptyLine()],
   );
   const [loadedFor, setLoadedFor] = useState(editing);
   if (loadedFor !== editing) {
     setLoadedFor(editing);
     if (existing) {
-      setDate(existing.date); setJournalId(existing.journalId); setDesc(existing.description); setCurrency(existing.currency); setRate(String(existing.fxRate));
-      setLines(existing.lines.map((l) => ({ code: state.accounts.find((a) => a.id === l.accountId)?.code ?? '', description: l.description, debit: l.debitTxn ? String(l.debitTxn) : '', credit: l.creditTxn ? String(l.creditTxn) : '', dim: l.customerId ?? l.supplierId ?? '' })));
+      setDate(existing.date); setJournalId(existing.journalId); setDesc(existing.description); setCurrency(existing.currency); setRate(String(existing.fxRate)); setRateTyped(true);
+      setLines(existing.lines.map((l) => draftLine(l, state.accounts.find((a) => a.id === l.accountId)?.code ?? '')));
     }
   }
   const focused = useRef(0);
   const accounts = state.accounts.filter((a) => a.entityId === entityId && a.isPostable && a.active).sort((a, b) => a.code.localeCompare(b.code));
   const customers = state.customers.filter((c) => c.entityId === entityId);
   const suppliers = state.suppliers.filter((s) => s.entityId === entityId);
+  const engagements = state.engagements.filter((g) => g.entityId === entityId); // [bumex-one] for the accounts that require one
 
   const setLine = (i: number, patch: Partial<LineDraft>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
-  const numRate = Number(rate.replace(',', '.')) || 1;
+  const numRate = currency === entity.functionalCurrency ? 1 : Number(rate.replace(',', '.'));
+  const rateMissing = currency !== entity.functionalCurrency && !(numRate > 0); // [bumex-one]
   const totals = useMemo(() => {
     const d = r2(lines.reduce((a, l) => a + (parseAmount(l.debit) ?? 0), 0));
     const c = r2(lines.reduce((a, l) => a + (parseAmount(l.credit) ?? 0), 0));
@@ -113,7 +126,7 @@ function EntryForm({ entityId, editing, onDone }: { entityId: Id; editing: Id | 
       .filter((l) => l.code.trim() && ((parseAmount(l.debit) ?? 0) > 0 || (parseAmount(l.credit) ?? 0) > 0))
       .map((l) => {
         const a = accountOf(state, entityId, l.code);
-        return { accountId: a?.id ?? l.code, description: l.description || desc, debitTxn: parseAmount(l.debit) ?? 0, creditTxn: parseAmount(l.credit) ?? 0, customerId: a?.requiresCustomer ? l.dim || undefined : undefined, supplierId: a?.requiresSupplier ? l.dim || undefined : undefined };
+        return { accountId: a?.id ?? l.code, description: l.description || desc, debitTxn: parseAmount(l.debit) ?? 0, creditTxn: parseAmount(l.credit) ?? 0, customerId: a?.requiresCustomer ? l.dim || undefined : undefined, supplierId: a?.requiresSupplier ? l.dim || undefined : undefined, engagementId: a?.requiresEngagement ? l.dim || undefined : l.keep?.engagementId, taxCodeId: l.keep?.taxCodeId, bankAccountId: l.keep?.bankAccountId, assetId: l.keep?.assetId, employeeId: l.keep?.employeeId };
       }),
   });
 
@@ -142,7 +155,9 @@ function EntryForm({ entityId, editing, onDone }: { entityId: Id; editing: Id | 
   }
 
   const resetForm = () => { setDesc(''); setLines([emptyLine(), emptyLine()]); setDate(state.today); onDone(); };
+  const rateWanted = say(`Saisissez le taux 1 ${currency} = ? ${entity.functionalCurrency} de cette écriture (aucun taux enregistré à cette date)`, `Enter this entry's rate 1 ${currency} = ? ${entity.functionalCurrency} (no rate on file for this date)`);
   const keep = () => {
+    if (rateMissing) { toast('error', rateWanted); return; } // [bumex-one] never saved at a rate of 1 by default
     const input = buildInput();
     const ok = editing ? apply((s) => updateDraft(s, editing, input), say('Brouillon mis à jour', 'Draft updated')) : apply((s) => createDraft(s, input), say('Brouillon enregistré', 'Draft saved'));
     if (ok) resetForm();
@@ -173,7 +188,7 @@ function EntryForm({ entityId, editing, onDone }: { entityId: Id; editing: Id | 
     else if (e.key === 'F2') { e.preventDefault(); balanceLine(focused.current); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); setLines((ls) => [...ls.slice(0, focused.current + 1), { ...ls[focused.current] }, ...ls.slice(focused.current + 1)]); }
   };
-  const canPost = checks.length === 0;
+  const canPost = checks.length === 0 && !rateMissing;
   return (
     <div className="cols">
       <WideNote />{/* [mobile] */}
@@ -184,15 +199,15 @@ function EntryForm({ entityId, editing, onDone }: { entityId: Id; editing: Id | 
             <span className="small muted">{periodInfo}</span>
           </div>
           <div className="grid4">
-            <Field label={say(`${t('date')} (toute période ouverte)`, `${t('date')} (any open period)`)}><input className="in mono" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+            <Field label={say(`${t('date')} (toute période ouverte)`, `${t('date')} (any open period)`)}><input className="in mono" type="date" value={date} onChange={(e) => { setDate(e.target.value); if (!rateTyped) setRate(tableRate(currency, e.target.value)); }} /></Field>
             <Field label={t('journal')}><Select recent="journals" className="in" value={journalId} onChange={(e) => setJournalId(e.target.value)}>{journals.map((j) => <option key={j.id} value={j.id}>{j.code} · {j.name}</option>)}</Select></Field>
             <Field label={t('label')}><input className="in" value={desc} onChange={(e) => setDesc(e.target.value)} placeholder={say('Pièce / référence', 'Document / reference')} /></Field>
             <Field label={`${t('currency')} · ${t('rate')}`}>
               <div style={{ display: 'flex', gap: 6 }}>
-                <Select className="in" style={{ width: 90 }} value={currency} onChange={(e) => { const c = e.target.value as Currency; setCurrency(c); try { setRate(String(c === entity.functionalCurrency ? 1 : fxRate(state, c, entity.functionalCurrency, date))); } catch { setRate('1'); } }}>
+                <Select className="in" style={{ width: 90 }} value={currency} onChange={(e) => { const c = e.target.value as Currency; setCurrency(c); setRate(tableRate(c, date)); setRateTyped(false); }}>
                   {['MRU', 'EUR', 'USD', 'MAD'].map((c) => <option key={c}>{c}</option>)}
                 </Select>
-                <input className="in num" value={rate} onChange={(e) => setRate(e.target.value)} disabled={currency === entity.functionalCurrency} />
+                <input className="in num" value={rate} onChange={(e) => { setRate(e.target.value); setRateTyped(true); }} disabled={currency === entity.functionalCurrency} placeholder={`1 ${currency} = … ${entity.functionalCurrency}`} aria-invalid={rateMissing} style={rateMissing ? { borderColor: 'var(--crit)' } : undefined} title={say('Pas de taux enregistré à cette date : saisissez celui de cette écriture', 'No rate on file for this date: enter this entry\'s rate')} />
               </div>
             </Field>
           </div>
@@ -206,13 +221,15 @@ function EntryForm({ entityId, editing, onDone }: { entityId: Id; editing: Id | 
                     <tr key={i} onFocus={() => (focused.current = i)}>
                       <td className="mono">{i + 1}</td>
                       <td><Suggest className="in mono" recent="account-codes" options={accounts.map((a) => ({ value: a.code, label: `${a.code} ${a.nameFr}` }))} value={l.code} onChange={(e) => setLine(i, { code: e.target.value })} aria-label={say(`Compte ligne ${i + 1}`, `Account, line ${i + 1}`)} placeholder={say('code ou nom', 'code or name')} /></td>
-                      <td className="muted small">{a ? a.nameFr + (a.requiresCustomer ? say(' · client requis', ' · customer required') : a.requiresSupplier ? say(' · fournisseur requis', ' · supplier required') : '') : l.code ? say('compte inconnu', 'unknown account') : ''}</td>
+                      <td className="muted small">{a ? a.nameFr + (a.requiresCustomer ? say(' · client requis', ' · customer required') : a.requiresSupplier ? say(' · fournisseur requis', ' · supplier required') : a.requiresEngagement ? say(' · mission requise', ' · engagement required') : '') : l.code ? say('compte inconnu', 'unknown account') : ''}</td>
                       <td><input className="in" value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} aria-label={say(`Libellé ligne ${i + 1}`, `Description, line ${i + 1}`)} /></td>
                       <td>
                         {a?.requiresCustomer ? (
                           <Select recent="customers" className="in" value={l.dim} onChange={(e) => setLine(i, { dim: e.target.value })} aria-label={say(`Client ligne ${i + 1}`, `Customer, line ${i + 1}`)}><option value="">{say('— client —', '— customer —')}</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
                         ) : a?.requiresSupplier ? (
                           <Select recent="suppliers" className="in" value={l.dim} onChange={(e) => setLine(i, { dim: e.target.value })} aria-label={say(`Fournisseur ligne ${i + 1}`, `Supplier, line ${i + 1}`)}><option value="">{say('— fournisseur —', '— supplier —')}</option>{suppliers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
+                        ) : a?.requiresEngagement ? ( // [bumex-one] an account that requires an engagement (2026-11-28)
+                          <Select recent="engagements" className="in" value={l.dim} onChange={(e) => setLine(i, { dim: e.target.value })} aria-label={say(`Mission ligne ${i + 1}`, `Engagement, line ${i + 1}`)}><option value="">{say('— mission —', '— engagement —')}</option>{engagements.map((g) => <option key={g.id} value={g.id}>{g.code} · {g.name}</option>)}</Select>
                         ) : (
                           <span className="muted small">—</span>
                         )}
@@ -238,12 +255,13 @@ function EntryForm({ entityId, editing, onDone }: { entityId: Id; editing: Id | 
               </tfoot>
             </table>
           </div>
-          {checks.length > 0 && totals.d + totals.c > 0 && <div className="banner warn">{checks.map((c) => say(c.message, englishMessage(c.message))).join(' · ')}</div>}
+          {rateMissing && <div className="banner warn">{rateWanted}</div>}{/* [bumex-one] */}
+          {checks.length > 0 && totals.d + totals.c > 0 && !rateMissing && <div className="banner warn">{checks.map((c) => say(c.message, englishMessage(c.message))).join(' · ')}</div>}
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 12, color: 'var(--muted)' }}>
             <span><kbd>Tab</kbd> {say('cellule suivante', 'next cell')}</span><span><kbd>Ctrl</kbd>+<kbd>D</kbd> {say('dupliquer la ligne', 'duplicate line')}</span><span><kbd>F2</kbd> {say('équilibrer sur la ligne', 'balance on this line')}</span><span><kbd>Ctrl</kbd>+<kbd>S</kbd> {say('brouillon', 'draft')}</span><span><kbd>Ctrl</kbd>+<kbd>{say('Entrée', 'Enter')}</kbd> {say('comptabiliser', 'post')}</span>
             <div className="actions" style={{ marginLeft: 'auto' }}>
               {editing && <button type="button" className="btn" onClick={resetForm}>{say('Annuler', 'Cancel')}</button>}
-              <button type="button" className="btn" onClick={keep}>{t('keep_draft')}</button>
+              <button type="button" className="btn" disabled={rateMissing} onClick={keep}>{t('keep_draft')}</button>
               <button type="button" className="btn primary" disabled={!canPost} onClick={post}>{t('post')}</button>
             </div>
           </div>
@@ -287,9 +305,16 @@ function Drafts({ entityId, onEdit }: { entityId: Id; onEdit: (id: Id) => void }
   );
 }
 
+// [bumex-one] when an entry was posted, at the reader's local time (kept in UTC), and by whom, by name (2026-11-28)
+const postedWhen = (iso: string, lang: 'fr' | 'en') => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso.slice(0, 16).replace('T', ' ') : d.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' });
+};
+
 function EntryRow({ e, expanded, onToggle }: { e: JournalEntry; expanded: boolean; onToggle: () => void }) {
   const { state, t, apply } = useStore();
   const say = useSay();
+  const poster = (x: JournalEntry) => x.postedByName ?? (x.postedBy === state.session.actorId ? state.session.actorName : x.postedBy ?? '—');
   const j = state.journals.find((x) => x.id === e.journalId);
   const total = r2(e.lines.reduce((a, l) => a + l.debit, 0));
   const chainOk = e.status === 'draft' ? null : verifyChain(state, e.entityId, e.journalId).find((c) => c.entryId === e.id)?.ok;
@@ -320,8 +345,8 @@ function EntryRow({ e, expanded, onToggle }: { e: JournalEntry; expanded: boolea
               </tbody>
             </table>
             <div className="actions" style={{ marginTop: 8 }}>
-              <span className="small muted" style={{ marginRight: 'auto' }}>{e.postedAt ? say(`Comptabilisée le ${e.postedAt.slice(0, 16).replace('T', ' ')} par ${e.postedBy} · hash ${e.hash?.slice(0, 12)}…`, `Posted on ${e.postedAt.slice(0, 16).replace('T', ' ')} by ${e.postedBy} · hash ${e.hash?.slice(0, 12)}…`) : say('Brouillon', 'Draft')}</span>
-              {e.status === 'posted' && <button className="btn sm" onClick={() => { void textAsk({ title: say('Extourner l\'écriture', 'Reverse the entry'), message: say('Une écriture inverse est passée à la date du jour.', 'An opposite entry is posted with today\'s date.'), label: say('Motif de l\'extourne', 'Reason for the reversal'), value: 'erreur de saisie', confirm: t('reverse') }).then((reason) => { if (reason !== null) apply((s) => reverseEntry(s, e.id, s.today, reason), say('Extournée', 'Reversed')); }); }}>{t('reverse')}</button>}
+              <span className="small muted" style={{ marginRight: 'auto' }}>{e.postedAt ? say(`Comptabilisée le ${postedWhen(e.postedAt, 'fr')} par ${poster(e)} · hash ${e.hash?.slice(0, 12)}…`, `Posted on ${postedWhen(e.postedAt, 'en')} by ${poster(e)} · hash ${e.hash?.slice(0, 12)}…`) : say('Brouillon', 'Draft')}</span>
+              {e.status === 'posted' && <button className="btn sm" onClick={() => { void textAsk({ title: say('Extourner l\'écriture', 'Reverse the entry'), message: e.sourceType && e.sourceType !== 'manual' && e.sourceType !== 'reversal' ? say(`Une écriture inverse est passée à la date du jour. Cette écriture vient d'un autre module (${e.sourceType}) : son document d'origine ne change pas.`, `An opposite entry is posted with today's date. This entry comes from another module (${e.sourceType}): its source document does not change.`) : say('Une écriture inverse est passée à la date du jour.', 'An opposite entry is posted with today\'s date.'), label: say('Motif de l\'extourne', 'Reason for the reversal'), value: 'erreur de saisie', confirm: t('reverse') }).then((reason) => { if (reason !== null) apply((s) => reverseEntry(s, e.id, s.today, reason, { fromJournals: true }), say('Extournée', 'Reversed')); }); }}>{t('reverse')}</button>}
             </div>
           </td>
         </tr>
@@ -414,8 +439,10 @@ function Closing({ entityId }: { entityId: Id }) {
   const { state, t, apply } = useStore();
   const say = useSay();
   const fys = state.fiscalYears.filter((f) => f.entityId === entityId).sort((a, b) => b.label.localeCompare(a.label));
-  const nextYear = Math.max(...fys.map((f) => Number(f.label))) + 1;
-  const prevYear = Math.min(...fys.map((f) => Number(f.label))) - 1;
+  // [bumex-one] an entity without a fiscal year gets the current one (2026-11-28: the buttons read "Infinity")
+  const thisYear = Number(state.today.slice(0, 4));
+  const nextYear = fys.length ? Math.max(...fys.map((f) => Number(f.label))) + 1 : thisYear;
+  const prevYear = fys.length ? Math.min(...fys.map((f) => Number(f.label))) - 1 : null;
   return (
     <div className="cols">
       <div className="grow">
@@ -466,7 +493,7 @@ function Closing({ entityId }: { entityId: Id }) {
         <div className="card">
           <h2>{say('Exercices', 'Fiscal years')}</h2>
           <div className="actions" style={{ justifyContent: 'flex-start' }}>
-            <button className="btn sm" onClick={() => apply((s) => createFiscalYear(s, entityId, prevYear), say(`Exercice ${prevYear} créé`, `Fiscal year ${prevYear} created`))}>{say('+ exercice', '+ fiscal year')} {prevYear}</button>
+            {prevYear !== null && <button className="btn sm" onClick={() => apply((s) => createFiscalYear(s, entityId, prevYear), say(`Exercice ${prevYear} créé`, `Fiscal year ${prevYear} created`))}>{say('+ exercice', '+ fiscal year')} {prevYear}</button>}
             <button className="btn sm" onClick={() => apply((s) => createFiscalYear(s, entityId, nextYear), say(`Exercice ${nextYear} créé`, `Fiscal year ${nextYear} created`))}>{say('+ exercice', '+ fiscal year')} {nextYear}</button>
           </div>
           {/* [bumex-one] a year opened too early: the last one, empty, by the administrator (Sidaty, 2026-11-23) */}

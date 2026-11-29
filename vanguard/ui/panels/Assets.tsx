@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   assetRegister, addAsset, updateAsset, depreciationSchedule, yearDepreciation, postDepreciation, addAssetCategory, updateAssetCategory, DECLINING_COEFFICIENT, isLandCategory,
   fmt, r2, parseAmount, type Id, type Asset, type DepreciationMethod,
+  disposeAsset, cancelDisposal, cancelDepreciation, disposalPreview, canPost, // [bumex-one] 0023
   favoritesFirst, // [bumex-one]
 } from '@bumex/domain';
 import { useStore } from '../../store';
@@ -9,6 +10,7 @@ import { Tabs, Field, Chip, D, Money, DeleteButton, downloadXlsx, entryRef } fro
 import { Select } from '../Select';
 import { useSay } from '../../one/say';
 import { PageRefresh } from '../../one/PageRefresh'; // [bumex-one] ↻ at the right of the header (2026-11-22)
+import { confirmAsk, textAsk } from '../../one/ask'; // [bumex-one] 0023: a disposal, a cancellation
 // [bumex-one] bilingual: every text follows the person's language, say('français', 'English') (vanguard/one/say.ts, 2026-11-21)
 
 type Tab = 'register' | 'new' | 'sheet' | 'yearend' | 'categories';
@@ -206,7 +208,7 @@ function Sheet({ entityId, assetId, onPick }: { entityId: Id; assetId: Id | null
               <Field label={say('Désignation', 'Name')} style={{ gridColumn: 'span 2' }}><input className="in" value={name} onChange={(e) => setName(e.target.value)} /></Field>
               <Field label={say('N° de série', 'Serial number')}><input className="in mono" value={serial} onChange={(e) => setSerial(e.target.value)} /></Field>
               <Field label={say('Localisation', 'Location')}><input className="in" value={location} onChange={(e) => setLocation(e.target.value)} /></Field>
-              <Field label={say('Statut', 'Status')}><Select className="in" value={status} onChange={(e) => setStatus(e.target.value as Asset['status'])}><option value="in_service">{say('En service', STATUS_EN.in_service)}</option><option value="wip">{say('En cours', STATUS_EN.wip)}</option><option value="disposed">{say('Cédé · sorti', STATUS_EN.disposed)}</option></Select></Field>
+              <Field label={say('Statut', 'Status')}><Select className="in" value={status} onChange={(e) => setStatus(e.target.value as Asset['status'])}><option value="in_service">{say('En service', STATUS_EN.in_service)}</option><option value="wip">{say('En cours', STATUS_EN.wip)}</option>{a.status === 'disposed' && <option value="disposed">{say('Cédé · sorti', STATUS_EN.disposed)}</option>}</Select></Field>
               <Field label={say(`Durée (mois)${locked && !land ? ' · figée (dotations comptabilisées)' : ''}`, `Useful life (months)${locked && !land ? ' · locked (charges posted)' : ''}`)}>{land ? <input className="in num" value={NA} disabled /> : <input className="in num" value={life} disabled={locked} onChange={(e) => setLife(e.target.value)} />}</Field>
               <Field label={say('Méthode', 'Method')}>{land ? <Select className="in" value="" disabled><option value="">{NA}</option></Select> : <Select className="in" value={method} disabled={locked} onChange={(e) => setMethod(e.target.value as DepreciationMethod)}><option value="linear">{say('Linéaire', 'Straight-line')}</option><option value="declining">{say('Dégressif', 'Declining balance')}</option></Select>}</Field>
               <Field label={say("Début d'amortissement", 'Depreciation start')}>{land ? <input className="in" value={NA} disabled /> : <input className="in mono" type="date" value={start} disabled={locked} onChange={(e) => setStart(e.target.value)} />}</Field>
@@ -239,6 +241,7 @@ function Sheet({ entityId, assetId, onPick }: { entityId: Id; assetId: Id | null
         </div>
       </div>
       <aside className="side">
+        <Disposal key={a.id} entityId={entityId} asset={a} />
         <div className="card">
           <h2>{say('Écritures liées', 'Linked journal entries')} · {entries.length}</h2>
           {entries.length === 0 && <div className="small muted">{say("Aucune écriture rattachée (bien repris en solde d'ouverture).", 'No linked journal entry (asset brought in through the opening balance).')}</div>}
@@ -250,6 +253,71 @@ function Sheet({ entityId, assetId, onPick }: { entityId: Id; assetId: Id | null
           ))}
         </div>
       </aside>
+    </div>
+  );
+}
+
+// [bumex-one] 0023 — an asset sold or scrapped: the year's depreciation up to the date, the asset and its depreciation
+// out, the price in (a bank account, or a receivable), the gain or the loss (engine disposeAsset). Cancelled: the
+// entry reversed, the asset back in service.
+function Disposal({ entityId, asset: a }: { entityId: Id; asset: Asset }) {
+  const { state, apply } = useStore();
+  const say = useSay();
+  const entity = state.entities.find((e) => e.id === entityId)!;
+  const banks = favoritesFirst(state.bankAccounts.filter((b) => b.entityId === entityId && b.active !== false && b.currency === entity.functionalCurrency));
+  const [date, setDate] = useState(state.today);
+  const [price, setPrice] = useState('');
+  const [into, setInto] = useState(banks[0]?.id ?? 'receivable');
+  const [reason, setReason] = useState('');
+  const done = state.assetDisposals.find((d) => d.assetId === a.id && d.status === 'posted');
+  if (done) {
+    const e = state.entries.find((x) => x.id === done.journalEntryId);
+    const gain = r2(done.proceeds - done.nbv);
+    const undo = () => { void textAsk({ title: say('Annuler la cession', 'Cancel the disposal'), message: say(`L'écriture ${entryRef(state, e)} est extournée à sa date et le bien revient en service.`, `Entry ${entryRef(state, e)} is reversed at its date and the asset goes back in service.`), label: say("Motif de l'annulation", 'Reason for the cancellation'), required: true, confirm: say('Annuler la cession', 'Cancel the disposal'), danger: true }).then((why) => { if (why) apply((s) => cancelDisposal(s, done.id, why), say('Cession annulée', 'Disposal cancelled')); }); };
+    return (
+      <div className="card">
+        <h2>{done.proceeds > 0 ? say('Cession', 'Disposal') : say('Mise au rebut', 'Scrapped')} · <D iso={done.date} /></h2>
+        <div className="kv">
+          <span className="k">{say('Prix de cession', 'Sale price')}</span><Money v={done.proceeds} />
+          <span className="k">{say('Encaissé sur', 'Received in')}</span><span>{done.proceeds > 0 ? (state.bankAccounts.find((b) => b.id === done.bankAccountId)?.name ?? say('à recevoir (créance sur cession)', 'receivable (amount due on disposal)')) : '—'}</span>
+          <span className="k">{say('Valeur nette comptable', 'Net book value')}</span><Money v={done.nbv} />
+          <span className="k">{gain >= 0 ? say('Plus-value', 'Gain') : say('Moins-value', 'Loss')}</span><Money v={Math.abs(gain)} />
+          <span className="k">{say('Écriture', 'Journal entry')}</span><span className="mono">{entryRef(state, e)}</span>
+          {done.reason && <><span className="k">{say('Motif', 'Reason')}</span><span>{done.reason}</span></>}
+        </div>
+        {canPost(state) && <button className="btn sm" style={{ marginTop: 10 }} onClick={undo}>{say('Annuler la cession', 'Cancel the disposal')}</button>}
+      </div>
+    );
+  }
+  if (a.status === 'disposed' || !canPost(state)) return null; // marked disposed before 0023: nothing posted, nothing to cancel
+  const proceeds = parseAmount(price) ?? 0;
+  let p: ReturnType<typeof disposalPreview> | null = null;
+  try { p = disposalPreview(state, a.id, date, proceeds); } catch { p = null; }
+  const scrap = proceeds <= 0;
+  const dispose = () => {
+    void confirmAsk({ title: scrap ? say(`Mettre ${a.code} au rebut`, `Scrap ${a.code}`) : say(`Céder ${a.code}`, `Dispose of ${a.code}`), message: say("L'écriture de sortie est comptabilisée et le bien quitte le registre en service.", 'The disposal entry is posted and the asset leaves the register of assets in service.'), confirm: scrap ? say('Mettre au rebut', 'Scrap') : say('Céder', 'Dispose'), danger: true }).then((ok) => {
+      if (ok) apply((s) => disposeAsset(s, { assetId: a.id, date, proceeds, bankAccountId: !scrap && into !== 'receivable' ? into : undefined, reason: reason || undefined }), scrap ? say('Bien mis au rebut', 'Asset scrapped') : say('Cession comptabilisée', 'Disposal posted'));
+    });
+  };
+  return (
+    <div className="card">
+      <h2>{say('Céder ou mettre au rebut', 'Dispose or scrap')}</h2>
+      <div className="grid2">
+        <Field label={say('Date de sortie', 'Disposal date')}><input className="in mono" type="date" value={date} max={state.today} min={a.acquisitionDate} onChange={(e) => setDate(e.target.value)} /></Field>
+        <Field label={say('Prix de cession (0 : rebut)', 'Sale price (0: scrapped)')}><input className="in num" inputMode="decimal" value={price} placeholder="0" onChange={(e) => setPrice(e.target.value)} /></Field>
+      </div>
+      {!scrap && <Field label={say('Encaissé sur', 'Received in')} style={{ marginTop: 8 }}><Select className="in" value={into} onChange={(e) => setInto(e.target.value)}>{banks.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}<option value="receivable">{say('À recevoir (créance sur cession)', 'To be received (amount due on disposal)')}</option></Select></Field>}
+      <Field label={say('Motif (facultatif)', 'Reason (optional)')} style={{ marginTop: 8 }}><input className="in" value={reason} onChange={(e) => setReason(e.target.value)} placeholder={say('Vendu à un salarié · hors d\'usage…', 'Sold to an employee · out of use…')} /></Field>
+      {p && (
+        <div className="kv" style={{ marginTop: 10 }}>
+          <span className="k">{say("Dotation de l'année jusqu'à la date", "This year's depreciation to the date")}</span><Money v={p.complement} />
+          <span className="k">{say('Amortissements cumulés', 'Accumulated depreciation')}</span><Money v={p.accumulated} />
+          <span className="k">{say('Valeur nette comptable', 'Net book value')}</span><Money v={p.nbv} />
+          <span className="k"><b>{p.gainLoss >= 0 ? say('Plus-value', 'Gain') : say('Moins-value', 'Loss')}</b></span><b><Money v={Math.abs(p.gainLoss)} /></b>
+        </div>
+      )}
+      <button className="btn primary" style={{ marginTop: 10, width: '100%', justifyContent: 'center' }} disabled={!p || !date} onClick={dispose}>{scrap ? say('Mettre au rebut', 'Scrap') : say('Céder', 'Dispose')}</button>
+      <div className="small muted" style={{ marginTop: 8 }}>{entity.coaTemplate === 'SYSCOHADA' ? say('Une écriture au journal des immobilisations : la dotation jusqu\'à la date, 28 D / 2 C pour sortir le bien, 81 valeur comptable D, 82 prix C.', 'One entry in the fixed asset journal: the depreciation to the date, 28 Dr / 2 Cr to take the asset out, 81 book value Dr, 82 price Cr.') : say('Une écriture au journal des immobilisations : la dotation jusqu\'à la date, 28 D / 2 C pour sortir le bien, le prix en banque D, la plus-value (84) C ou la moins-value (84) D.', 'One entry in the fixed asset journal: the depreciation to the date, 28 Dr / 2 Cr to take the asset out, the price to the bank Dr, the gain (84) Cr or the loss (84) Dr.')}</div>
     </div>
   );
 }
@@ -296,7 +364,13 @@ function YearEnd({ entityId, fiscalYearId, onOpen }: { entityId: Id; fiscalYearI
         {runs.length > 0 && (
           <div className="card">
             <h2>{say('Écritures de dotation', 'Depreciation entries')} {fy.label}</h2>
-            {runs.map((r) => { const e = state.entries.find((x) => x.id === r.journalEntryId); return <div key={r.id} className="small" style={{ padding: '4px 0', borderTop: '1px solid var(--line)' }}><span className="mono">{entryRef(state, e)}</span> · <D iso={r.date} /> · {fmt(r.total, 0)} · {r.lines.length} {say('biens', 'assets')}</div>; })}
+            {runs.map((r) => {
+              const e = state.entries.find((x) => x.id === r.journalEntryId);
+              // [bumex-one] 0023: a run cancelled stays listed; a disposal's run is cancelled with the disposal
+              const ofDisposal = state.assetDisposals.some((d) => d.runId === r.id);
+              const cancel = () => { void textAsk({ title: say('Annuler ces dotations', 'Cancel these depreciation charges'), message: say(`L'écriture ${entryRef(state, e)} est extournée à sa date ; les biens reprennent leur amortissement d'avant et l'exercice se comptabilise à nouveau.`, `Entry ${entryRef(state, e)} is reversed at its date; the assets go back to their earlier depreciation and the year can be posted again.`), label: say("Motif de l'annulation", 'Reason for the cancellation'), required: true, confirm: say('Annuler les dotations', 'Cancel the charges'), danger: true }).then((reason) => { if (reason) apply((s) => cancelDepreciation(s, r.id, reason), say('Dotations annulées', 'Depreciation charges cancelled')); }); };
+              return <div key={r.id} className="small" style={{ padding: '4px 0', borderTop: '1px solid var(--line)', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', opacity: r.status === 'cancelled' ? 0.6 : 1 }}><span><span className="mono">{entryRef(state, e)}</span> · <D iso={r.date} /> · {fmt(r.total, 0)} · {r.lines.length} {say('biens', 'assets')}{ofDisposal ? say(' · cession', ' · disposal') : ''}</span>{r.status === 'cancelled' ? <Chip kind="dim">{say('annulée', 'cancelled')}</Chip> : !ofDisposal && !fy.isClosed && canPost(state) && <button className="btn sm" style={{ marginLeft: 'auto' }} onClick={cancel}>{say('Annuler', 'Cancel')}</button>}</div>;
+            })}
           </div>
         )}
       </aside>

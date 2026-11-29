@@ -16,10 +16,10 @@ Seules les factures **comptabilisées** y figurent.
 
 ## Les relances
 
-![Les relances à faire](shot:sales-dunning)
+![Les relances : Envoyer par e-mail (1) et Noter comme envoyée (2)](shot:sales-dunning)
 
-1. Ouvrez **Clients › Relances**.
-2. Chaque facture en retard propose un **niveau** et un **modèle** :
+1. Ouvrez **Clients › Relances**. Chaque facture comptabilisée en retard de 15 jours ou plus est listée : client et e-mail de sa fiche, facture, reste dû, échéance, retard, **niveau**, dernière relance et **modèle**.
+2. Le niveau suit le retard, le même pour tous les étages :
 
 | Niveau | Retard | Modèle |
 |---|---|---|
@@ -27,10 +27,13 @@ Seules les factures **comptabilisées** y figurent.
 | 2 · Mise en demeure | 45 jours | Courrier signé associé |
 | 3 · Contentieux | 90 jours | Transfert BUMEX Avocats |
 
-3. Envoyez la relance au client vous-même (courriel, courrier), puis cliquez **Envoyer** pour l'enregistrer.
+3. **Envoyer par e-mail (1)** note la relance (niveau et date) et ouvre votre messagerie avec le message prêt, adressé à l'e-mail de la fiche client, dans la langue de la facture : numéro et date, échéance, jours de retard, reste dû et lien de la facture ; le ton se durcit aux niveaux 2 et 3. Vérifiez-le et envoyez-le.
+4. **Noter comme envoyée (2)** note une relance faite par courrier ou par téléphone, sans e-mail.
+
+Sans e-mail sur la fiche, **Envoyer par e-mail** est grisé : ajoutez-le dans [la fiche du client](doc:sales/customers). La facture affiche ensuite *· relance N* dans sa colonne Paiement.
 
 > [!warn] Attention
-> **Envoyer** n'envoie rien : il note la relance (son niveau et sa date) sur la facture, dont le statut de paiement affiche alors *· relance 1*. Chaque clic monte la facture d'un niveau : une facture très en retard reste dans la liste jusqu'à ce que son niveau rejoigne celui proposé.
+> L'e-mail part de votre messagerie, pas de Vanguard : la relance est notée dès le clic, même si le message n'est pas envoyé. Une facture de moins de 15 jours de retard, ou déjà soldée, ne se relance pas.
 
 ## Voir aussi
 

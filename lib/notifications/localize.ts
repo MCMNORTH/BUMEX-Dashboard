@@ -23,7 +23,16 @@ const TITLES: Record<string, string> = {
   "Project ownership updated": "Responsable de mission modifié",
   "Project status updated": "État de la mission modifié",
   "You were mentioned": "On vous a mentionné",
+  // the timesheet's (lib/timesheet/notices.ts)
+  "Timesheet submitted": "Feuille de temps envoyée",
+  "Timesheet approved": "Feuille de temps validée",
+  "Timesheet needs changes": "Feuille de temps à corriger",
+  "Timesheet reminder": "Rappel : feuille de temps",
+  "Timesheet correction reminder": "Rappel : feuille de temps à corriger",
 };
+
+// a week's Monday as the French write it (2026-11-23 → 23/11/2026)
+const frDay = (text: string) => (/^\d{4}-\d{2}-\d{2}$/.test(text) ? text.split("-").reverse().join("/") : text);
 
 // stages and statuses as the services write them into a sentence ("in progress", "on hold")
 const STATES: Record<string, string> = {
@@ -38,6 +47,16 @@ const THIS: Record<string, string> = {
 };
 
 const BODIES: Rule[] = [
+  // the timesheet's first: a reason given for a return is the reviewer's own words ("… moved to …")
+  [/^(.+) submitted the timesheet for the week of (.+?) for review\.$/, (m) => `${m[1]} a envoyé la feuille de temps de la semaine du ${frDay(m[2])} pour validation.`],
+  [/^(.+) submitted a weekly timesheet for review\.$/, (m) => `${m[1]} a envoyé une feuille de temps pour validation.`],
+  [/^Your timesheet for the week of (.+?) was approved\.$/, (m) => `Votre feuille de temps de la semaine du ${frDay(m[1])} a été validée.`],
+  [/^Your weekly timesheet was approved\.$/, () => "Votre feuille de temps a été validée."],
+  [/^Your approved timesheet for the week of (.+?) was reopened for changes: (.*)$/, (m) => `Votre feuille de temps validée de la semaine du ${frDay(m[1])} a été rouverte pour correction : ${m[2]}`],
+  [/^Your timesheet for the week of (.+?) was returned: (.*)$/, (m) => `Votre feuille de temps de la semaine du ${frDay(m[1])} vous a été retournée : ${m[2]}`],
+  [/^Your weekly timesheet was returned: (.*)$/, (m) => `Votre feuille de temps vous a été retournée : ${m[1]}`],
+  [/^Please correct and resubmit your timesheet for the week of (.+?)\.$/, (m) => `Merci de corriger et de renvoyer votre feuille de temps de la semaine du ${frDay(m[1])}.`],
+  [/^Please complete and submit your timesheet for the week of (.+?)\.$/, (m) => `Merci de compléter et d’envoyer votre feuille de temps de la semaine du ${frDay(m[1])}.`],
   [/^You are assigned the sub-task “(.+)” on (.+)\.$/, (m) => `La sous-tâche « ${m[1]} » vous est assignée sur ${m[2]}.`],
   [/^You were assigned to (.+)\.$/, (m) => `On vous a assigné ${m[1]}.`],
   [/^You are now assigned to (.+)\.$/, (m) => `On vous a assigné ${m[1]}.`],
@@ -60,6 +79,10 @@ const ENGLISH_STATES: Record<string, string> = { "in progress": "In progress", "
 /** A notification's title and text in the person's language. */
 export function localizeNotification(notification: { title: string; body: string }, locale: Locale): { title: string; body: string } {
   if (locale !== "fr") {
+    // the Monday reminder, written in French by the database (work.queue_weekly_timesheet_reminders)
+    const monday = notification.title === "Rappel : timesheet à envoyer"
+      && /^Votre timesheet de la semaine du (\S+) n’est pas soumise\. Merci de la compléter et de l’envoyer dans BUMEX\.$/.exec(notification.body);
+    if (monday) return { title: "Reminder: timesheet to send", body: `Your timesheet for the week of ${monday[1]} is not submitted. Please complete it and send it in BUMEX.` };
     // English as written, a status said as a label ("moved to in progress." → "moved to In progress.")
     const moved = /^(.+) moved to (.+)\.$/.exec(notification.body);
     const label = moved ? ENGLISH_STATES[moved[2].trim().toLowerCase()] : undefined;

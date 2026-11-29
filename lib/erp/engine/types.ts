@@ -82,6 +82,8 @@ export interface Entity {
   cashThreshold: number;
   settlementTolerance?: number; // [bumex-one] 0021: a difference up to this (functional) settles an invoice on its own
   preparerMayApprove?: boolean; // [bumex-one] 0021: who prepared a supplier invoice may approve it (one accountant)
+  approvalManager?: number; // [bumex-one] 0023: a supplier invoice from this (TTC, functional) waits for a manager (none: 100 000)
+  approvalPartner?: number; // [bumex-one] 0023: from this, for a partner (none: 500 000)
   floorOrder: number;
   isHolding: boolean;
   isTest?: boolean; // [bumex-one] the test floor (BUMEX Testing, the basement, 0011): left out of the group's figures
@@ -245,6 +247,7 @@ export interface JournalEntry {
   reversedById?: Id;
   postedAt?: string;
   postedBy?: string;
+  postedByName?: string; // [bumex-one] who posted it, by name (read with the entry, never written; 2026-11-28)
   prevHash?: string;
   hash?: string;
   createdBy: string;
@@ -414,6 +417,7 @@ export interface SupplierInvoice {
   expenseAccountId: Id;
   description: string;
   preparedBy: string;
+  preparedByName?: string; // [bumex-one] read only: who prepared it, by name (the database's)
   approverRole: Role | null;
   journalEntryId?: Id;
   paidAt?: ISODate;
@@ -642,6 +646,23 @@ export interface DepreciationRun {
   total: number;
   lines: { assetId: Id; amount: number }[];
   journalEntryId: Id;
+  status?: 'posted' | 'cancelled'; // [bumex-one] 0023: a run cancelled gives its amounts back (none: posted)
+}
+
+// [bumex-one] 0023: an asset sold or scrapped — the year's depreciation up to the date (its run), the asset and its
+// depreciation out of the books, the price in, the gain or the loss (asset_disposal.v1). Cancelled: entry reversed.
+export interface AssetDisposal {
+  id: Id;
+  entityId: Id;
+  assetId: Id;
+  date: ISODate;
+  proceeds: number; // 0: scrapped
+  bankAccountId?: Id; // where the price came in (none: a receivable, DISPOSAL_RECEIVABLE)
+  nbv: number; // net book value at the date, after the year's depreciation
+  journalEntryId: Id;
+  runId?: Id; // the year's depreciation up to the date
+  reason?: string;
+  status: 'posted' | 'cancelled';
 }
 
 // Human resources: the people of each entity, their pay and the rules that turn gross pay into entries.
@@ -703,7 +724,7 @@ export interface PayrollRun {
   entityId: Id;
   month: string; // YYYY-MM
   date: ISODate;
-  status: 'simulated' | 'posted';
+  status: 'simulated' | 'posted' | 'reversed'; // [bumex-one] 0023 reversed: cancelled, its entry reversed, the month posts again
   lines: PayrollLine[];
   totals: { gross: number; cnssEmployee: number; cnamEmployee: number; its: number; net: number; cnssEmployer: number; cnamEmployer: number; employerCost: number };
   journalEntryId?: Id;
@@ -772,6 +793,7 @@ export interface State {
   assetCategories: AssetCategory[];
   assets: Asset[];
   depreciationRuns: DepreciationRun[];
+  assetDisposals: AssetDisposal[]; // [bumex-one] 0023
   employees: Employee[];
   payrollRules: PayrollRules[];
   payrollRuns: PayrollRun[];

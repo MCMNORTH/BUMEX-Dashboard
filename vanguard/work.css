@@ -105,6 +105,10 @@
 .vanguard .ficon.img { background: var(--brand-tint); }
 .vanguard .tk-drop { width: 100%; padding: 16px; border: 1.5px dashed var(--border); border-radius: var(--r); background: var(--paper); color: var(--muted); cursor: pointer; font: inherit; font-size: 13px; }
 .vanguard .tk-drop:hover { border-color: var(--blue); color: var(--brand-fg); }
+/* files dragged over a ticket's attachments (Ticket.tsx) */
+.vanguard .tk-drop.over { border-color: var(--brand-stroke, var(--blue)); background: var(--brand-tint, var(--blue-pale)); color: var(--brand-fg); text-align: center; }
+.vanguard div.tk-drop.over { margin-top: 6px; }
+.vanguard .tk-attach.drop-over { border-radius: var(--r); box-shadow: inset 0 0 0 1.5px var(--brand-stroke, var(--blue)); }
 .vanguard .tk-rows { display: flex; flex-direction: column; }
 .vanguard .tk-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
 .vanguard .tk-mini { width: 150px; height: 28px; }
@@ -892,7 +896,8 @@
 .vanguard .mw-more { align-self: flex-start; padding: 6px 4px 0; }
 .vanguard .mw-clip { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
 .vanguard .mw-counts { white-space: nowrap; }
-.vanguard .mw-parent { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vanguard .mw-subcol { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+.vanguard .mw-parent { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .vanguard .mw-note summary { cursor: pointer; padding: 2px 0; }
 .vanguard .mw-note p { margin: 6px 0 0; }
 @media (max-width: 640px) {

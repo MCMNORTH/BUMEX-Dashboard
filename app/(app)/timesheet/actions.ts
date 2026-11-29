@@ -2,6 +2,8 @@
 
 import { requireCurrentEntityContext, requireTimeEntityContext } from "@/lib/entities/scope";
 import { createScopedNotifications } from "@/lib/notifications/service";
+import { timeTab } from "@/lib/timesheet/link";
+import { timesheetNotice } from "@/lib/timesheet/notices";
 import { TIMESHEET_PROJECTS_SQL } from "@/lib/timesheet/service";
 import { addDays, validateTimeInput, weekBounds } from "@/lib/timesheet/validation";
 import { asPerson, select, selectOne, type Tx } from "@/lib/work/db";
@@ -144,11 +146,14 @@ export async function submitTimesheetWeekAction(week: string): Promise<{ success
   if (!bounds || bounds.start > today) return { error: "invalid" };
   try {
     const outcome = await asPerson(async (tx) => {
+      // the week as the person's sheet shows it: their lines on every floor's missions (0015), the test floor's apart
+      // (0011). A week is the person's, whatever the floor: sent, it locks every one of them (erp.time_entry_guard), and
+      // it is kept in their entity, whose managers review it (work.timesheet_week.entity_id).
       const [{ n }] = await select<{ n: number }>(
         tx,
         `select count(*)::int as n from erp.time_entry t join erp.entity x on x.id = t.entity_id
-          where t.user_id = $1 and x.code = $2 and t.work_date >= $3::date and t.work_date < $4::date`,
-        [auth.user.id, entityCode, bounds.start, bounds.end],
+          where t.user_id = $1 and not x.is_test and t.work_date >= $2::date and t.work_date < $3::date`,
+        [auth.user.id, bounds.start, bounds.end],
       );
       const current = await selectOne<{ status: string }>(tx, "select status from work.timesheet_week where user_id = $1 and week_start = $2::date", [auth.user.id, bounds.start]);
       if (!n) return "empty" as const;
@@ -170,13 +175,13 @@ export async function submitTimesheetWeekAction(week: string): Promise<{ success
     });
     if (outcome === "empty" || outcome === "approved") return { error: outcome };
     if (outcome === "unchanged") return { success: true };
+    // the reviewers' notification opens the review on that week, the person's lines open (lib/timesheet/link.ts)
     await createScopedNotifications({
       userIds: outcome.reviewers,
       type: "status_change",
-      title: "Timesheet submitted",
-      body: `${auth.profile.full_name} submitted a weekly timesheet for review.`,
+      ...timesheetNotice.submitted(auth.profile.full_name, bounds.start),
       entityType: "timesheet",
-      entityId: auth.user.id,
+      entityId: timeTab("team", bounds.start, auth.user.id),
       skipUserId: auth.user.id,
     }).catch(() => console.error("[timesheet:submit-notification] failed"));
     return { success: true };
@@ -196,74 +201,98 @@ const reviewable = (role: string, entityCode: string, userIds: string[]) =>
     ),
   );
 
-async function review(userIds: string[], week: string, change: { status: "approved" | "returned"; note?: string }) {
+// What a review says back (asked on 2026-11-29: the screen said "approved", "returned" or "sent" whatever happened).
+// forbidden: not a reviewer, or not of these people; invalid: no week, or only one's own.
+export type ReviewError = "invalid" | "forbidden" | "unavailable";
+export type ApproveResult = { success: true; approved: number; asked: number } | { error: ReviewError };
+// reopened: the week had been approved; not_returnable: neither sent nor approved (any more)
+export type ReturnResult = { success: true; reopened: boolean } | { error: ReviewError | "reason" | "not_returnable" };
+// already: reminded today (one reminder per person, week and day, whoever sends it); sent: the week is sent or approved
+export type RemindResult = { success: true } | { error: ReviewError | "already" | "sent" };
+
+type Reviewed = { error: ReviewError } | { done: { user_id: string; reopened: boolean }[]; asked: number; actor: string; week: string };
+
+async function review(userIds: string[], week: string, change: { status: "approved" | "returned"; note?: string }): Promise<Reviewed> {
   const { auth, entityCode } = await requireCurrentEntityContext();
+  if (auth.role !== "admin" && auth.role !== "manager") return { error: "forbidden" };
   const bounds = weekBounds(week);
   // nobody reviews their own week (the database refuses it too: work.timesheet_week's policy)
-  const ids = [...new Set(userIds)].filter((id) => id && id !== auth.user.id).slice(0, 500);
-  if (!bounds || !ids.length || (auth.role !== "admin" && auth.role !== "manager")) return { auth, done: [] as string[] };
-  const allowed = (await reviewable(auth.role, entityCode, ids)).map((p) => p.id);
-  if (!allowed.length) return { auth, done: [] };
-  const done = await asPerson((tx) =>
-    select<{ user_id: string }>(
-      tx,
-      `update work.timesheet_week set status = $3, reviewed_at = now(), reviewed_by = $4, review_note = $5
-        where user_id = any($1::text[]) and week_start = $2::date and status = 'submitted' returning user_id`,
-      [allowed, bounds.start, change.status, auth.user.id, change.note ?? null],
-    ),
-  ).catch((error) => {
+  const ids = [...new Set(Array.isArray(userIds) ? userIds.map(String) : [])].filter((id) => id && id !== auth.user.id).slice(0, 500);
+  if (!bounds || !ids.length) return { error: "invalid" };
+  try {
+    const allowed = (await reviewable(auth.role, entityCode, ids)).map((p) => p.id);
+    if (!allowed.length) return { error: "forbidden" };
+    // approving takes a sent week; returning a sent one, or an approved one, reopened for changes (asked on 2026-11-29:
+    // the review offered it): its history keeps both steps (work.record_week_event) and its lines open again
+    const from = change.status === "approved" ? ["submitted"] : ["submitted", "approved"];
+    const done = await asPerson((tx) =>
+      select<{ user_id: string; reopened: boolean }>(
+        tx,
+        `update work.timesheet_week w set status = $3, reviewed_at = now(), reviewed_by = $4, review_note = $5
+           from (select user_id, status from work.timesheet_week where user_id = any($1::text[]) and week_start = $2::date) prev
+          where w.user_id = prev.user_id and w.week_start = $2::date and w.status = any($6::text[])
+          returning w.user_id, prev.status = 'approved' as reopened`,
+        [allowed, bounds.start, change.status, auth.user.id, change.note ?? null, from],
+      ),
+    );
+    return { done, asked: ids.length, actor: auth.user.id, week: bounds.start };
+  } catch (error) {
     console.error(`[timesheet:${change.status}]`, guardError(error));
-    return [];
-  });
-  return { auth, done: done.map((row) => row.user_id), bounds };
-}
-
-export async function approveTimesheetWeekAction(userId: string, week: string): Promise<void> {
-  await approveTimesheetWeeksAction([userId], week);
-}
-
-export async function approveTimesheetWeeksAction(userIds: string[], week: string): Promise<void> {
-  const { auth, done } = await review(userIds, week, { status: "approved" });
-  await Promise.all(done.map((userId) =>
-    createScopedNotifications({ userIds: [userId], type: "status_change", title: "Timesheet approved", body: "Your weekly timesheet was approved.", entityType: "timesheet", entityId: userId, skipUserId: auth.user.id })
-      .catch(() => console.error("[timesheet:approve-notification] failed"))));
-}
-
-export async function returnTimesheetWeekAction(userId: string, week: string, formData: FormData): Promise<void> {
-  const reason = String(formData.get("reason") ?? "").trim().replace(/\s+/g, " ");
-  if (reason.length < 3 || reason.length > 500) return;
-  const { auth, done } = await review([userId], week, { status: "returned", note: reason });
-  if (done.length) {
-    await createScopedNotifications({ userIds: [userId], type: "status_change", title: "Timesheet needs changes", body: `Your weekly timesheet was returned: ${reason}`, entityType: "timesheet", entityId: userId, skipUserId: auth.user.id })
-      .catch(() => console.error("[timesheet:return-notification] failed"));
+    return { error: "unavailable" };
   }
 }
 
-export async function remindTimesheetWeekAction(userId: string, week: string): Promise<void> {
+export async function approveTimesheetWeekAction(userId: string, week: string): Promise<ApproveResult> {
+  return approveTimesheetWeeksAction([userId], week);
+}
+
+export async function approveTimesheetWeeksAction(userIds: string[], week: string): Promise<ApproveResult> {
+  const reviewed = await review(userIds, week, { status: "approved" });
+  if ("error" in reviewed) return reviewed;
+  // the person's notification opens their sheet on that week
+  await Promise.all(reviewed.done.map(({ user_id }) =>
+    createScopedNotifications({ userIds: [user_id], type: "status_change", ...timesheetNotice.approved(reviewed.week), entityType: "timesheet", entityId: timeTab("mine", reviewed.week), skipUserId: reviewed.actor })
+      .catch(() => console.error("[timesheet:approve-notification] failed"))));
+  return { success: true, approved: reviewed.done.length, asked: reviewed.asked };
+}
+
+export async function returnTimesheetWeekAction(userId: string, week: string, formData: FormData): Promise<ReturnResult> {
+  const reason = String(formData.get("reason") ?? "").trim().replace(/\s+/g, " ");
+  if (reason.length < 3 || reason.length > 500) return { error: "reason" };
+  const reviewed = await review([userId], week, { status: "returned", note: reason });
+  if ("error" in reviewed) return reviewed;
+  const [done] = reviewed.done;
+  if (!done) return { error: "not_returnable" };
+  await createScopedNotifications({ userIds: [done.user_id], type: "status_change", ...timesheetNotice.returned(reviewed.week, reason, done.reopened), entityType: "timesheet", entityId: timeTab("mine", reviewed.week), skipUserId: reviewed.actor })
+    .catch(() => console.error("[timesheet:return-notification] failed"));
+  return { success: true, reopened: done.reopened };
+}
+
+export async function remindTimesheetWeekAction(userId: string, week: string): Promise<RemindResult> {
   const { auth, entityCode } = await requireCurrentEntityContext();
+  if (auth.role !== "admin" && auth.role !== "manager") return { error: "forbidden" };
   const bounds = weekBounds(week);
-  if (!bounds || userId === auth.user.id || (auth.role !== "admin" && auth.role !== "manager")) return;
-  const [person] = await reviewable(auth.role, entityCode, [userId]);
-  if (!person) return;
-  const status = await asPerson(async (tx) => {
-    const week = await selectOne<{ status: string }>(tx, "select status from work.timesheet_week where user_id = $1 and week_start = $2::date", [userId, bounds.start]);
-    if (week?.status === "submitted" || week?.status === "approved") return null;
-    // one reminder per person, week and day
-    const sent = await tx.run(
-      `insert into work.timesheet_reminder (user_id, week_start, entity_id, sent_by)
-       values ($1, $2::date, (select id from erp.entity where code = $3), $4) on conflict do nothing`,
-      [userId, bounds.start, person.entity_code, auth.user.id],
-    );
-    return sent ? (week?.status ?? "open") : null;
-  }).catch((error) => {
+  if (!bounds || !userId || userId === auth.user.id) return { error: "invalid" };
+  try {
+    const [person] = await reviewable(auth.role, entityCode, [userId]);
+    if (!person) return { error: "forbidden" };
+    const outcome = await asPerson(async (tx) => {
+      const current = await selectOne<{ status: string }>(tx, "select status from work.timesheet_week where user_id = $1 and week_start = $2::date", [userId, bounds.start]);
+      if (current?.status === "submitted" || current?.status === "approved") return "sent" as const;
+      // one reminder per person, week and day, whoever sends it (work.timesheet_reminder's key)
+      const sent = await tx.run(
+        `insert into work.timesheet_reminder (user_id, week_start, entity_id, sent_by)
+         values ($1, $2::date, (select id from erp.entity where code = $3), $4) on conflict do nothing`,
+        [userId, bounds.start, person.entity_code, auth.user.id],
+      );
+      return sent ? (current?.status === "returned" ? "returned" as const : "open" as const) : "already" as const;
+    });
+    if (outcome === "sent" || outcome === "already") return { error: outcome };
+    await createScopedNotifications({ userIds: [userId], type: "deadline", ...timesheetNotice.reminder(bounds.start, outcome === "returned"), entityType: "timesheet", entityId: timeTab("mine", bounds.start), skipUserId: auth.user.id })
+      .catch(() => console.error("[timesheet:reminder-notification] failed"));
+    return { success: true };
+  } catch (error) {
     console.error("[timesheet:reminder]", guardError(error));
-    return null;
-  });
-  if (!status) return;
-  const title = status === "returned" ? "Timesheet correction reminder" : "Timesheet reminder";
-  const body = status === "returned"
-    ? `Please correct and resubmit your timesheet for the week of ${bounds.start}.`
-    : `Please complete and submit your timesheet for the week of ${bounds.start}.`;
-  await createScopedNotifications({ userIds: [userId], type: "deadline", title, body, entityType: "timesheet", entityId: userId, skipUserId: auth.user.id })
-    .catch(() => console.error("[timesheet:reminder-notification] failed"));
+    return { error: "unavailable" };
+  }
 }

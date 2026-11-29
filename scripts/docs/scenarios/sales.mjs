@@ -113,9 +113,18 @@ export const sales = [
     ready: "document.querySelector('tbody tr')",
     act: async (s) => {
       await s.click(rowButton(s, "WHT 7", "Avoir", "Credit note"));
-      await s.wait("document.querySelector('form.modal.ask')");
+      await s.wait("document.querySelector('.ts-modal')");
+      // a partial credit note: a trade discount on the invoice's lines
+      await s.type({ within: { within: ".ts-modal", sel: ".field", text: s.say("Montant HT", "Amount excl. tax") }, sel: "input" }, "50000");
+      await s.type({ within: { within: ".ts-modal", sel: ".field", text: s.say("Motif", "reason") }, sel: "input" }, s.say("Remise commerciale accordée", "Trade discount granted"));
     },
-    clip: { target: "form.modal.ask", pad: 24 },
+    clip: { target: ".ts-modal", pad: 16 },
+  },
+  {
+    id: "sales-credit-list",
+    view: "wide",
+    go: "/vanguard?room=clients&tab=credits",
+    ready: "document.querySelector('.sheet-body tbody tr')",
   },
   {
     id: "sales-credit-settled",
@@ -159,7 +168,7 @@ export const sales = [
     view: "wide",
     go: "/vanguard?room=clients&tab=dunning",
     ready: "document.querySelector('tbody tr')",
-    marks: (s) => [{ sel: "tbody button", text: s.say("Envoyer", "Send") }],
+    marks: (s) => [{ sel: "tbody button", text: s.say("Envoyer par e-mail", "Send by email"), n: 1 }, { sel: "tbody button", text: s.say("Noter comme envoyée", "Record as sent"), n: 2 }],
   },
   // 6.8 withholding suffered
   {

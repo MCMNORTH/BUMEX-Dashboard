@@ -26,6 +26,9 @@ export const vanguardCommands = {
   bookByRule: engine.bookByRule,
   bookToSuspense: engine.bookToSuspense,
   bookTransfer: engine.bookTransfer,
+  cancelDepreciation: engine.cancelDepreciation, // [bumex-one] 0023
+  cancelDisposal: engine.cancelDisposal,
+  cancelPayroll: engine.cancelPayroll,
   completeTask: engine.completeTask,
   createCreditNote: engine.createCreditNote,
   createDraft: engine.createDraft,
@@ -39,11 +42,15 @@ export const vanguardCommands = {
   deleteFxRate: engine.deleteFxRate,
   deleteJournal: engine.deleteJournal,
   destroyArchive: engine.destroyArchive,
+  disposeAsset: engine.disposeAsset,
   importFxRates: engine.importFxRates,
   importStatement: engine.importStatement,
   keepDifferenceOpen: engine.keepDifferenceOpen,
   letterPayment: engine.letterPayment,
   matchToPayment: engine.matchToPayment,
+  matchToSupplierPayment: engine.matchToSupplierPayment, // [bumex-one] treasury fixes (2026-11-29)
+  matchToLoanPayment: engine.matchToLoanPayment,
+  setCashThreshold: engine.setCashThreshold,
   payInstalment: engine.payInstalment,
   paySupplierInvoice: engine.paySupplierInvoice,
   postDepreciation: engine.postDepreciation,
@@ -113,8 +120,10 @@ export const commandModules: Record<VanguardCommand, engine.ModuleKey | null> = 
   // [bumex-one] Sidaty's corrections (2026-11-23): lettering, small differences, un-matching, management rules and accounts
   letterPayment: "clients", unletterAllocation: "clients", settleInvoiceDifference: "clients", settleOverpayment: "clients", keepDifferenceOpen: "clients",
   unmatchStatementLine: "bank", setAccountingOptions: "accounting", setAccountMapping: "accounting",
+  matchToSupplierPayment: "bank", matchToLoanPayment: "bank", setCashThreshold: "bank", // [bumex-one] treasury fixes (2026-11-29)
   addAsset: "assets", updateAsset: "assets", addAssetCategory: "assets", updateAssetCategory: "assets", postDepreciation: "assets",
-  addEmployee: "hr", updateEmployee: "hr", setPayrollRules: "hr", postPayroll: "hr",
+  disposeAsset: "assets", cancelDisposal: "assets", cancelDepreciation: "assets", // [bumex-one] 0023
+  addEmployee: "hr", updateEmployee: "hr", setPayrollRules: "hr", postPayroll: "hr", cancelPayroll: "hr",
   assign: "missions", updateAssignment: "missions", removeAssignment: "missions",
   createTask: "tasks", startTask: "tasks", completeTask: "tasks", reopenTask: "tasks",
   archiveEngagement: "archives", retrieveArchive: "archives", returnArchive: "archives", destroyArchive: "archives",

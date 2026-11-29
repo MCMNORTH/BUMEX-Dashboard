@@ -67,11 +67,12 @@ const entities: Writer<Entity> = {
       `update erp.entity set name = $2, nif = $3, address_lines = $4, cash_threshold = $5, account_code_length = $6,
               coa_template = $7::erp.coa_template, fx_method = $8::erp.fx_method,
               phone = $9, fax = $10, email = $11, web = $12, capital_amount = $13, capital_currency = $14, logo_url = $15,
-              settlement_tolerance = $16, preparer_may_approve = $17
+              settlement_tolerance = $16, preparer_may_approve = $17,
+              approval_manager_threshold = $18, approval_partner_threshold = $19
         where id = $1 and erp.can_see_entity(id) returning id`,
       [after.id, after.name, nil(after.nif), nil(after.address), after.cashThreshold, after.accountCodeLength ?? 6, after.coaTemplate, after.fxMethod,
         nil(after.phone), nil(after.fax), nil(after.email), nil(after.web), nil(after.capitalAmount), nil(after.capitalCurrency), nil(after.logoUrl),
-        after.settlementTolerance ?? 500, after.preparerMayApprove ?? false],
+        after.settlementTolerance ?? 500, after.preparerMayApprove ?? false, after.approvalManager ?? 100000, after.approvalPartner ?? 500000],
     );
     if (!updated.length) throw new VanguardSaveError("Entité non autorisée.");
     const rules = after.thirdPartyRules;
@@ -309,6 +310,7 @@ const writers = [
     ["loanPayments", table("loanPayments")],
     ["assets", table("assets")],
     ["depreciationRuns", table("depreciationRuns")],
+    ["assetDisposals", table("assetDisposals")], // 0023: after the entry, the asset and the year's run
     ["payrollRuns", table("payrollRuns")],
     ["assignments", table("assignments")],
     ["archives", table("archives")],

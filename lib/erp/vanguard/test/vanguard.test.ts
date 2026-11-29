@@ -21,7 +21,7 @@ import { ReplayError } from "@/lib/erp/vanguard/replay";
 import { applyVanguardChange, saveVanguardChange } from "@/lib/erp/vanguard/save";
 import { visibleState } from "@/lib/erp/vanguard/visible";
 import { mergeWork } from "@/lib/erp/vanguard/work-merge";
-import { readInvoiceByLink } from "@/lib/erp/invoice-link";
+import { readInvoiceByLink, readInvoiceLink } from "@/lib/erp/invoice-link";
 import { storedAccess } from "@/lib/erp/permissions";
 import type { BumexEntityCode } from "@/types/entity";
 import type { ErpAccess, ErpEntityModules, ErpModuleKey, ErpRole } from "@/types/erp";
@@ -424,10 +424,11 @@ describe("the modules", () => {
     expect(await asSystem(() => tx.query("select 1 from erp.sales_invoice_line where invoice_id = $1", [draftId]))).toHaveLength(0);
 
     // the WHT per line (0019): kept on each line, the invoice's the total of the lines bearing it, on its public page too
-    const mixed = await change("aicha", (s) => domain.createInvoice(s, { entityId: audit, customerId: customer, date: "2026-05-31", currency: "MRU", withholdingCodeId: null, lines: [
+    // (validated: a draft's page is not served, 2026-11-29)
+    const mixed = await change("aicha", (s) => { const [s1, inv] = domain.createInvoice(s, { entityId: audit, customerId: customer, date: "2026-05-31", currency: "MRU", withholdingCodeId: null, lines: [
       { description: "Mission", quantity: 1, unitPrice: 100000, serviceCategory: "AUDIT", withholdingCodeId: ras7 },
       { description: "Débours", quantity: 1, unitPrice: 20000, serviceCategory: "AUDIT", withholdingCodeId: null },
-    ] }));
+    ] }); return domain.validateInvoice(s1, inv.id); });
     const mixedInv = mixed.state.salesInvoices.find((i) => i.id === mixed.browser[1].id)!;
     expect(mixedInv).toMatchObject({ withholdingAmount: 7000, withholdingCodeId: ras7 });
     expect(mixedInv.lines.map((l) => [l.withholdingCodeId ?? null, l.withholdingRate])).toEqual([[ras7, 0.07], [null, 0]]);
@@ -539,6 +540,50 @@ describe("the modules", () => {
     const fy = opened.state.fiscalYears.find((f) => f.entityId === audit && f.label === "2027")!;
     await change("adm", (s) => domain.requestDeletion(s, { table: "fiscal_year", rowId: fy.id, label: "2027", reason: "créé trop tôt", entityId: audit }).state);
     expect(await asSystem(() => tx.query("select 1 from erp.fiscal_year where id = $1 union all select 1 from erp.period where fiscal_year_id = $1", [fy.id]))).toHaveLength(0);
+  });
+
+  it("sales fixes (2026-11-29): a partial credit note beyond what is still owed, a reminder at the lateness's level, a customer deactivated, the invoice link of a draft, a credited invoice, an expired one", async () => {
+    const exo = (s: State) => s.taxCodes.find((t) => t.entityId === audit && t.code === "EXO")!.id;
+    const made = await change("aicha", (s) => { const [s1, inv] = domain.createInvoice(s, { entityId: audit, customerId: customer, date: "2026-06-09", currency: "MRU", lines: [{ description: "Mission", quantity: 2, unitPrice: 500, serviceCategory: "AUDIT", taxCodeId: exo(s) }] }); return domain.postInvoice(s1, inv.id); });
+    const a = made.browser[1].id as string;
+    const paid = await change("aicha", (s) => domain.recordPayment(s, { entityId: audit, customerId: customer, date: "2026-06-10", currency: "MRU", amountTxn: 600, bankAccountId: bank, invoiceId: a }));
+    const pay = paid.browser[1].id as string;
+    const remainder = (s: State) => domain.paymentRemainder(s, s.customerPayments.find((p) => p.id === pay)!);
+    // 700 credited on an invoice of 1 000 that still owed 400: settled, 300 back on the receipt (read back from the database)
+    const credited = await change("aicha", (s) => domain.createCreditNote(s, a, "remise", "2026-06-11", undefined, undefined, 700));
+    const cn = credited.state.creditNotes.find((c) => c.originalInvoiceId === a)!;
+    expect(cn).toMatchObject({ date: "2026-06-11", reason: "remise", totalHt: 700, totalTtc: 700 });
+    expect(cn.lines).toMatchObject([{ lineNo: 1, quantity: 1, unitPrice: 700, lineHt: 700 }]);
+    expect(credited.state.salesInvoices.find((i) => i.id === a)).toMatchObject({ status: "paid", amountPaidTxn: 1000 });
+    expect(credited.state.allocations.filter((x) => x.invoiceId === a).map((x) => x.amountTxn)).toEqual([300]);
+    expect(remainder(credited.state)).toBe(300);
+    await expect(change("aicha", (s) => domain.createCreditNote(s, a, "encore", "2026-06-11", undefined, undefined, 300.01))).rejects.toThrow();
+    // its link says so; settled, it serves the invoice a year after its last event (its due date, 2026-07-09)
+    const token = credited.state.salesInvoices.find((i) => i.id === a)!.publicToken!;
+    expect(await asSystem(() => readInvoiceLink(tx, token, "2027-07-09"))).toMatchObject({ kind: "invoice", invoice: { data: { status: "paid" }, credit: { full: false, ttc: 700, notes: [{ number: cn.number, date: "2026-06-11", ttc: 700 }] } } });
+    expect(await asSystem(() => readInvoiceLink(tx, token, "2027-07-10"))).toEqual({ kind: "expired", until: "2027-07-09" });
+    // the rest credited: the invoice cancelled by credit note, the whole receipt back to letter elsewhere
+    const rest = await change("aicha", (s) => domain.createCreditNote(s, a, "annulation", "2026-06-12"));
+    expect(rest.state.allocations.some((x) => x.invoiceId === a)).toBe(false);
+    expect(remainder(rest.state)).toBe(600);
+    expect(await asSystem(() => readInvoiceLink(tx, token, "2026-12-01"))).toMatchObject({ kind: "invoice", invoice: { data: { status: "cancelled" }, credit: { full: true, ttc: 1000 } } });
+    // still owed, a link never expires; a draft's is not served
+    const owed = rest.state.salesInvoices.find((i) => i.number === "IN2605-0003")!;
+    expect(await asSystem(() => readInvoiceLink(tx, owed.publicToken!, "2030-01-01"))).toMatchObject({ kind: "invoice" });
+    const drafted = await change("aicha", (s) => domain.createInvoice(s, { entityId: audit, customerId: customer, date: "2026-06-12", currency: "MRU", lines: [{ description: "Brouillon", quantity: 1, unitPrice: 10, serviceCategory: "AUDIT", taxCodeId: exo(s) }] }));
+    const draft = drafted.state.salesInvoices.find((i) => i.id === drafted.browser[1].id)!;
+    expect(await asSystem(() => readInvoiceLink(tx, draft.publicToken!))).toEqual({ kind: "draft" });
+    expect(await asSystem(() => readInvoiceByLink(tx, draft.publicToken!))).toBeNull();
+    await change("awa", (s) => domain.requestDeletion(s, { table: "sales_invoice", rowId: draft.id, label: "Brouillon", reason: "essai du lien", entityId: audit }).state);
+    // a reminder takes the level the lateness calls for, at once (IN2605-0003 is months late)
+    const reminded = await change("aicha", (s) => domain.sendDunning(s, owed.id));
+    expect(reminded.state.salesInvoices.find((i) => i.id === owed.id)).toMatchObject({ dunningLevel: 3, lastDunningDate: reminded.state.today });
+    // a customer deactivated: kept, not invoiced; reactivated
+    const off = await change("aicha", (s) => domain.updateCustomer(s, customer, { active: false }));
+    expect(off.state.customers.find((c) => c.id === customer)!.active).toBe(false);
+    await expect(change("aicha", (s) => domain.createInvoice(s, { entityId: audit, customerId: customer, date: "2026-06-12", currency: "MRU", lines: [{ description: "x", quantity: 1, unitPrice: 10, serviceCategory: "AUDIT", taxCodeId: exo(s) }] }))).rejects.toThrow(/désactivé/);
+    const on = await change("aicha", (s) => domain.updateCustomer(s, customer, { active: true }));
+    expect(on.state.customers.find((c) => c.id === customer)!.active).toBe(true);
   });
 
   it("suppliers: a supplier, an invoice approved by a partner, then paid", async () => {

@@ -187,15 +187,16 @@ export function quickCounts<T extends FilterTicket>(open: T[], me: string, today
   return { late: count({ due: 'late' }), week: count({ due: 'week' }), unestimated: count({ noEstimate: true }) };
 }
 
-// a toolbar's choices, remembered in this browser under a key ('bumex-vanguard-tasks:<floor>', 'bumex-vanguard-mywork')
+// a toolbar's choices, remembered in this browser under a key ('bumex-vanguard-tasks:<floor>', 'bumex-vanguard-mywork'),
+// the search apart: a search forgotten from a visit before would hide tickets (2026-11-29; one kept before is dropped)
 export function readFilters(key: string): WorkFilters {
   try {
     const raw = typeof window !== 'undefined' ? window.localStorage.getItem(key) : null;
-    return raw ? { ...NO_FILTERS, ...JSON.parse(raw) } : NO_FILTERS;
+    return raw ? { ...NO_FILTERS, ...JSON.parse(raw), search: '' } : NO_FILTERS;
   } catch {
     return NO_FILTERS;
   }
 }
 export function writeFilters(key: string, filters: WorkFilters) {
-  try { window.localStorage.setItem(key, JSON.stringify(filters)); } catch { /* storage off: they stay for the visit */ }
+  try { window.localStorage.setItem(key, JSON.stringify({ ...filters, search: '' })); } catch { /* storage off: they stay for the visit */ }
 }

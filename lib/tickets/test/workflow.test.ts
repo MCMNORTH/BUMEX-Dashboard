@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { estimateHours, evaluateTransition, missingEstimate, normalizeWorkflowDraft, resolveCategoryTarget, strandedStages, toWorkflowDraft, transitionsFromSettings, validateWorkflowDraft } from "../workflow";
+import { estimateHours, evaluateTransition, getLegacyWorkflow, getNewBoardWorkflow, getStageCategoryLabel, missingEstimate, normalizeWorkflowDraft, resolveCategoryTarget, strandedStages, toWorkflowDraft, transitionsFromSettings, validateWorkflowDraft } from "../workflow";
 import type { BoardWorkflow, StageCategory } from "@/types/workflow";
 
 // The board's move rules (asked on 2026-10-28: "the moves section bugs out with custom moves or reasons").
@@ -121,5 +121,16 @@ describe("forced estimates", () => {
     expect(missingEstimate({ force_estimate: true }, null)).toBe(true);
     expect(missingEstimate({ force_estimate: true }, 3)).toBe(false);
     expect(missingEstimate({}, null)).toBe(false);
+  });
+});
+
+// One name for the review stage, as the boards (0014), the lists and the history say it (2026-11-29).
+describe("the built-in stages' names", () => {
+  it("say « En revue » / In review, on old and new boards and as a category", () => {
+    expect(getLegacyWorkflow("p", "fr").stages.find((s) => s.id === "review")?.name).toBe("En revue");
+    expect(getLegacyWorkflow("p", "en").stages.find((s) => s.id === "review")?.name).toBe("In review");
+    expect(getNewBoardWorkflow("p", "fr").stages.find((s) => s.id === "review")?.name).toBe("En revue");
+    expect(getStageCategoryLabel("review", "fr")).toBe("En revue");
+    expect(getStageCategoryLabel("review", "en")).toBe("In review");
   });
 });

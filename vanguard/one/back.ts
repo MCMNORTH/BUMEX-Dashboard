@@ -54,6 +54,18 @@ export function goBack() {
   if (depth > 0) window.history.back();
 }
 
+/**
+ * Escape on the page (ui/Header.tsx, 2026-11-29): back one level, as Back does, when the room has one open — a layer
+ * (a ticket opened from a board or a list, a person, a sheet) or a detail page (a tab with a ":": ticket:…, mission:…,
+ * client:…, person:…). True when it went back; false when there is neither, or nothing to go back to (the room may
+ * close then).
+ */
+export function backOneLevel(): boolean {
+  if (depth === 0 || !(layers.length > 0 || detail(useStore.getState().ui.tab))) return false;
+  window.history.back();
+  return true;
+}
+
 /** Mounted once (vanguard/App.tsx): the screens into the browser's history, and Back out of it. */
 export function useRoomHistory() {
   useEffect(() => {

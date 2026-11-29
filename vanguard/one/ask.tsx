@@ -104,7 +104,8 @@ function AskDialog({ question }: { question: Question }) {
     <div className="modal-back ask-back" onMouseDown={(event) => { if (event.target === event.currentTarget) { event.preventDefault(); answer(null); } }}>
       <form ref={box} className="modal ask" role="alertdialog" aria-modal="true" aria-labelledby={`${id}-t`} aria-describedby={question.message ? `${id}-m` : undefined} onSubmit={submit}>
         <h2 id={`${id}-t`}>{tie(question.title)}</h2>
-        {question.message && <p id={`${id}-m`} className="ask-text">{tie(question.message)}</p>}
+        {/* a message may hold several lines (what a posting will book, Banque › Rapprochement, 2026-11-29) */}
+        {question.message && <p id={`${id}-m`} className="ask-text" style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere', maxHeight: '60vh', overflowY: 'auto' }}>{tie(question.message)}</p>}
         {question.fields.map((field, i) => (
           <div className="field ask-field" key={i}>
             <label htmlFor={`${id}-${i}`}>{field.label}</label>

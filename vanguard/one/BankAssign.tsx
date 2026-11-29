@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   assignStatementLine, addBankRule, updateBankRule, deleteBankRule, recordPayment, paySupplierInvoice, openInvoices, suggestFor, ruleMatches, findAccountByCode,
   arAccountFor, apAccountFor, mapped, canOpenRoom, parseAmount, fmt, r2, DomainError, bookTransfer, favoritesFirst, daysBetween,
-  type Id, type State, type Account, type BankTransaction, type BankRule, type StatementSplit,
+  type Id, type State, type Account, type BankTransaction, type BankRule, type StatementSplit, type MatchSuggestion,
 } from '@bumex/domain';
 import { useStore } from '../store';
 import { Chip, Field } from '../ui/common';
@@ -392,16 +392,25 @@ export function BankRules({ entityId }: { entityId: Id }) {
   );
 }
 
+// [bumex-one] what a line can be matched to, with its third party (2026-11-29): a receipt, a supplier payment or a loan
+// instalment already posted, an open invoice to collect (« même montant » when the line does not name its client)
+export function matchLabel(m: MatchSuggestion, say: Say = sayNow): string {
+  switch (m.kind) {
+    case 'payment': return say(`Encaissement ${m.payment.number ?? ''} · ${m.party}`, `Receipt ${m.payment.number ?? ''} · ${m.party}`);
+    case 'supplierPayment': return say(`Règlement ${m.payment.number ?? ''} · ${m.party}`, `Payment ${m.payment.number ?? ''} · ${m.party}`);
+    case 'loanPayment': return say(`Échéance ${m.payment.instalmentNo} · ${m.loan.reference} · ${m.party}`, `Instalment ${m.payment.instalmentNo} · ${m.loan.reference} · ${m.party}`);
+    case 'invoice': return say(`Encaisser ${m.invoice.number ?? ''} · ${m.party}${m.basis === 'amount' ? ' · même montant' : ''}`, `Collect ${m.invoice.number ?? ''} · ${m.party}${m.basis === 'amount' ? ' · same amount' : ''}`);
+  }
+}
+
 // a line's proposition, as the reconciliation reads it (in the language of the moment it is called, unless given a say)
 export function propositionOf(state: State, txn: BankTransaction, parked: boolean, say: Say = sayNow): { label: string; kind: 'good' | 'warn' } {
   if (!parked) {
     const s = suggestFor(state, txn);
     // the engine words its suggestions in French (lib/erp/engine/bank.ts suggestFor); a rule's own label stays as written
-    const label = s.kind === 'none' ? say(s.label, 'No match')
-      : s.kind === 'payment' ? say(s.label, s.label.replace(/^Encaissement /, 'Receipt ').replace(/ %$/, '%'))
-      : s.kind === 'invoice' ? say(s.label, s.label.replace(/^Encaisser /, 'Collect '))
-      : s.label;
-    return { label, kind: s.kind === 'none' ? 'warn' : 'good' };
+    if (s.kind === 'payment' || s.kind === 'supplierPayment' || s.kind === 'loanPayment' || s.kind === 'invoice') return { label: matchLabel(s, say), kind: s.kind === 'invoice' && s.basis === 'amount' ? 'warn' : 'good' };
+    if (s.kind === 'choose') return { label: say(`Même montant : ${s.options.length} propositions · à choisir`, `Same amount: ${s.options.length} candidates · choose one`), kind: 'warn' };
+    return { label: s.kind === 'none' ? say(s.label, 'No match') : s.label, kind: s.kind === 'none' ? 'warn' : 'good' };
   }
   const rule = state.bankRules.find((r) => r.accountId && !r.builtIn && ruleMatches(r, txn));
   return rule ? { label: rule.label, kind: 'good' } : { label: say('À expliquer', 'To explain'), kind: 'warn' };

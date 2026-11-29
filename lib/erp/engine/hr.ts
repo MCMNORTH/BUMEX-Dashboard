@@ -2,7 +2,7 @@ import type { State, Id, ISODate, Employee, EmployeeCategory, PayrollRules, Payr
 import { DomainError } from './types';
 import { r2, sum, endOfMonth } from './money';
 import { nextId, audit, mapped, requirePost, requireRole, PARTNER_ROLES } from './core';
-import { createDraft, postEntry, type DraftLineInput } from './ledger';
+import { createDraft, postEntry, reverseEntry, type DraftLineInput } from './ledger';
 
 // Human resources: employee sheets, headcount, payroll parameters and monthly payroll runs that post
 // salaries, contributions and withheld tax to the ledger. Every rate and bracket is a parameter per entity.
@@ -58,7 +58,9 @@ export function addEmployee(state: State, input: EmployeeInput): [State, Employe
   if (!input.firstName.trim() || !input.lastName.trim()) throw new DomainError('name', 'Prénom et nom obligatoires');
   if (!(input.grossSalary >= 0)) throw new DomainError('salary', 'Salaire brut positif ou nul');
   const existing = state.employees.filter((e) => e.entityId === input.entityId);
-  const code = input.code?.trim() || `P${String(existing.length + 1).padStart(3, '0')}`;
+  // [bumex-one] the next number after the highest P-number (a record deleted no longer makes the next one clash)
+  const highest = Math.max(0, ...existing.map((e) => /^P(\d+)$/.exec(e.code)?.[1]).filter(Boolean).map(Number));
+  const code = input.code?.trim() || `P${String(highest + 1).padStart(3, '0')}`;
   if (existing.some((e) => e.code === code)) throw new DomainError('exists', `Le matricule ${code} existe déjà`);
   const [s1, id] = nextId(state, 'emp');
   const emp: Employee = { id, entityId: input.entityId, code, firstName: input.firstName.trim(), lastName: input.lastName.trim(), initials: input.initials?.trim() || initialsOf(input.firstName, input.lastName), jobTitle: input.jobTitle.trim(), department: input.department.trim(), category: input.category, hireDate: input.hireDate, status: 'active', email: input.email, phone: input.phone, contractType: input.contractType ?? 'CDI', grossSalary: r2(input.grossSalary), allowances: r2(input.allowances ?? 0) };
@@ -70,7 +72,14 @@ export function updateEmployee(state: State, id: Id, patch: Partial<Omit<Employe
   const e = state.employees.find((x) => x.id === id);
   if (!e) throw new DomainError('not_found', 'Collaborateur inconnu');
   if (patch.grossSalary !== undefined && !(patch.grossSalary >= 0)) throw new DomainError('salary', 'Salaire brut positif ou nul');
-  const next: Employee = { ...e, ...patch, status: patch.endDate ? 'left' : patch.status ?? e.status };
+  // [bumex-one] a leave date to come keeps the person active until then (the payroll pays them to that month); a past
+  // or today's leave date makes them "left"; a leave date removed brings a "left" person back
+  const endDate = 'endDate' in patch ? patch.endDate : e.endDate;
+  if (endDate && endDate < e.hireDate) throw new DomainError('dates', "La date de sortie ne précède pas l'entrée");
+  let status = patch.status ?? e.status;
+  if (endDate && endDate <= state.today) status = 'left';
+  else if (!endDate && 'endDate' in patch && e.endDate && status === 'left' && !patch.status) status = 'active';
+  const next: Employee = { ...e, ...patch, endDate: endDate || undefined, status };
   return [audit({ ...state, employees: state.employees.map((x) => (x.id === id ? next : x)) }, 'employee', id, 'U', `Collaborateur ${next.firstName} ${next.lastName} modifié`, e.entityId), next];
 }
 
@@ -139,7 +148,8 @@ export function simulatePayroll(state: State, entityId: Id, month: string): Payr
   if (!/^\d{4}-\d{2}$/.test(month)) throw new DomainError('month', 'Mois attendu au format AAAA-MM');
   const rules = payrollRulesFor(state, entityId);
   const monthEnd = endOfMonth(`${month}-01`);
-  const employees = state.employees.filter((e) => e.entityId === entityId && e.hireDate <= monthEnd && (e.status === 'active' || (e.endDate && e.endDate >= `${month}-01`)));
+  // [bumex-one] paid to their leave date's month, whatever the status says; without one, while active
+  const employees = state.employees.filter((e) => e.entityId === entityId && e.hireDate <= monthEnd && (e.endDate ? e.endDate >= `${month}-01` : e.status === 'active'));
   const lines = employees.map((e) => computePayLine(e, rules));
   return { id: '', entityId, month, date: monthEnd, status: 'simulated', lines, totals: totalsOf(lines) };
 }
@@ -171,6 +181,19 @@ export function postPayroll(state: State, entityId: Id, month: string, date?: IS
   const [s3, id] = nextId(s2, 'prun');
   const run: PayrollRun = { ...sim, id, date: when, status: 'posted', journalEntryId: posted.id };
   return [audit({ ...s3, payrollRuns: [...s3.payrollRuns, run] }, 'payroll_run', id, 'I', `Paie ${month} comptabilisée · brut ${t.gross} · net ${t.net}`, entityId), run];
+}
+
+// [bumex-one] 0023 — a month posted with a mistake: its entry reversed at its date, the run kept as "reversed" (the
+// history), the month free to be posted again. Not once the period is locked (the reversal is refused there).
+export function cancelPayroll(state: State, entityId: Id, month: string, reason: string): [State, PayrollRun] {
+  requirePost(state);
+  requireRole(state, [...PARTNER_ROLES, 'manager', 'accountant'], "d'annuler une paie");
+  const run = state.payrollRuns.find((r) => r.entityId === entityId && r.month === month && r.status === 'posted');
+  if (!run || !run.journalEntryId) throw new DomainError('not_found', `Aucune paie comptabilisée pour ${month}`);
+  if (!reason.trim()) throw new DomainError('reason', "Le motif de l'annulation est obligatoire");
+  const [s1] = reverseEntry(state, run.journalEntryId, run.date, reason.trim());
+  const next: PayrollRun = { ...run, status: 'reversed' };
+  return [audit({ ...s1, payrollRuns: s1.payrollRuns.map((r) => (r.id === run.id ? next : r)) }, 'payroll_run', run.id, 'U', `Paie ${month} annulée · ${reason.trim()}`, entityId), next];
 }
 
 // Summary for a period of months: what was paid to staff and what is due to each administration.

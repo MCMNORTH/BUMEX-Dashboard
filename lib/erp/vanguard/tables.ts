@@ -407,6 +407,8 @@ export const moduleTables: TableSpec[] = [
       text("currency"), num("fxRate"), num("totalHt"), uuid("taxCodeId"), num("totalTax"), num("totalTtc"), uuid("withholdingCodeId"),
       num("withholdingAmount"), num("netPayable"), num("amountPaid"), uuid("expenseAccountId"), text("description"),
       text("preparedBy", { column: "created_by", write: false }), text("approverRole", { nullable: true }), uuid("journalEntryId"), date("paidAt"),
+      // who prepared it, by name (0023: the screen showed the id)
+      { field: "preparedByName", read: "(select coalesce(nullif(p.full_name, ''), p.email) from work.person p where p.id::text = t.created_by)", write: false },
     ],
     order: "t.invoice_date, t.created_at",
   },
@@ -473,10 +475,22 @@ export const moduleTables: TableSpec[] = [
     table: "depreciation_run",
     fields: [
       id, entityId, uuid("fiscalYearId"), date("date", { column: "run_date" }), num("total"), uuid("journalEntryId"),
-      { column: "status", value: () => "posted", kind: "erp.doc_status", insertOnly: true },
+      // 0023: posted, or cancelled (its entry reversed; the database gives the amounts back to the assets)
+      { field: "status", kind: "erp.doc_status", fallback: "posted" },
     ],
     children: [{ field: "lines", table: "depreciation_run_line", parent: "run_id", key: "assetId", fields: [uuid("assetId"), num("amount")] }],
     order: "t.run_date",
+  },
+  {
+    // 0023: an asset sold or scrapped (asset_disposal.v1), or that disposal cancelled
+    collection: "assetDisposals",
+    table: "asset_disposal",
+    fields: [
+      id, entityId, uuid("assetId"), date("date", { column: "disposal_date" }), num("proceeds"),
+      { column: "currency", sql: (p) => `(select e.functional_currency from erp.entity e where e.id = ${p("entityId")})`, insertOnly: true },
+      uuid("bankAccountId"), num("nbv", { column: "nbv_at_disposal" }), uuid("journalEntryId"), uuid("runId"), text("reason"), text("status", { fallback: "posted" }),
+    ],
+    order: "t.disposal_date",
   },
   {
     collection: "payrollRuns",

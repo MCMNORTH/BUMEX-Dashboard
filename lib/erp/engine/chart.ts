@@ -259,12 +259,17 @@ export function updateJournal(state: State, id: Id, patch: Partial<Pick<Journal,
   if (state.journals.some((x) => x.id !== id && x.entityId === j.entityId && x.code === next.code)) throw new DomainError('exists', `Le journal ${next.code} existe déjà`);
   const used = state.entries.some((e) => e.journalId === id && e.status !== 'draft');
   if (used && patch.kind && patch.kind !== j.kind) throw new DomainError('in_use', `Le journal ${j.code} porte des écritures comptabilisées : son type ne change plus (code et intitulé restent modifiables)`);
+  if (j.kind === 'misc' && next.kind !== 'misc' && lastMisc(state, j)) throw new DomainError('in_use', `Le journal ${j.code} est le dernier journal d'opérations diverses : la saisie, la réévaluation et les écarts de change en ont besoin`);
   return [audit({ ...state, journals: state.journals.map((x) => (x.id === id ? next : x)) }, 'journal', id, 'U', `Journal ${j.code} → ${next.code} · ${next.name} · ${next.kind}`, j.entityId), next];
 }
 
 export function journalUsage(state: State, id: Id): { posted: number; drafts: number; banks: number; loans: number } {
   return { posted: state.entries.filter((e) => e.journalId === id && e.status !== 'draft').length, drafts: state.entries.filter((e) => e.journalId === id && e.status === 'draft').length, banks: state.bankAccounts.filter((b) => b.journalId === id).length, loans: state.loans.filter((l) => l.journalId === id).length };
 }
+
+// [bumex-one] the entity's only miscellaneous journal: the entry form opens on it, the FX revaluation and the
+// lettering's exchange differences post there (2026-11-28: deleting or retyping it broke the entry form)
+const lastMisc = (state: State, j: Journal) => !state.journals.some((x) => x.id !== j.id && x.entityId === j.entityId && x.kind === 'misc');
 
 export function deleteJournal(state: State, id: Id): State {
   requireRole(state, [...PARTNER_ROLES, 'accountant', 'manager'], 'de supprimer un journal');
@@ -275,6 +280,7 @@ export function deleteJournal(state: State, id: Id): State {
   if (u.drafts) throw new DomainError('in_use', `Le journal ${j.code} porte ${u.drafts} brouillon(s) : les supprimer ou les déplacer d'abord`);
   if (u.banks) throw new DomainError('in_use', `Le journal ${j.code} est le journal de ${u.banks} compte(s) bancaire(s)`);
   if (u.loans) throw new DomainError('in_use', `Le journal ${j.code} est le journal de ${u.loans} emprunt(s)`);
+  if (j.kind === 'misc' && lastMisc(state, j)) throw new DomainError('in_use', `Le journal ${j.code} est le dernier journal d'opérations diverses : la saisie, la réévaluation et les écarts de change en ont besoin`);
   return audit({ ...state, journals: state.journals.filter((x) => x.id !== id) }, 'journal', id, 'D', `Journal ${j.code} supprimé`, j.entityId);
 }
 
@@ -331,14 +337,18 @@ export function thirdPartyRulesFor(state: State, entityId: Id): ThirdPartyRules 
 // [bumex-one] The entity's management rules (0021; Sidaty, 2026-11-23): the tolerance under which the administrator may
 // settle a small difference without a reason (functional currency), and whether who prepared a supplier invoice may
 // approve it. They relax controls: a partner, the RAF or the administrator sets them.
-export function setAccountingOptions(state: State, entityId: Id, options: { settlementTolerance?: number; preparerMayApprove?: boolean }): State {
+export function setAccountingOptions(state: State, entityId: Id, options: { settlementTolerance?: number; preparerMayApprove?: boolean; approvalManager?: number; approvalPartner?: number }): State {
   requireRole(state, PARTNER_ROLES, 'de modifier les règles de gestion');
   const entity = state.entities.find((e) => e.id === entityId);
   if (!entity) throw new DomainError('not_found', 'Entité inconnue');
   const tolerance = options.settlementTolerance ?? entity.settlementTolerance ?? 500;
   if (!(tolerance >= 0 && tolerance <= 100000)) throw new DomainError('tolerance', 'Seuil des écarts de règlement entre 0 et 100 000');
-  const next = { ...entity, settlementTolerance: Math.round(tolerance * 100) / 100, preparerMayApprove: options.preparerMayApprove ?? entity.preparerMayApprove ?? false };
-  return audit({ ...state, entities: state.entities.map((e) => (e.id === entityId ? next : e)) }, 'entity', entityId, 'U', `Règles de gestion · seuil des écarts ${next.settlementTolerance} · le préparateur ${next.preparerMayApprove ? 'peut' : 'ne peut pas'} approuver`, entityId);
+  // [bumex-one] 0023: the supplier invoices' approval thresholds (TTC, functional currency)
+  const manager = options.approvalManager ?? entity.approvalManager ?? 100000;
+  const partner = options.approvalPartner ?? entity.approvalPartner ?? 500000;
+  if (!(manager >= 0 && partner >= manager && partner <= 1e12)) throw new DomainError('thresholds', "Seuils d'approbation : celui de l'associé est au moins celui du manager");
+  const next = { ...entity, settlementTolerance: Math.round(tolerance * 100) / 100, preparerMayApprove: options.preparerMayApprove ?? entity.preparerMayApprove ?? false, approvalManager: Math.round(manager * 100) / 100, approvalPartner: Math.round(partner * 100) / 100 };
+  return audit({ ...state, entities: state.entities.map((e) => (e.id === entityId ? next : e)) }, 'entity', entityId, 'U', `Règles de gestion · seuil des écarts ${next.settlementTolerance} · le préparateur ${next.preparerMayApprove ? 'peut' : 'ne peut pas'} approuver · approbation manager dès ${next.approvalManager}, associé dès ${next.approvalPartner}`, entityId);
 }
 
 // [bumex-one] The accounts the corrections of 2026-11-23 post to, chosen per entity (Comptabilité › Journaux · tiers ›

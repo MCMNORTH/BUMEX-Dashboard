@@ -107,9 +107,17 @@ export function toText(root: HTMLElement): string {
 
 const run = (command: string, value?: string) => document.execCommand(command, false, value);
 
-// a button of the bar: pressed without taking the focus (the text keeps its selection)
+// a button of the bar: pressed with the mouse without taking the focus (the text keeps its selection); from the
+// keyboard (Tab to it, then Enter or Space: a click the mouse did not make, detail 0), the words picked before are
+// put back first (act(), kept below) and the command applies to them
 function Tool({ label, title, onPress, className = '' }: { label: ReactNode; title: string; onPress: () => void; className?: string }) {
-  return <button type="button" className={`rt-tool ${className}`} title={title} aria-label={title} onMouseDown={(e) => { e.preventDefault(); onPress(); }}>{label}</button>;
+  return (
+    <button type="button" className={`rt-tool ${className}`} title={title} aria-label={title}
+      onMouseDown={(e) => { e.preventDefault(); onPress(); }}
+      onClick={(e) => { if (e.detail === 0) onPress(); }}>
+      {label}
+    </button>
+  );
 }
 
 export function RichText({ value, onChange, onSubmit, placeholder, autoFocus, label, minHeight = 96 }: {
@@ -153,9 +161,13 @@ export function RichText({ value, onChange, onSubmit, placeholder, autoFocus, la
   };
   const act = (fn: () => void) => {
     const el = ref.current;
+    // the focus was on the bar (a button pressed from the keyboard): the words picked in the text before, put back as
+    // they were whatever focusing the text does to its caret
+    const picked = document.activeElement !== el ? kept.current?.cloneRange() ?? null : null;
     el?.focus();
     const sel = window.getSelection();
-    if (el && sel && kept.current && !el.contains(sel.anchorNode)) { sel.removeAllRanges(); sel.addRange(kept.current); }
+    if (el && sel && picked && el.contains(picked.commonAncestorContainer)) { sel.removeAllRanges(); sel.addRange(picked); }
+    else if (el && sel && kept.current && !el.contains(sel.anchorNode)) { sel.removeAllRanges(); sel.addRange(kept.current); }
     fn();
     changed();
   };

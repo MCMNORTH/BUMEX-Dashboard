@@ -14,7 +14,10 @@ import { NotificationBell } from "@/components/notifications/notification-bell";
 import { VanguardLoading } from "@/components/vanguard/vanguard-loading";
 import { ROOM_KEYS, type Room } from "@/vanguard/i18n";
 import { mailOutcomeMessage } from "@/vanguard/one/mail-outcome";
+import { OneRoleContext } from "@/vanguard/one/one-role";
+import { roomOfLink } from "@/vanguard/one/room-link";
 import { MODULE_ONLY, useStore } from "@/vanguard/store";
+import type { AppRole } from "@/types/auth";
 
 // Vanguard reads the browser (WebGL, storage, the URL) as it loads: it only ever renders in the browser.
 const VanguardApp = dynamic(() => import("@/components/vanguard/vanguard-app"), { ssr: false, loading: () => <VanguardLoading /> });
@@ -38,17 +41,24 @@ function RoomLink() {
     // back from connecting Outlook (lib/mail): what came of it
     const outcome = mail ? mailOutcomeMessage(mail, (fr, en) => (ui.lang === "fr" ? fr : en)) : null;
     if (outcome) toast(outcome.kind, outcome.text);
-    if (!ROOMS.includes(room)) return;
-    const target = room as Room;
-    openRoom(target, tab); // [bumex-one] the pages only (the 3D building retired, 2026-11-28)
+    // a board's settings (mission:<id>:rules) open the Tasks room's "Statuts et règles", on that mission's floor
+    const link = roomOfLink(room, tab);
+    if (!ROOMS.includes(link.room)) return;
+    if (link.projectId) {
+      const { state, goFloor } = useStore.getState();
+      const mission = state.engagements.find((e) => e.id === link.projectId || (e as { projectId?: string }).projectId === link.projectId);
+      if (mission && mission.entityId !== ui.entityId) goFloor(mission.entityId);
+    }
+    openRoom(link.room as Room, link.tab); // [bumex-one] the pages only (the 3D building retired, 2026-11-28)
   }, [loaded, room, tab, mail]);
   return null;
 }
 
 // BUMEX Vanguard, the app (/vanguard), with two of BUMEX One's controls in its header: the notifications' bell and the
 // person's menu (vanguard/ui/Header.tsx keeps room for them). The floor is chosen from Vanguard's rail only.
-// userId: who is signed in, for the app to check its memory is theirs (vanguard-app.tsx)
-export function VanguardShell({ children, userId }: { children: React.ReactNode; userId: string }) {
+// userId: who is signed in, for the app to check its memory is theirs (vanguard-app.tsx); role: their BUMEX One role,
+// for the rooms that follow BUMEX One's routes (vanguard/one/one-role.ts: My work is not a shareholder's)
+export function VanguardShell({ children, userId, role = null }: { children: React.ReactNode; userId: string; role?: AppRole | null }) {
   const frame = useRef<HTMLDivElement>(null);
   const tools = useRef<HTMLDivElement>(null);
 
@@ -62,7 +72,7 @@ export function VanguardShell({ children, userId }: { children: React.ReactNode;
   }, []);
 
   return (
-    <>
+    <OneRoleContext.Provider value={role}>
       <Suspense fallback={null}>
         <NavigationProgress />
         <RoomLink />
@@ -76,6 +86,6 @@ export function VanguardShell({ children, userId }: { children: React.ReactNode;
           <AccountMenu />
         </div>
       </div>
-    </>
+    </OneRoleContext.Provider>
   );
 }

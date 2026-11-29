@@ -63,7 +63,8 @@ export function TasksRoom({ entityId, initialTab }: { entityId: Id; initialTab?:
   // "board:<mission>" opens that mission's board (the mission card's button, vanguard/one/Missions.tsx)
   const boardFor = initialTab?.startsWith('board:') ? initialTab.slice(6) : null;
   const legacy = ['open', 'mine', 'overdue', 'done', 'all', 'week', 'unassigned', 'unestimated', 'blocked'].includes(initialTab ?? '');
-  const [view, setView] = useState<View>(() => (initialTab === 'rules' ? 'rules' : legacy || initialTab === 'list' ? 'list' : boardFor ? 'board' : readView('tasks', isPhone() ? 'list' : 'board'))); // [mobile] a phone opens on the list
+  // "board", "list" and "rules" open that view (a link: /vanguard?room=tasks&tab=board); else the one chosen last
+  const [view, setView] = useState<View>(() => (initialTab === 'rules' ? 'rules' : legacy || initialTab === 'list' ? 'list' : boardFor || initialTab === 'board' ? 'board' : readView('tasks', isPhone() ? 'list' : 'board'))); // [mobile] a phone opens on the list
   const [scope, setScope] = useState<string>(boardFor ?? 'all');
   const [filters, setFiltersState] = useState<WorkFilters>(() => {
     const saved = readFilters(storeKey(entityId));
@@ -71,6 +72,7 @@ export function TasksRoom({ entityId, initialTab }: { entityId: Id; initialTab?:
     // a figure of the floor's overview: that list (Overview.tsx)
     return quickFilters(initialTab, saved, state.tasks.filter((x) => x.entityId === entityId) as TicketTask[]) ?? saved;
   });
+  // remembered in this browser, the search apart (work-filters.ts writeFilters: a forgotten search would hide tickets)
   const setFilters = (next: WorkFilters) => { setFiltersState(next); writeFilters(storeKey(entityId), next); };
   // "ticket:<id>" opens that ticket (BUMEX One's /tickets/<id> links, lib/erp/vanguard/retired.ts)
   const [ticketId, setTicketId] = useState<string | null>(ticketOf(initialTab) ?? (ui.focusTaskId && state.tasks.some((x) => x.id === ui.focusTaskId) ? ui.focusTaskId : null));
@@ -79,8 +81,9 @@ export function TasksRoom({ entityId, initialTab }: { entityId: Id; initialTab?:
     setSeenTab(initialTab);
     const quick = quickFilters(initialTab, filters, state.tasks.filter((x) => x.entityId === entityId) as TicketTask[]);
     if (ticketOf(initialTab)) setTicketId(ticketOf(initialTab));
-    else if (initialTab === 'rules') { setView('rules'); setTicketId(null); }
+    else if (initialTab === 'rules' || initialTab === 'board' || initialTab === 'list') { setView(initialTab); setTicketId(null); }
     else if (boardFor) { setView('board'); setScope(boardFor); setTicketId(null); }
+    else if (initialTab === 'mine') { setView('list'); setFiltersState({ ...filters, mine: true }); setTicketId(null); }
     else if (quick) { setView('list'); setScope('all'); setFiltersState(quick); setTicketId(null); }
   }
   // a ticket picked elsewhere (the search, the week, My day) opens on its page
@@ -115,7 +118,8 @@ export function TasksRoom({ entityId, initialTab }: { entityId: Id; initialTab?:
       <div className="sheet-head">
         <h1>{t('tsk_title')}</h1>
         <Tabs tabs={[{ id: 'board' as View, label: say('Tableau', 'Board') }, { id: 'list' as View, label: say('Liste', 'List') }, { id: 'rules' as View, label: say('Statuts et règles', 'Statuses and rules') }]} value={view} onChange={(v) => { setView(v); if (v !== 'rules') writeView('tasks', v); close(); }} />
-        <div className="hright">{canCreate && <button className="btn sm primary" onClick={() => { setTicketId(null); setCreating(true); }}><Icon name="plus" size={13} /> {say('Créer', 'Create')}</button>}</div>
+        {/* from "Statuts et règles" too: the board or the list (the one chosen last) with the form open */}
+        <div className="hright">{canCreate && <button className="btn sm primary" onClick={() => { close(); if (view === 'rules') setView(readView('tasks', isPhone() ? 'list' : 'board')); setCreating(true); }}><Icon name="plus" size={13} /> {say('Créer', 'Create')}</button>}</div>
         <PageRefresh />
       </div>
       <div className="sheet-body">
@@ -171,8 +175,10 @@ function NewTask({ entityId, missionId, onDone }: { entityId: Id; missionId?: st
     try {
       const result = await createTicketAction({}, form);
       if (result.error) { toast('error', result.error); return; }
-      toast('ok', t('tsk_create'));
       await reload();
+      // what was made, by its key once the tickets are read again
+      const key = result.created ? keyOf(result.created.id) : undefined;
+      toast('ok', key ? say(`Ticket créé · ${key}`, `Ticket created · ${key}`) : say('Ticket créé', 'Ticket created'));
       if (open) { onDone(result.created?.id); return; }
       // the next one: same mission, everything else as new
       if (result.created) setMade((m) => [result.created!, ...m].slice(0, 8));
@@ -184,7 +190,8 @@ function NewTask({ entityId, missionId, onDone }: { entityId: Id; missionId?: st
       setBusy(false);
     }
   };
-  const keyOf = (id: string) => (state.tasks.find((x) => x.id === id) as TicketTask | undefined)?.ticket.key;
+  // read from the store as it is now (after a create, the tickets were just read again)
+  const keyOf = (id: string) => (useStore.getState().state.tasks.find((x) => x.id === id) as TicketTask | undefined)?.ticket.key;
 
   return (
     <div className="card wk-new">
