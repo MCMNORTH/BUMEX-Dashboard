@@ -187,7 +187,7 @@ export function WeekView({ entityId }: { entityId: Id }) {
                   <td className="num">{p.open}</td>
                   <td><div className="bar"><i style={{ width: `${(p.hours / most) * 100}%`, background: p.late ? 'var(--warn)' : 'var(--accent)' }} /></div></td>
                 </tr>
-              )) : <tr><td colSpan={6} className="muted">{say('Aucune tâche assignée sur cet étage.', 'No assigned task on this floor.')}</td></tr>}
+              )) : <tr><td colSpan={6} className="muted">{say('Aucune tâche assignée dans cette entité.', 'No assigned task in this entity.')}</td></tr>}
             </tbody>
           </table>
         </div>

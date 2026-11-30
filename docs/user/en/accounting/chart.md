@@ -1,6 +1,6 @@
 # The chart of accounts
 
-The **Chart of accounts** tab shows the floor's chart and lets you complete it: an official template, an account by hand, or an Excel file.
+The **Chart of accounts** tab shows the entity's chart and lets you complete it: an official template, an account by hand, or an Excel file.
 
 **Who:** the Accounting module to create and edit an account. Applying a template: partner, finance and administration lead or administrator. Importing a file: those, an accountant or a manager.
 
@@ -10,7 +10,7 @@ The **Chart of accounts** tab shows the floor's chart and lets you complete it: 
 
 - **Template (1)**: the active chart and its number of accounts, and the choice of a template — *Mauritanian chart of accounts (ONEC)*, *General accounting standards code (Morocco)*, *Revised SYSCOHADA*.
   - **Complete with this chart** adds the template's missing accounts (no journals nor settings).
-  - **Replace (blank entity)** installs the full template (accounts, tax codes, settings, journals); only while the floor has no entry at all.
+  - **Replace (blank entity)** installs the full template (accounts, tax codes, settings, journals); only while the entity has no entry at all.
 - **Views (4)**: *Accounts with entries*, *Accounts without entries*, *Subsidiary accounts* (the customers' and suppliers', with their control account), *Whole chart*; a filter by number or name, and by class.
 
 ## Creating or editing an account

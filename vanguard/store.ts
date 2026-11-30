@@ -350,7 +350,7 @@ if (typeof window !== 'undefined') {
       if (!now.ui.switching) return;
       askTestMode(!test);
       now.setUi({ switching: null, entityId: prev.ui.entityId });
-      now.toast('error', now.ui.lang === 'fr' ? "Impossible de changer d'étage : serveur injoignable." : 'Could not change floor: server unreachable.');
+      now.toast('error', now.ui.lang === 'fr' ? "Impossible de changer d'entité : serveur injoignable." : 'Could not change entity: server unreachable.');
     });
   });
 }

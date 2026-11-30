@@ -14,7 +14,7 @@ Sur la facture, choisissez **7 %** dans la colonne **WHT** des lignes concernée
 
 1. Ouvrez **Clients › WHT subie**.
 2. Choisissez la **Période** (*Du*, *Au*) : par défaut, du 1er janvier à aujourd'hui.
-3. Chaque facture comptabilisée qui porte une retenue est listée : date, facture, client, **devise de la facture**, **base HT** et **WHT** en monnaie de l'étage (le HT des lignes qui la portent, au taux de la facture), **taux** et **statut** (*Réglée* quand la facture est payée, *Ouverte* sinon).
+3. Chaque facture comptabilisée qui porte une retenue est listée : date, facture, client, **devise de la facture**, **base HT** et **WHT** en monnaie de l'entité (le HT des lignes qui la portent, au taux de la facture), **taux** et **statut** (*Réglée* quand la facture est payée, *Ouverte* sinon).
 4. **Exporter (Excel)** télécharge la liste et un récapitulatif par mois.
 
 La carte de droite donne le total, le **compte de suivi** (la créance sur le Trésor) et, pour comparaison, les retenues dues sur nos achats.

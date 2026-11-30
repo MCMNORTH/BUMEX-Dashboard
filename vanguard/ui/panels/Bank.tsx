@@ -67,7 +67,7 @@ function Accounts({ entityId }: { entityId: Id }) {
   const editThreshold = async () => {
     const typed = await textAsk({
       title: say('Seuil du coffre', 'Cash threshold'),
-      message: say(`En dessous de ce montant (total des comptes, en ${entity.functionalCurrency}), la trésorerie passe en alerte : ici, sur la prévision à 13 semaines et sur l'étage (orange sous le seuil, rouge sous 70 %).`, `Below this amount (all accounts, in ${entity.functionalCurrency}), cash is in alert: here, on the 13-week forecast and on the floor (amber below the threshold, red below 70%).`),
+      message: say(`En dessous de ce montant (total des comptes, en ${entity.functionalCurrency}), la trésorerie passe en alerte : ici, sur la prévision à 13 semaines et sur le voyant T de l'entité (orange sous le seuil, rouge sous 70 %).`, `Below this amount (all accounts, in ${entity.functionalCurrency}), cash is in alert: here, on the 13-week forecast and on the entity's T lamp (amber below the threshold, red below 70%).`),
       label: say(`Seuil (${entity.functionalCurrency})`, `Threshold (${entity.functionalCurrency})`), value: String(entity.cashThreshold), required: true, confirm: say('Enregistrer', 'Save'),
     });
     if (typed === null) return;

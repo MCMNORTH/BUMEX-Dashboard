@@ -322,7 +322,7 @@ export function MissionBoard({ entityId, scope, tickets, groupBy, onOpen, onRule
   const board = floorBoard.data ? { entityId, data: floorBoard.data } : null;
   const unavailable = floorBoard.error !== null || floorBoard.data === null;
   useEffect(() => {
-    if (unavailable) useStore.getState().toast('error', useStore.getState().ui.lang === 'fr' ? "Le tableau de l'étage est indisponible." : "The floor's board is unavailable.");
+    if (unavailable) useStore.getState().toast('error', useStore.getState().ui.lang === 'fr' ? "Le tableau de l'entité est indisponible." : "The entity's board is unavailable.");
   }, [unavailable]);
   const workflow = board ? board.data.workflow : null;
   const flow = useTicketMove(reloadAll, (id, target, name) => moveOnScreen(id, target, name, workflow));

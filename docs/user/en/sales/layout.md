@@ -1,6 +1,6 @@
 # The invoice layout
 
-The **Invoice layout** tab sets the header and footer of the floor's invoices: address, contacts, tax ID, capital, logo. The preview on the right updates as you type.
+The **Invoice layout** tab sets the header and footer of the entity's invoices: address, contacts, tax ID, capital, logo. The preview on the right updates as you type.
 
 **Who:** administrator, partner, finance and administration lead, manager or accountant.
 
@@ -14,7 +14,7 @@ The **Invoice layout** tab sets the header and footer of the floor's invoices: a
    - **Phone**, **Fax**, **Email**, **Website**, **NIF** (tax ID).
    - **Capital**: the amount and its currency.
    - **Logo**: the address of an image (`https://…` or `/…`); blank, the BUMEX logo.
-3. Check the preview (in *English* or *Français*): it shows the floor's latest invoice, or a sample.
+3. Check the preview (in *English* or *Français*): it shows the entity's latest invoice, or a sample.
 4. Click **Save**.
 
 > [!note]

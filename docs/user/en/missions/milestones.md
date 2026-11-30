@@ -8,7 +8,7 @@ A **milestone** marks a step of a mission: a report delivered, a sign-off, a mee
 
 ## The timeline (1)
 
-**‹ ›** and **Today** move it; **3 months**, **6 months**, **12 months** set its width; **This floor** or **The whole group**. One row per mission: its span as a bar (green, amber or red by its health), its milestones as diamonds, today's line. On your missions, a click on a diamond opens the milestone; on the others, it only shows its title.
+**‹ ›** and **Today** move it; **3 months**, **6 months**, **12 months** set its width; **This entity** or **The whole group**. One row per mission: its span as a bar (green, amber or red by its health), its milestones as diamonds, today's line. On your missions, a click on a diamond opens the milestone; on the others, it only shows its title.
 
 ## The list (2)
 

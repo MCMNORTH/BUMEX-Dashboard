@@ -30,7 +30,7 @@ The page lists all your notifications, the unread ones on a blue background.
 2. Tick or untick **Receive the notifications by e-mail**.
 
 > [!note]
-> Nothing that happens on the [test floor](doc:start/test-floor) is e-mailed; the notification stays in the app.
+> Nothing that happens in the [test entity](doc:start/test-floor) is e-mailed; the notification stays in the app.
 
 ## See also
 

@@ -130,7 +130,7 @@ export function TasksRoom({ entityId, initialTab }: { entityId: Id; initialTab?:
         {ticketId ? <TicketPanel id={ticketId} onClose={close} /> : view === 'rules' ? <WorkflowEditor entityId={entityId} /> : (
           <>
             {creating && <NewTask entityId={entityId} missionId={scope === 'all' ? undefined : scope} onDone={(id) => { setCreating(false); if (id) setTicketId(id); }} />}
-            <WorkToolbar tickets={inScope} filters={filters} setFilters={setFilters} scope={scope} setScope={setScope} scopeAll={say("Toutes les missions de l'étage", 'Every mission of the floor')}
+            <WorkToolbar tickets={inScope} filters={filters} setFilters={setFilters} scope={scope} setScope={setScope} scopeAll={say("Toutes les missions de l'entité", 'Every mission of the entity')}
               scopes={scopes} groups={['none', 'assignee', 'priority', 'mission']} count={shown.length} total={inScope.length} say={say} />
             {view === 'board'
               ? <MissionBoard entityId={entityId} scope={scope} tickets={shown} groupBy={filters.groupBy} onOpen={setTicketId} onRules={() => { setView('rules'); close(); }} />

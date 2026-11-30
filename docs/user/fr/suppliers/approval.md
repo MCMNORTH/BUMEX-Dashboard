@@ -1,6 +1,6 @@
 # Approuver ou rejeter une facture
 
-Une facture fournisseur à partir du premier seuil de l'étage (100 000 TTC par défaut) attend une **approbation** avant d'être comptabilisée. Celui qui l'a saisie ne l'approuve pas lui-même.
+Une facture fournisseur à partir du premier seuil de l'entité (100 000 TTC par défaut) attend une **approbation** avant d'être comptabilisée. Celui qui l'a saisie ne l'approuve pas lui-même.
 
 **Qui :** approuver ou rejeter, un manager (entre les deux seuils ; 100 000 et 500 000 TTC par défaut), un associé, le responsable administratif et financier ou l'administrateur (au-delà). Les comptables n'approuvent pas : séparation des tâches. Celui qui a saisi une facture peut aussi la retirer en la rejetant.
 
@@ -28,7 +28,7 @@ Rien n'est comptabilisé ; la facture passe à *Rejetée*. Un bouton **Rejeter**
 *Toutes*, *À approuver*, *À payer* (comptabilisées, réglées ou non en partie), *Payées*, *Rejetées*. Statuts : **À approuver**, **Comptabilisée**, **Payée**, **Rejetée**.
 
 > [!tip] Bon à savoir
-> - Les seuils, et si un étage tenu par une seule personne laisse le préparateur approuver, se règlent dans **Comptabilité › Journaux · tiers › Règles de gestion** ([Règles de gestion et comptes de paramétrage](doc:accounting/rules)).
+> - Les seuils, et si une entité tenue par une seule personne laisse le préparateur approuver, se règlent dans **Comptabilité › Journaux · tiers › Règles de gestion** ([Règles de gestion et comptes de paramétrage](doc:accounting/rules)).
 > - L'écriture est datée de la facture, même approuvée plus tard : une période verrouillée bloque l'approbation.
 > - Une facture rejetée garde sa référence : elle ne se ressaisit pas sous le même numéro.
 

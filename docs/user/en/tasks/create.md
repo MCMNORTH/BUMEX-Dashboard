@@ -10,7 +10,7 @@ A ticket is a task of a mission: it has someone who does it (the assignee), some
 
 1. Open **Tasks** and click **Create**, at the top right.
 2. Fill in the form **(1)**:
-   - **Mission**: the floor's running missions;
+   - **Mission**: the entity's running missions;
    - **Summary**: the ticket's title;
    - **Assignee**: who does it (each person's load shows beside their name);
    - **Reporter · signs it off**: you by default; only the reporter moves the ticket to the completed stage;
@@ -32,7 +32,7 @@ When the board is narrowed to one mission, **+ Create** at the foot of a column 
 An e-mail forwarded to your linked mailbox becomes a ticket on one of your missions (see [Comments, mentions and history](doc:tasks/comments)).
 
 > [!warn] Careful
-> - A ticket always belongs to a mission: with no running mission on the floor, create one first in the Missions room.
+> - A ticket always belongs to a mission: with no running mission in the entity, create one first in the Missions room.
 > - A ticket cannot be created straight in the completed stage.
 
 ## See also

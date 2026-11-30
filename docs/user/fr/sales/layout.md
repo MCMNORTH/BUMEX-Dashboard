@@ -1,6 +1,6 @@
 # Le modèle de facture
 
-L'onglet **Modèle de facture** règle l'en-tête et le pied des factures de l'étage : adresse, contacts, NIF, capital, logo. L'aperçu à droite se met à jour en direct.
+L'onglet **Modèle de facture** règle l'en-tête et le pied des factures de l'entité : adresse, contacts, NIF, capital, logo. L'aperçu à droite se met à jour en direct.
 
 **Qui :** administrateur, associé, responsable administratif et financier, manager ou comptable.
 
@@ -14,7 +14,7 @@ L'onglet **Modèle de facture** règle l'en-tête et le pied des factures de l'�
    - **Téléphone**, **Fax**, **E-mail**, **Site web**, **NIF**.
    - **Capital** : le montant et sa devise.
    - **Logo** : l'adresse d'une image (`https://…` ou `/…`) ; vide, le logo BUMEX.
-3. Vérifiez l'aperçu (en *English* ou *Français*) : il montre la dernière facture de l'étage, ou un exemple.
+3. Vérifiez l'aperçu (en *English* ou *Français*) : il montre la dernière facture de l'entité, ou un exemple.
 4. Cliquez **Enregistrer**.
 
 > [!note]

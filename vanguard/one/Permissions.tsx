@@ -126,7 +126,7 @@ export function PermissionsPanel() {
                 <span style={{ display: 'flex', gap: 3, flex: 'none' }}>
                   {/* [2026-11-30] one name, the filter's and the checkbox's: « Modificateur (de rôles) »; the test floor by its name */}
                   {p.access?.managesAccess && <span title={say('Modificateur de rôles : change les rôles et les accès de chacun', "Role modifier: changes everyone's roles and access")}><Chip kind="good">{say('Modificateur', 'Modifier')}</Chip></span>}
-                  {testCode && p.access?.parts[testCode] && <Chip kind="warn">{say('Étage de test', 'Test floor')}</Chip>}
+                  {testCode && p.access?.parts[testCode] && <Chip kind="warn">{say('Entité de test', 'Test entity')}</Chip>}
                   {p.neverSignedIn && <Chip kind="warn">{say('Invité', 'Invited')}</Chip>}
                   {!p.access && <Chip kind="dim">{p.removed ? say('Retiré', 'Removed') : '—'}</Chip>}
                 </span>
@@ -267,7 +267,7 @@ function Editor({ person, data, onSaved }: { person: PermissionPerson; data: Per
         </div>
 
         <div className="toolbar" style={{ marginTop: 10, gap: 12 }}>
-          <label className="small" style={{ display: 'flex', gap: 5, alignItems: 'center' }}><input type="radio" checked={draft.allEntities} onChange={() => setAll(true)} /> {say("Toutes les entités, et les futures (hors étage de test)", 'Every entity, and future ones (not the test floor)')}</label>
+          <label className="small" style={{ display: 'flex', gap: 5, alignItems: 'center' }}><input type="radio" checked={draft.allEntities} onChange={() => setAll(true)} /> {say("Toutes les entités, et les futures (hors entité de test)", 'Every entity, and future ones (not the test entity)')}</label>
           <label className="small" style={{ display: 'flex', gap: 5, alignItems: 'center' }}><input type="radio" checked={!draft.allEntities} onChange={() => setAll(false)} /> {say('Entités choisies', 'Chosen entities')}</label>
         </div>
 
@@ -289,7 +289,7 @@ function Editor({ person, data, onSaved }: { person: PermissionPerson; data: Per
                 const parts = draft.parts[e.code] ?? [];
                 return (
                   <tr key={e.code} style={{ opacity: on ? 1 : 0.5, background: e.isTest ? 'var(--warn-bg)' : undefined, borderTop: e.isTest ? '2px dashed var(--border)' : undefined }}
-                    title={e.isTest ? say("Étage de test (sous-sol) : à part de « toutes les entités », désactivé par défaut. Rien n'y touche les autres étages.", "The test floor (basement): apart from 'every entity', off by default. Nothing there touches the other floors.") : undefined}>
+                    title={e.isTest ? say("Entité de test : à part de « toutes les entités », désactivée par défaut. Rien n'y touche les autres entités.", "The test entity: apart from 'every entity', off by default. Nothing there touches the other entities.") : undefined}>
                     <td style={{ padding: '3px 6px', whiteSpace: 'nowrap', borderBottom: '1px solid var(--line)' }}>
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                         <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -338,16 +338,16 @@ function TestFloorCard({ ready, testers, onDone }: { ready: boolean; testers: nu
       setBusy(true);
       const result = await prepareTestFloorAction().catch(() => ({ error: 'unavailable' as const }));
       setBusy(false);
-      if (result.error && result.error !== 'ready') { toast('error', say("L'étage de test n'a pas pu être préparé, réessayez.", 'The test floor could not be prepared, try again.')); return; }
+      if (result.error && result.error !== 'ready') { toast('error', say("L'entité de test n'a pas pu être préparée, réessayez.", 'The test entity could not be prepared, try again.')); return; }
       // [2026-11-30] already there: said so, nothing added
       if (result.error === 'ready') toast('info', say("Les exemples sont déjà en place : rien n'a été ajouté", 'The samples are already in place: nothing was added'));
-      else toast('ok', say('Étage de test prêt : exemples ajoutés', 'Test floor ready: samples added'));
+      else toast('ok', say('Entité de test prête : exemples ajoutés', 'Test entity ready: samples added'));
       await onDone();
       await reload();
     };
     return (
       <div className="card" style={{ padding: '8px 12px', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', background: 'var(--warn-bg)' }}>
-        <b style={{ fontSize: 13 }}>{say('Étage de test · sous-sol', 'Test floor · basement')}</b>
+        <b style={{ fontSize: 13 }}>{say('Entité de test', 'Test entity')}</b>
         <span className="small muted" style={{ flex: '1 1 260px' }}>
           {say(`Pour essayer l'application sans rien toucher ailleurs : invisible sans l'avoir, pas d'e-mails, temps à part. ${testers} personne(s) l'ont ; cochez sa ligne pour la donner.`,
             `To try the app without touching anything else: invisible without it, no e-mails, time kept apart. ${testers} person(s) have it; tick its row to give it.`)}

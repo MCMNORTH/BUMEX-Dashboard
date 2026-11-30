@@ -9,7 +9,7 @@ La **balance âgée** range ce que doivent les clients par ancienneté ; les **r
 ![La balance âgée](shot:sales-aging)
 
 1. Ouvrez **Clients › Balance âgée** (le nombre à côté de l'onglet compte les factures en retard).
-2. Chaque client a ses montants **Non échu**, **1–30 j**, **31–90 j** et **90+ j** (en rouge), et son **Total**. Le total général est en monnaie de l'étage, au taux de chaque facture.
+2. Chaque client a ses montants **Non échu**, **1–30 j**, **31–90 j** et **90+ j** (en rouge), et son **Total**. Le total général est en monnaie de l'entité, au taux de chaque facture.
 3. La carte de droite résume : factures ouvertes, en retard, au-delà de 90 jours.
 
 Seules les factures **comptabilisées** y figurent.
@@ -19,7 +19,7 @@ Seules les factures **comptabilisées** y figurent.
 ![Les relances : Envoyer par e-mail (1) et Noter comme envoyée (2)](shot:sales-dunning)
 
 1. Ouvrez **Clients › Relances**. Chaque facture comptabilisée en retard de 15 jours ou plus est listée : client et e-mail de sa fiche, facture, reste dû, échéance, retard, **niveau**, dernière relance et **modèle**.
-2. Le niveau suit le retard, le même pour tous les étages :
+2. Le niveau suit le retard, le même pour toutes les entités :
 
 | Niveau | Retard | Modèle |
 |---|---|---|

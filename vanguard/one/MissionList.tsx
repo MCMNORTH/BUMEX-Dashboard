@@ -171,7 +171,7 @@ export function MissionList({ entityId }: { entityId: Id }) {
 
       {!shown.length ? (
         <div className="ms-empty">
-          <b>{filtered ? say('Aucune mission ne correspond.', 'No mission matches.') : scope === 'completed' ? say('Aucune mission terminée.', 'No completed mission.') : scope === 'cancelled' ? say('Aucune mission annulée.', 'No cancelled mission.') : say('Aucune mission sur cet étage.', 'No mission on this floor.')}</b>
+          <b>{filtered ? say('Aucune mission ne correspond.', 'No mission matches.') : scope === 'completed' ? say('Aucune mission terminée.', 'No completed mission.') : scope === 'cancelled' ? say('Aucune mission annulée.', 'No cancelled mission.') : say('Aucune mission dans cette entité.', 'No mission in this entity.')}</b>
           {!filtered && scope !== 'completed' && scope !== 'cancelled' && canCreate && <button className="btn sm primary" onClick={() => setCreating(true)}><Icon name="plus" size={13} /> {say('Créer la première', 'Create the first one')}</button>}
         </div>
       ) : view === 'board' ? (

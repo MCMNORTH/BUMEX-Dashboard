@@ -13,7 +13,7 @@ L'onglet **Saisie** passe une écriture à la main : la date, le journal, le lib
    - **Date** : dans une période ouverte.
    - **Journal** : les opérations diverses (OD) par défaut.
    - **Libellé** : la pièce ou la référence ; vide, *Écriture manuelle*.
-   - **Devise · Taux** : pour une autre devise que celle de l'étage, le taux de la date est repris de **Paramètres › Taux de change** et suit la date tant que vous ne le changez pas. Sans taux enregistré, le champ reste vide et en rouge : saisissez celui de l'écriture.
+   - **Devise · Taux** : pour une autre devise que celle de l'entité, le taux de la date est repris de **Paramètres › Taux de change** et suit la date tant que vous ne le changez pas. Sans taux enregistré, le champ reste vide et en rouge : saisissez celui de l'écriture.
 3. **Lignes (2)** : pour chacune, le **compte** (tapez le numéro ou le nom : `6331` trouve `633100`), le **libellé de ligne** (vide, celui de l'écriture), le **débit** ou le **crédit**. Un compte qui exige un client, un fournisseur ou une mission fait apparaître son choix dans la colonne **Dimension**. **+ ligne** en ajoute une, **×** la retire.
 4. **Total (3)** : *équilibrée* en vert, sinon *déséquilibrée* avec l'écart. Un bandeau orange dit ce qui empêche de comptabiliser.
 5. **Boutons (4)** : **Garder en brouillon**, ou **Comptabiliser** (actif quand tout est en ordre).
@@ -32,7 +32,7 @@ Sur Mac, [[⌘]] remplace [[Ctrl]].
 
 ## Les brouillons
 
-La carte **Brouillons (5)** liste les brouillons de l'étage, avec ce qui les empêche d'être comptabilisés. **Comptabiliser** les passe ; **Supprimer** les efface tout de suite, sans confirmation. Pour modifier un brouillon, utilisez **Modifier le premier brouillon** dans l'onglet [Journaux](doc:accounting/journals).
+La carte **Brouillons (5)** liste les brouillons de l'entité, avec ce qui les empêche d'être comptabilisés. **Comptabiliser** les passe ; **Supprimer** les efface tout de suite, sans confirmation. Pour modifier un brouillon, utilisez **Modifier le premier brouillon** dans l'onglet [Journaux](doc:accounting/journals).
 
 À la comptabilisation, l'écriture reçoit son numéro dans le journal (continu sur l'exercice) et son sceau ([L'intégrité des journaux](doc:accounting/integrity)) : elle ne se modifie plus, elle s'[extourne](doc:accounting/journals).
 

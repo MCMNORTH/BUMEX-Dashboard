@@ -8,7 +8,7 @@ Un **jalon** marque une étape d'une mission : la remise d'un rapport, une valid
 
 ## La frise (1)
 
-**‹ ›** et **Aujourd'hui** la déplacent ; **3 mois**, **6 mois**, **12 mois** règlent sa largeur ; **Cet étage** ou **Tout le groupe**. Une ligne par mission : sa durée en barre (verte, orange ou rouge selon sa santé), ses jalons en losanges, la ligne d'aujourd'hui. Sur vos missions, un clic sur un losange ouvre le jalon ; sur les autres, il en montre seulement le titre.
+**‹ ›** et **Aujourd'hui** la déplacent ; **3 mois**, **6 mois**, **12 mois** règlent sa largeur ; **Cette entité** ou **Tout le groupe**. Une ligne par mission : sa durée en barre (verte, orange ou rouge selon sa santé), ses jalons en losanges, la ligne d'aujourd'hui. Sur vos missions, un clic sur un losange ouvre le jalon ; sur les autres, il en montre seulement le titre.
 
 ## La liste (2)
 

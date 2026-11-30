@@ -2,7 +2,7 @@
 
 **Paramètres › Historique** dit qui a fait quoi, et quand : les écritures et les opérations de l'ERP, et le travail (missions, tickets, clients, contrats), les plus récents en premier.
 
-**Qui :** tout le monde pour les lignes ERP des étages qu'il voit ; le journal du travail est réservé aux administrateurs.
+**Qui :** tout le monde pour les lignes ERP des entités qu'il voit ; le journal du travail est réservé aux administrateurs.
 
 ![L'historique et ses filtres](shot:settings-history)
 

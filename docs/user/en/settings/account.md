@@ -18,7 +18,7 @@ The e-mail and the role are shown but cannot be changed here: the role is set by
 
 - **Language**: Français or English.
 - **Receive the notifications by e-mail**: ticked, your [notifications](doc:start/notifications) also arrive by e-mail.
-- **Default entity** (if you see several floors): the app opens on it, and the logo leads back to it.
+- **Default entity** (if you see several entities): the app opens on it, and the logo leads back to it.
 
 ## Security (3)
 

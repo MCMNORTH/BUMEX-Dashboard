@@ -22,6 +22,6 @@ export async function requireCurrentEntityContext() {
 export async function requireTimeEntityContext(test = false) {
   const context = await requireCurrentEntityContext();
   if (!test) return { ...context, test: false };
-  if (!(await getErpAccess(context.auth.user.id))?.testFloor) throw new Error("The test floor is not open to this account.");
+  if (!(await getErpAccess(context.auth.user.id))?.testFloor) throw new Error("The test entity is not open to this account.");
   return { ...context, entityCode: bumexTestEntityCode, test: true };
 }

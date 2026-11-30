@@ -61,7 +61,7 @@ export function testFloorBooks(state: State, entityId: Id): State {
   s = withSupplier;
   [s] = createSupplierInvoice(s, {
     entityId, supplierId: supplier.id, supplierRef: "FT-0001", date, currency: "MRU", totalHt: 80000, taxCodeId: null,
-    expenseAccountId: accountByCode(s, entityId, "6200").id, description: "Loyer du sous-sol (test)",
+    expenseAccountId: accountByCode(s, entityId, "6200").id, description: "Loyer des bureaux (test)",
   });
   return s;
 }
@@ -109,7 +109,7 @@ export async function prepareTestFloor(actorId: string, actorName: string): Prom
       }
       await tx.query(
         `insert into work.comment (subject_type, subject_id, author_id, body, is_internal)
-         values ('project', $1, $2, 'Bienvenue au sous-sol : tout ce qui se fait ici reste ici. Essayez librement.', false)`,
+         values ('project', $1, $2, 'Bienvenue dans l''entité de test : tout ce qui se fait ici reste ici. Essayez librement.', false)`,
         [audit, actorId],
       );
       return {};

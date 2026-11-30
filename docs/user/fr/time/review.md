@@ -2,13 +2,13 @@
 
 Chaque semaine, les feuilles envoyées attendent une validation. La revue montre le temps de chacun, jour par jour, et permet de valider, de retourner pour correction ou de relancer.
 
-**Qui :** l'administrateur, qui voit toute l'entreprise, et les managers, qui voient leur étage. Personne ne valide ni ne retourne sa propre feuille.
+**Qui :** l'administrateur, qui voit toute l'entreprise, et les managers, qui voient leur entité. Personne ne valide ni ne retourne sa propre feuille.
 
 ![La revue : les filtres (1), la validation groupée (2) et le tableau de l'équipe (3)](shot:time-review)
 
 ## Ouvrir une semaine
 
-Ouvrez **Temps › Toute l'entreprise** (ou **Mon équipe**). La semaine en cours s'affiche ; **‹ ›** change de semaine, **Aller à la semaine du** + **Afficher** (ou Entrée) saute à une date ; **Lien** copie l'adresse de cette semaine, à envoyer à un autre responsable. En tête : les profils, les actifs, les feuilles **À valider** et le temps **Déclaré**. Un manager voit aussi les saisies de ses collaborateurs sur les missions d'autres étages.
+Ouvrez **Temps › Toute l'entreprise** (ou **Mon équipe**). La semaine en cours s'affiche ; **‹ ›** change de semaine, **Aller à la semaine du** + **Afficher** (ou Entrée) saute à une date ; **Lien** copie l'adresse de cette semaine, à envoyer à un autre responsable. En tête : les profils, les actifs, les feuilles **À valider** et le temps **Déclaré**. Un manager voit aussi les saisies de ses collaborateurs sur les missions d'autres entités.
 
 ## Filtrer (1)
 

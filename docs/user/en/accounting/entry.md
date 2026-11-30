@@ -13,7 +13,7 @@ The **Entry** tab posts an entry by hand: the date, the journal, the label, the 
    - **Date**: in an open period.
    - **Journal**: miscellaneous operations (OD) by default.
    - **Label**: the document or reference; blank, *Écriture manuelle*.
-   - **Currency · Rate**: for a currency other than the floor's, the date's rate is taken from **Settings › Exchange rates** and follows the date until you change it. Without a recorded rate, the field stays empty and red: enter the entry's rate.
+   - **Currency · Rate**: for a currency other than the entity's, the date's rate is taken from **Settings › Exchange rates** and follows the date until you change it. Without a recorded rate, the field stays empty and red: enter the entry's rate.
 3. **Lines (2)**: for each, the **account** (type the number or the name: `6331` finds `633100`), the **line description** (blank, the entry's), the **debit** or the **credit**. An account that requires a customer, a supplier or a mission shows its choice in the **Dimension** column. **+ line** adds one, **×** removes it.
 4. **Total (3)**: *balanced* in green, otherwise *unbalanced* with the difference. An orange banner says what prevents posting.
 5. **Buttons (4)**: **Keep as draft**, or **Post** (active when everything is in order).
@@ -32,7 +32,7 @@ On a Mac, [[⌘]] replaces [[Ctrl]].
 
 ## Drafts
 
-The **Drafts (5)** card lists the floor's drafts, with what prevents posting them. **Post** posts them; **Delete** removes them at once, without confirmation. To edit a draft, use **Edit the first draft** in the [Journals](doc:accounting/journals) tab.
+The **Drafts (5)** card lists the entity's drafts, with what prevents posting them. **Post** posts them; **Delete** removes them at once, without confirmation. To edit a draft, use **Edit the first draft** in the [Journals](doc:accounting/journals) tab.
 
 On posting, the entry gets its number in the journal (continuous over the fiscal year) and its seal ([Journal integrity](doc:accounting/integrity)): it can no longer be edited, it is [reversed](doc:accounting/journals).
 

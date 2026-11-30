@@ -1,8 +1,8 @@
 # The missions list and creating a mission
 
-The **Missions** room lists the floor's missions, as cards or as a list, with their progress, deadline, tickets and hours. A mission carries the work for a client (or an internal project): its team, its tickets, its milestones, its time and its invoices.
+The **Missions** room lists the entity's missions, as cards or as a list, with their progress, deadline, tickets and hours. A mission carries the work for a client (or an internal project): its team, its tickets, its milestones, its time and its invoices.
 
-**Who:** everyone sees the floor's missions. Creating a mission: partners, the finance and administration lead, the administrator and managers (a manager creates the missions they lead).
+**Who:** everyone sees the entity's missions. Creating a mission: partners, the finance and administration lead, the administrator and managers (a manager creates the missions they lead).
 
 ![The missions list: the figures (1), the filters (2) and the cards (3)](shot:missions-list)
 
@@ -23,10 +23,10 @@ A click (or Enter) opens [the mission's page](doc:missions/page). In the list, t
 3. **Lead**, **Status** (*Active* by default), **Priority** and, without tickets, **Progress (%)**.
 4. **Dates and budget**: **Start**, **Deadline**, **Billing** (*Fixed fee* or *Time spent*), **Fee** and **Hours budget**.
 5. **Description** (required): the purpose, the scope, the deliverables.
-6. **Team**: **+ Add someone…**, the floor's people first.
+6. **Team**: **+ Add someone…**, the entity's people first.
 7. **Create the mission**: it gets its code (M-005) and its page opens.
 
-The client gets its [customer account](doc:clients/relations) on the floor if needed. Nothing goes to the books.
+The client gets its [customer account](doc:clients/relations) in the entity if needed. Nothing goes to the books.
 
 > [!warn] Careful
 > - A manager creates and edits only the missions they lead; a partner, the finance manager or the administrator can then hand the mission to someone else.

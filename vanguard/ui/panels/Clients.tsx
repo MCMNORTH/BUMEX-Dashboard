@@ -524,7 +524,7 @@ function AgingView({ entityId }: { entityId: Id }) {
           <div className="kv" style={{ marginTop: 10 }}>
             <span className="k">{say('En retard', 'Overdue')}</span><Money v={ag.overdue} cur={fc} /><span className="k">{say('Factures en retard', 'Overdue invoices')}</span><span className="mono">{ag.overdueCount}</span><span className="k">{say('Au-delà de 90 jours', 'Over 90 days')}</span><span className="mono">{ag.over90Count}</span>
           </div>
-          <div className="small muted" style={{ marginTop: 8 }}>{say(`La pile de dossiers rouges à l'accueil de l'étage compte ${ag.overdueCount} dossiers.`, `The pile of red folders at the floor's reception holds ${ag.overdueCount} folders.`)}</div>
+          <div className="small muted" style={{ marginTop: 8 }}>{say(`${ag.overdueCount} facture${ag.overdueCount > 1 ? 's' : ''} en retard dans cette entité.`, `${ag.overdueCount} overdue invoice${ag.overdueCount === 1 ? '' : 's'} in this entity.`) /* [bumex-one] the 3D reception's red folders left with the building (2026-11-30) */}</div>
         </div>
       </aside>
     </div>

@@ -2,7 +2,7 @@
 
 An invoice is prepared in **Clients › New invoice**: the customer, its lines, and the VAT and withholding tax of each line. It can stay a draft, be validated (numbered) or be posted at once.
 
-**Who:** anyone with the Clients module on the floor prepares, saves and validates. Posting needs a posting role: administrator, partner, finance and administration lead, manager or accountant.
+**Who:** anyone with the Clients module in the entity prepares, saves and validates. Posting needs a posting role: administrator, partner, finance and administration lead, manager or accountant.
 
 ## Filling in the invoice
 
@@ -11,8 +11,8 @@ An invoice is prepared in **Clients › New invoice**: the customer, its lines, 
 1. Open **Clients › New invoice**.
 2. **Header (1)**:
    - **Customer**: picking the customer brings in their currency, bank account, default withholding and regime.
-   - **Client regime**: *Normal* applies the floor's VAT rules; *GTA · registered subcontractor* sets VAT to 0 % with its note. The choice holds for this invoice only.
-   - **Invoice number**: leave it blank and the number is given on validation (`IN2611-0001`, one series a month). Type it only to bring in an old invoice (40 characters at most, unique on the floor).
+   - **Client regime**: *Normal* applies the entity's VAT rules; *GTA · registered subcontractor* sets VAT to 0 % with its note. The choice holds for this invoice only.
+   - **Invoice number**: leave it blank and the number is given on validation (`IN2611-0001`, one series a month). Type it only to bring in an old invoice (40 characters at most, unique in the entity).
    - **Date**: the due date follows, from the customer record's terms (shown beside it: *due in 30 d*).
    - **Currency** and **Mission** (optional).
    - **Printed bank details**: the account whose details print on the invoice (the ★ favourite in the currency is suggested).
@@ -30,13 +30,13 @@ A line without a description or a readable price is ignored when saving.
 
 ## An invoice in a foreign currency
 
-For a currency other than the floor's (USD, EUR…), a **rate** field appears: *1 USD = … MRU*. It is required, even for a draft; the latest recorded rate shows when hovering over the field.
+For a currency other than the entity's (USD, EUR…), a **rate** field appears: *1 USD = … MRU*. It is required, even for a draft; the latest recorded rate shows when hovering over the field.
 
 ![The rate of an invoice in USD](shot:sales-new-currency)
 
 ## The “?” help
 
-The **?** button at the right of the form opens the help: how the tax is chosen (a code forced on the line, otherwise the rule, otherwise the floor's), VAT and withholding, the invoice regime and the list of the floor's VAT codes. **×** folds it; Vanguard remembers your choice.
+The **?** button at the right of the form opens the help: how the tax is chosen (a code forced on the line, otherwise the rule, otherwise the entity's), VAT and withholding, the invoice regime and the list of the entity's VAT codes. **×** folds it; Vanguard remembers your choice.
 
 ![The invoice help](shot:sales-new-help)
 

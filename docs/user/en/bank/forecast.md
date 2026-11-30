@@ -1,6 +1,6 @@
 # The cash forecast
 
-The **Forecast** tab projects the floor's cash over 13 weeks, from what is already in Vanguard: there is nothing to enter.
+The **Forecast** tab projects the entity's cash over 13 weeks, from what is already in Vanguard: there is nothing to enter.
 
 **Who:** the Treasury module.
 
@@ -8,7 +8,7 @@ The **Forecast** tab projects the floor's cash over 13 weeks, from what is alrea
 
 ![The forecast over 13 weeks](shot:bank-forecast)
 
-Open **Treasury › Forecast**. The chart shows the expected balance week by week, with the floor's **threshold** line; a week below the threshold is orange. The table on the right gives, for each week, the **Inflows**, the **Outflows** and the **Balance**.
+Open **Treasury › Forecast**. The chart shows the expected balance week by week, with the entity's **threshold** line; a week below the threshold is orange. The table on the right gives, for each week, the **Inflows**, the **Outflows** and the **Balance**.
 
 ## What is counted
 

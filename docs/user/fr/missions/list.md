@@ -1,8 +1,8 @@
 # La liste des missions et créer une mission
 
-La salle **Missions** liste les missions de l'étage, en cartes ou en liste, avec leur avancement, leur échéance, leurs tickets et leurs heures. Une mission porte le travail d'un client (ou un projet interne) : son équipe, ses tickets, ses jalons, son temps et ses factures.
+La salle **Missions** liste les missions de l'entité, en cartes ou en liste, avec leur avancement, leur échéance, leurs tickets et leurs heures. Une mission porte le travail d'un client (ou un projet interne) : son équipe, ses tickets, ses jalons, son temps et ses factures.
 
-**Qui :** tout le monde voit les missions de l'étage. Créer une mission : les associés, le responsable administratif et financier, l'administrateur et les managers (un manager crée les missions dont il est le responsable).
+**Qui :** tout le monde voit les missions de l'entité. Créer une mission : les associés, le responsable administratif et financier, l'administrateur et les managers (un manager crée les missions dont il est le responsable).
 
 ![La liste des missions : les chiffres (1), les filtres (2) et les cartes (3)](shot:missions-list)
 
@@ -23,10 +23,10 @@ Un clic (ou Entrée) ouvre [la page de la mission](doc:missions/page). En liste,
 3. **Responsable**, **Statut** (*En cours* par défaut), **Priorité** et, sans tickets, **Avancement (%)**.
 4. **Dates et budget** : **Début**, **Échéance**, **Facturation** (*Forfait* ou *Temps passé*), **Honoraires** et **Budget d'heures**.
 5. **Description** (obligatoire) : l'objet, le périmètre, les livrables.
-6. **Équipe** : **+ Ajouter quelqu'un…**, les personnes de l'étage d'abord.
+6. **Équipe** : **+ Ajouter quelqu'un…**, les personnes de l'entité d'abord.
 7. **Créer la mission** : elle reçoit son code (M-005) et sa page s'ouvre.
 
-Le client reçoit au besoin son [compte client](doc:clients/relations) sur l'étage. Rien n'est passé dans les livres.
+Le client reçoit au besoin son [compte client](doc:clients/relations) dans l'entité. Rien n'est passé dans les livres.
 
 > [!warn] Attention
 > - Un manager ne crée et ne modifie que les missions dont il est le responsable ; un associé, le RAF ou l'administrateur peut ensuite confier la mission à quelqu'un d'autre.

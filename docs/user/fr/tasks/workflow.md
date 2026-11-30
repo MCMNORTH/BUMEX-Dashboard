@@ -1,8 +1,8 @@
 # Étapes et règles du tableau
 
-Chaque étage a **un tableau** : ses étapes (les colonnes) et les règles des déplacements. Toutes les missions de l'étage le suivent : une étape ajoutée apparaît sur chacune.
+Chaque entité a **un tableau** : ses étapes (les colonnes) et les règles des déplacements. Toutes les missions de l'entité le suivent : une étape ajoutée apparaît sur chacune.
 
-**Qui :** l'administrateur, les associés, le responsable administratif et financier, et les managers dont c'est l'étage. Les autres voient le tableau en lecture seule.
+**Qui :** l'administrateur, les associés, le responsable administratif et financier, et les managers dont c'est l'entité. Les autres voient le tableau en lecture seule.
 
 ![Les statuts et règles : partir d'un modèle (1), les étapes (2), les déplacements (3)](shot:tasks-rules)
 
@@ -10,7 +10,7 @@ Ouvrez **Tâches › Statuts et règles** (ou le bouton du même nom au-dessus d
 
 ## Partir d'un modèle (1)
 
-**Partir de** applique un modèle : *Standard* (À faire, En cours, En revue, Terminé), *Développement* ou *Audit* (Planification, Terrain, Revue, Rapport, Terminé). **ou copier le tableau de** reprend celui d'un autre étage. Rien n'est enregistré avant **Enregistrer le tableau**.
+**Partir de** applique un modèle : *Standard* (À faire, En cours, En revue, Terminé), *Développement* ou *Audit* (Planification, Terrain, Revue, Rapport, Terminé). **ou copier le tableau de** reprend celui d'une autre entité. Rien n'est enregistré avant **Enregistrer le tableau**.
 
 ## Les étapes (2)
 
@@ -37,7 +37,7 @@ Pour chaque étape :
 
 ## Enregistrer
 
-**Enregistrer le tableau** l'applique à toutes les missions de l'étage ; aucune carte ne change d'étape. **Annuler les changements** revient à la version enregistrée. Si quelqu'un a enregistré entre-temps, rechargez la page.
+**Enregistrer le tableau** l'applique à toutes les missions de l'entité ; aucune carte ne change d'étape. **Annuler les changements** revient à la version enregistrée. Si quelqu'un a enregistré entre-temps, rechargez la page.
 
 > [!tip] Bon à savoir
 > Le passage à une étape terminée reste réservé au rapporteur du ticket, quelles que soient les règles.

@@ -295,8 +295,8 @@ export async function seedOffice({ act, db, today = "2026-11-28" }) {
   const furnCat = await category("FURNITURE", "Mobilier de bureau", 120, "2184", "2815");
   await change("addAsset", { entityId: E, name: "Serveur de fichiers", serial: "SRV-2026-01", categoryId: itCat, acquisitionDate: "2026-02-15", cost: 1200000, location: "Siège · salle serveur", acquisition: { credit: "bank", bankAccountId: bank, vatAmount: 192000 } });
   await change("addAsset", { entityId: E, name: "Véhicule de liaison", serial: "AA-1234-NKT", categoryId: carCat, acquisitionDate: "2025-09-01", cost: 8500000, residual: 500000, location: "Parking du siège", notes: "Repris au bilan d'ouverture", accumulated: 566667 });
-  await change("addAsset", { entityId: E, name: "Mobilier de l'open space", categoryId: furnCat, acquisitionDate: "2026-06-10", cost: 950000, location: "Étage 5 · open space" });
-  await change("addAsset", { entityId: E, name: "Ordinateurs portables (6)", serial: "LAP-2026-06", categoryId: itCat, acquisitionDate: "2026-09-05", cost: 1080000, location: "Étage 5" });
+  await change("addAsset", { entityId: E, name: "Mobilier de l'open space", categoryId: furnCat, acquisitionDate: "2026-06-10", cost: 950000, location: "Siège · open space" });
+  await change("addAsset", { entityId: E, name: "Ordinateurs portables (6)", serial: "LAP-2026-06", categoryId: itCat, acquisitionDate: "2026-09-05", cost: 1080000, location: "Siège · service informatique" });
   // an old printer taken over with its depreciation, sold in October at a loss (the disposal posts the year to the date)
   await change("addAsset", { entityId: E, name: "Imprimante laser (ancien siège)", serial: "PRN-2024-06", categoryId: itCat, acquisitionDate: "2024-06-01", cost: 480000, location: "Réserve", notes: "Reprise au bilan d'ouverture", accumulated: 253333.33 });
   const printer = await id("select id from erp.asset where entity_id = $1 and serial = 'PRN-2024-06'", [E]);

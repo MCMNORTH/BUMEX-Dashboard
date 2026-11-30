@@ -246,7 +246,7 @@ export async function addTicketLinkAction(fromId: string, toId: string, kind: Ti
   } catch (error) {
     const key = dbErrorKey(error);
     if (key === "23505") return say(["Ce lien existe déjà.", "This link already exists."]);
-    if (key === "test_task_mismatch") return say(["Un ticket de l'étage de test ne se lie qu'à un autre ticket de test.", "A ticket of the test floor links only to another test ticket."]);
+    if (key === "test_task_mismatch") return say(["Un ticket de l'entité de test ne se lie qu'à un autre ticket de test.", "A ticket of the test entity links only to another test ticket."]);
     return say(["Vous ne pouvez pas lier ces tickets.", "You cannot link these tickets."]);
   }
 }

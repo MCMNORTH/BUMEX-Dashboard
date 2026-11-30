@@ -269,7 +269,7 @@ function MyWorkBody({ data, setData, view, entityId, onOpen, refresh, say }: {
       ) : (
         <div className="card mw-none">
           <b>{say('Rien ne vous est assigné.', 'Nothing is assigned to you.')}</b>
-          <button className="linkish" onClick={() => useStore.getState().openRoom('tasks')}>{say("Voir les tâches de l'étage", "See the floor's tasks")} →</button>
+          <button className="linkish" onClick={() => useStore.getState().openRoom('tasks')}>{say("Voir les tâches de l'entité", "See the entity's tasks")} →</button>
         </div>
       )}
 
@@ -340,7 +340,7 @@ function FloorBoards({ all, cards, entityId, boardOf, flow, groupBy, groupLabels
   const dropCheck = useCallback((x: MyCard, c: { id: string }) => moveCheck(boardOf(x.ticket.project_id), stageTicketOf(x), c.id, me), [boardOf, me]);
   if (!ready) return <Loading label={say('Chargement du tableau…', 'Loading the board…')}><SkBoard cols={4} /></Loading>;
   const floorOf = (pid: string) => { const w = boardOf(pid); return w.is_configured && w.entity_id ? w.entity_id : 'builtin'; };
-  const nameOf = (floor: string) => (floor === 'builtin' ? say('Autres tickets', 'Other tickets') : entities.find((e) => e.id === floor)?.name ?? say('Autre étage', 'Other floor'));
+  const nameOf = (floor: string) => (floor === 'builtin' ? say('Autres tickets', 'Other tickets') : entities.find((e) => e.id === floor)?.name ?? say('Autre entité', 'Other entity'));
   const floors = [...new Set(all.map((c) => floorOf(c.ticket.project_id)))]
     .sort((a, b) => Number(b === entityId) - Number(a === entityId) || Number(a === 'builtin') - Number(b === 'builtin') || nameOf(a).localeCompare(nameOf(b), 'fr'));
   // filtered, a floor where nothing matches goes (when there are several); none left says so
@@ -356,7 +356,7 @@ function FloorBoards({ all, cards, entityId, boardOf, flow, groupBy, groupLabels
             {floors.length > 1 && (
               <h3 className="mw-floor-h">
                 {floor === 'builtin' ? nameOf(floor) : `${say('Tableau de', 'Board of')} ${nameOf(floor)}`} <span className="tk-count">{mine.length}</span>
-                {floor !== entityId && floor !== 'builtin' && <span className="tag mw-other">{say('autre étage', 'other floor')}</span>}
+                {floor !== entityId && floor !== 'builtin' && <span className="tag mw-other">{say('autre entité', 'other entity')}</span>}
               </h3>
             )}
             <TicketBoard columns={boardColumns(workflow, mine)} tickets={mine} columnOf={columnOf} groupBy={groupBy} groupLabels={groupLabels} busyId={flow.busyId} onOpen={onOpen}

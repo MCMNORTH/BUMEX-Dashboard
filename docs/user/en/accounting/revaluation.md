@@ -1,12 +1,12 @@
 # The year-end revaluation
 
-On 31 December, what the floor holds or owes in foreign currencies (bank accounts, customer receivables, supplier payables) is revalued at the latest known rate. Vanguard computes the differences and posts them in one click.
+On 31 December, what the entity holds or owes in foreign currencies (bank accounts, customer receivables, supplier payables) is revalued at the latest known rate. Vanguard computes the differences and posts them in one click.
 
 **Who:** a posting role, with the Accounting module.
 
 ## The revaluation card
 
-It shows in **Accounting › Closing**, in the fiscal year's card, as soon as the floor has foreign-currency items.
+It shows in **Accounting › Closing**, in the fiscal year's card, as soon as the entity has foreign-currency items.
 
 ![The currency revaluation and its detail](shot:acc-revaluation)
 

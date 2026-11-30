@@ -80,7 +80,7 @@ export function describeHistory(action: string, metadata: Record<string, unknown
     case 'project_id':
       return { verb: say('a déplacé le ticket vers une autre mission', 'moved the ticket to another mission'), ...pair(value(metadata.from, (id) => ctx.mission(id) ?? '—'), value(metadata.to, (id) => ctx.mission(id) ?? '—')) };
     case 'key':
-      return { verb: say('a changé le ticket d’étage', 'moved the ticket to another floor'), ...pair(value(metadata.from), value(metadata.to)) };
+      return { verb: say('a changé le ticket d’entité', 'moved the ticket to another entity'), ...pair(value(metadata.from), value(metadata.to)) };
     case 'link': {
       const words = LINK_WORDS[str(metadata.link) ?? ''] ?? LINK_WORDS.relates;
       const relation = say(...words[metadata.direction === 'in' ? 'in' : 'out']);

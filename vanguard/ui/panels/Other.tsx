@@ -170,28 +170,28 @@ export function PenthousePanel() {
           <>
             <div className="grid4">
               <div className="kpi"><div className="l">{say(`Chiffre d'affaires consolidé (${cur})`, `Consolidated revenue (${cur})`)}</div><div className="v">{fmt(g.consolidatedRevenue, 0)}</div><div className="l">{say(`après élimination de ${fmt(g.intercompanyRevenue, 0)} d'intercos`, `after eliminating ${fmt(g.intercompanyRevenue, 0)} of intercompany`)}</div></div>
-              <div className="kpi"><div className="l">{say(`Résultat cumulé des étages (${cur})`, `Combined result of the floors (${cur})`)}</div><div className="v">{fmt(g.result, 0)}</div></div>
+              <div className="kpi"><div className="l">{say(`Résultat cumulé des entités (${cur})`, `Combined result of the entities (${cur})`)}</div><div className="v">{fmt(g.result, 0)}</div></div>
               <div className="kpi"><div className="l">{say(`Trésorerie groupe (contre-valeur ${cur})`, `Group treasury (${cur} equivalent)`)}</div><div className="v">{fmt(g.cash, 0)}</div></div>
               {/* [bumex-one] red only when something is overdue (2026-11-30) */}
               <div className="kpi"><div className="l">{say(`Créances en retard · groupe (${cur})`, `Overdue receivables · group (${cur})`)}</div><div className="v" style={g.overdue > 0 ? { color: 'var(--crit)' } : undefined}>{fmt(g.overdue, 0)}</div><div className="l">{say(`${g.overdueCount} facture${g.overdueCount > 1 ? 's' : ''}`, `${g.overdueCount} invoice${g.overdueCount === 1 ? '' : 's'}`)}</div></div>
             </div>
             <div className="card flush">
               <table>
-                <thead><tr><th>{say('Étage', 'Floor')}</th><th>{say('Devise', 'Currency')}</th><th>{say('Plan', 'Chart')}</th><th className="num">{say(`CA (${cur})`, `Revenue (${cur})`)}</th><th className="num">{say(`Résultat (${cur})`, `Result (${cur})`)}</th><th className="num">{say(`Trésorerie (${cur})`, `Treasury (${cur})`)}</th><th className="num">{say(`En retard (${cur})`, `Overdue (${cur})`)}</th><th>{say('Missions en retard', 'Late missions')}</th><th className="num">{say('Brouillons', 'Drafts')}</th><th>{say('Signaux', 'Signals')}</th><th></th></tr></thead>
+                <thead><tr><th>{say('Entité', 'Entity')}</th><th>{say('Devise', 'Currency')}</th><th>{say('Plan', 'Chart')}</th><th className="num">{say(`CA (${cur})`, `Revenue (${cur})`)}</th><th className="num">{say(`Résultat (${cur})`, `Result (${cur})`)}</th><th className="num">{say(`Trésorerie (${cur})`, `Treasury (${cur})`)}</th><th className="num">{say(`En retard (${cur})`, `Overdue (${cur})`)}</th><th>{say('Missions en retard', 'Late missions')}</th><th className="num">{say('Brouillons', 'Drafts')}</th><th>{say('Signaux', 'Signals')}</th><th></th></tr></thead>
                 <tbody>
                   {g.floors.map((f) => (
                     <tr key={f.entity.id}><td>{f.entity.name}</td><td>{f.entity.functionalCurrency}</td><td>{f.entity.coaTemplate}</td>
                       {/* [bumex-one] a floor not seen shows no zeros; a floor without a rate shows its own figures apart (2026-11-30) */}
-                      {f.standing === 'hidden' ? <td colSpan={7} className="small muted">{say('Non autorisé : vous ne voyez pas cet étage, il est exclu des totaux', 'Not authorised: you do not see this floor, it is left out of the totals')}</td>
+                      {f.standing === 'hidden' ? <td colSpan={7} className="small muted">{say('Non autorisé : vous ne voyez pas cette entité, elle est exclue des totaux', 'Not authorised: you do not see this entity, it is left out of the totals')}</td>
                         : f.standing === 'no_rate' ? <td colSpan={4} className="small"><Chip kind="warn">{say(`Non converti : aucun taux ${f.entity.functionalCurrency} → ${cur}`, `Not converted: no ${f.entity.functionalCurrency} → ${cur} rate`)}</Chip> <span className="muted">{say(`CA ${fmt(f.revenue, 0)} · trésorerie ${fmt(f.cash, 0)} ${f.entity.functionalCurrency}, exclus des totaux`, `Revenue ${fmt(f.revenue, 0)} · treasury ${fmt(f.cash, 0)} ${f.entity.functionalCurrency}, left out of the totals`)}</span></td>
                         : <>{amount(f, f.revenue, f.inGroup!.revenue)}{amount(f, f.result, f.inGroup!.result)}{amount(f, f.cash, f.inGroup!.cash)}{amount(f, f.overdue, f.inGroup!.overdue)}</>}
                       {f.standing !== 'hidden' && <><td>{f.lateEngagements} / {f.engagements}</td><td className="num">{f.drafts}</td>
                         <td><span className="sigs"><FloorLamps f={f} /> <Chip kind={worstSignal(f) === 'off' ? 'dim' : worstSignal(f)}>{signalWord(worstSignal(f))}</Chip></span></td></>}
-                      <td>{f.visible && !f.entity.isHolding && <button className="btn sm" onClick={() => { goFloor(f.entity.id); openRoom(null); }}>{say('Entrer', 'Enter')}</button>}</td></tr>
+                      <td>{f.visible && !f.entity.isHolding && <button className="btn sm" onClick={() => { goFloor(f.entity.id); openRoom(null); }}>{say('Ouvrir', 'Open')}</button>}</td></tr>
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr><td colSpan={3}>{say('Somme des étages', 'Sum of the floors')}</td><td className="num">{fmt(g.sumRevenue, 0)}</td><td className="num">{fmt(g.result, 0)}</td><td className="num">{fmt(g.cash, 0)}</td><td className="num">{fmt(g.overdue, 0)}</td><td colSpan={4}></td></tr>
+                  <tr><td colSpan={3}>{say('Somme des entités', 'Sum of the entities')}</td><td className="num">{fmt(g.sumRevenue, 0)}</td><td className="num">{fmt(g.result, 0)}</td><td className="num">{fmt(g.cash, 0)}</td><td className="num">{fmt(g.overdue, 0)}</td><td colSpan={4}></td></tr>
                   <tr><td colSpan={3}>{say('Éliminations intercos (frais de gestion, refacturations)', 'Intercompany eliminations (management fees, recharges)')}</td><td className="num" style={{ color: 'var(--crit)' }}>−{fmt(g.intercompanyRevenue, 0)}</td><td colSpan={7}></td></tr>
                   <tr style={{ background: 'var(--brand-tint)' }}><td colSpan={3}>{say(`Consolidé · ${cur} · plan groupe`, `Consolidated · ${cur} · group chart`)}</td><td className="num">{fmt(g.consolidatedRevenue, 0)}</td><td className="num">{fmt(g.result, 0)}</td><td className="num">{fmt(g.cash, 0)}</td><td className="num">{fmt(g.overdue, 0)}</td><td colSpan={4}></td></tr>
                 </tfoot>
@@ -202,7 +202,7 @@ export function PenthousePanel() {
               {say(`Montants en ${cur}, la devise du groupe.`, `Amounts in ${cur}, the group's currency.`)}{' '}
               {g.rates.length > 0 && say(`Converti au dernier taux connu de la table des taux (Paramètres › Taux de change) : ${g.rates.map(rateText).join(' ; ')}.`, `Converted at the latest rate in the exchange-rate table (Settings › Exchange rates): ${g.rates.map(rateText).join('; ')}.`)}
               {noRate.length > 0 && <div style={{ color: 'var(--warn)' }}>{say(`Non converti, faute de taux : ${noRate.map((f) => `${f.entity.name} (${f.entity.functionalCurrency} → ${cur})`).join(', ')}. Ses montants sont exclus des totaux ; saisissez le taux dans Paramètres › Taux de change.`, `Not converted, no rate: ${noRate.map((f) => `${f.entity.name} (${f.entity.functionalCurrency} → ${cur})`).join(', ')}. Its amounts are left out of the totals; enter the rate in Settings › Exchange rates.`)}</div>}
-              {hidden.length > 0 && <div>{say(`Les totaux excluent ${hidden.length} étage${hidden.length > 1 ? 's' : ''} que vous ne voyez pas.`, `The totals leave out ${hidden.length} floor${hidden.length === 1 ? '' : 's'} you do not see.`)}</div>}
+              {hidden.length > 0 && <div>{say(`Les totaux excluent ${hidden.length} entité${hidden.length > 1 ? 's' : ''} que vous ne voyez pas.`, `The totals leave out ${hidden.length} entit${hidden.length === 1 ? 'y' : 'ies'} you do not see.`)}</div>}
             </div>
           </>
         ) : (
@@ -214,14 +214,14 @@ export function PenthousePanel() {
                   const c = state.customers.find((x) => x.id === i.customerId)!;
                   const from = floorOf(i.entityId); // [bumex-one] eliminated in the group's currency when its floor is counted
                   return <tr key={i.id}><td className="mono">{i.number}</td><td>{state.entities.find((e) => e.id === i.entityId)?.name}</td><td>{state.entities.find((e) => e.id === c.groupEntityId)?.name}</td><td><D iso={i.date} /></td><td className="num">{fmt(i.totalHt, 0)} <span className="small muted">{i.currency}</span></td><td className="num">{fmt(i.totalTtc, 0)} <span className="small muted">{i.currency}</span></td><td><StatusChip status={i.status} /></td>
-                    <td>{from?.standing === 'counted' ? <Chip kind="good">{say('CA éliminé', 'Revenue eliminated')} · {fmt(r2(i.totalHt * i.fxRate * (from.rate?.rate ?? 1)), 0)}</Chip> : <Chip kind="dim">{say('Non éliminé : étage exclu des totaux', 'Not eliminated: floor left out of the totals')}</Chip>}</td></tr>;
+                    <td>{from?.standing === 'counted' ? <Chip kind="good">{say('CA éliminé', 'Revenue eliminated')} · {fmt(r2(i.totalHt * i.fxRate * (from.rate?.rate ?? 1)), 0)}</Chip> : <Chip kind="dim">{say('Non éliminé : entité exclue des totaux', 'Not eliminated: entity left out of the totals')}</Chip>}</td></tr>;
                 })}
                 {/* [bumex-one] 2026-11-30 */}
                 {!ic.length && <tr><td colSpan={8} className="muted" style={{ padding: 14 }}>{say("Aucune facture intercos. Une facture de vente y figure quand elle est comptabilisée et que son client est une entité du groupe (marqué « groupe » dans les fiches clients).", "No intercompany invoice. A sales invoice shows here once it is posted and its customer is a group entity (marked “group” in the customer records).")}</td></tr>}
               </tbody>
             </table>
             {/* [bumex-one] what the app does, no promise (2026-11-30) */}
-            <div className="small muted" style={{ padding: 10 }}>{say("Seul le chiffre d'affaires est éliminé : le HT de ces factures est retiré du CA consolidé, au taux de leur étage. L'application ne crée pas la charge chez l'entité destinataire : elle y est saisie comme toute facture fournisseur.", "Only the revenue is eliminated: these invoices' amount excluding tax comes off the consolidated revenue, at their floor's rate. The app does not create the expense at the receiving entity: it is entered there like any supplier invoice.")}</div>
+            <div className="small muted" style={{ padding: 10 }}>{say("Seul le chiffre d'affaires est éliminé : le HT de ces factures est retiré du CA consolidé, au taux de leur entité. L'application ne crée pas la charge chez l'entité destinataire : elle y est saisie comme toute facture fournisseur.", "Only the revenue is eliminated: these invoices' amount excluding tax comes off the consolidated revenue, at their entity's rate. The app does not create the expense at the receiving entity: it is entered there like any supplier invoice.")}</div>
           </div>
         )}
       </div>

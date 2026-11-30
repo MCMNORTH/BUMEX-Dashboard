@@ -283,7 +283,7 @@ select.dark, .header select { height: var(--ctl); padding: 0 28px 0 10px; border
 .rail.open .flyout { left: 8px; top: 50px; }
 .flyout h2 { margin: 6px 10px 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .flyout button { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: none; border-radius: var(--r); background: none; color: var(--ink); text-align: left; font-size: 13px; white-space: nowrap; }
-.flyout button b { display: inline-block; width: 20px; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.flyout button b { display: inline-block; width: 42px; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
 .flyout button:hover { background: var(--hover); }
 .flyout button.cur { background: var(--brand-tint); color: var(--brand-fg); font-weight: 600; }
 .flyout button.off { color: var(--faint); }

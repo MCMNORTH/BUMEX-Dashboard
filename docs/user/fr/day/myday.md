@@ -2,7 +2,7 @@
 
 **Ma journée** rassemble, sur une page, ce que vous avez à faire aujourd'hui : vos tâches, celles qui attendent votre validation, les missions à surveiller et les échéances des deux prochaines semaines. Sur téléphone, Vanguard s'ouvre sur elle.
 
-**Qui :** tout le monde. Elle couvre tous les étages que vous voyez, pas seulement celui choisi dans le menu.
+**Qui :** tout le monde. Elle couvre toutes les entités que vous voyez, pas seulement celle choisie dans le menu.
 
 ![Ma journée : les chiffres (1) et les tickets à valider (2)](shot:day-myday)
 

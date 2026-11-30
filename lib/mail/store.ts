@@ -296,7 +296,7 @@ export async function intakeMission(tx: Tx, entityId: string) {
     [entityId],
   );
   const row = await selectOne<{ id: string }>(tx, "select id from erp.engagement where entity_id = $1::uuid and is_email_intake", [entityId]);
-  if (!row) throw new Error("The floor's e-mail mission could not be created.");
+  if (!row) throw new Error("The entity's e-mail mission could not be created.");
   return row.id;
 }
 

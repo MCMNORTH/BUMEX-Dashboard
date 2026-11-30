@@ -2,7 +2,7 @@
 
 La page d'une mission réunit son avancement, ses tickets, ses jalons, ses détails, son équipe, ses notes, ses commentaires et son historique.
 
-**Qui :** tout le monde lit les missions de l'étage. **Modifier** : les associés, le RAF, l'administrateur, et le manager qui en est responsable ; l'équipe : l'administrateur et le manager de la mission.
+**Qui :** tout le monde lit les missions de l'entité. **Modifier** : les associés, le RAF, l'administrateur, et le manager qui en est responsable ; l'équipe : l'administrateur et le manager de la mission.
 
 ![La page d'une mission : les actions (1), les onglets (2), les tickets (3) et les détails (4)](shot:missions-page)
 
@@ -16,7 +16,7 @@ Le fil *← Missions / M-001* revient à la liste. **Tableau** ouvre les tickets
 - **Description**.
 - **Tickets (3)** : *Ouverts*, *En retard*, *Terminés*, *Tous* ; la barre des étapes ; un clic ouvre le ticket ; **Voir les N sur le tableau →**.
 - **Jalons** : ceux de la mission ; **Gérer les jalons** ouvre l'[onglet Jalons](doc:missions/milestones).
-- **Détails (4)** : client, responsable, type, priorité, début, échéance, facturation, honoraires (et ce qui est facturé), le tableau de l'étage, l'équipe.
+- **Détails (4)** : client, responsable, type, priorité, début, échéance, facturation, honoraires (et ce qui est facturé), le tableau de l'entité, l'équipe.
 - **Alertes** : ce qui demande attention, ou *Aucune alerte : la mission est dans les temps.*
 
 ## Équipe

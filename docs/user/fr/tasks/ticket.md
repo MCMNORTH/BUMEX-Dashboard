@@ -8,7 +8,7 @@ La page d'un ticket réunit tout ce qui le concerne : son titre et sa descriptio
 
 ## En haut
 
-- Le fil : l'étage, la mission (un lien vers elle) et la clé du ticket.
+- Le fil : l'entité, la mission (un lien vers elle) et la clé du ticket.
 - **Ajouter (2)** : une **Sous-tâche**, un **Lien vers un ticket** ou une **Pièce jointe**.
 - **•••** : **Copier la clé**, **Copier le lien** (l'adresse qui rouvre ce ticket), **Ouvrir la mission**, **Supprimer le ticket**.
 

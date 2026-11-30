@@ -1,6 +1,6 @@
 # Les emprunts
 
-L'onglet **Emprunts** suit chaque emprunt de l'étage : son échéancier (calculé, ou repris du tableau de la banque), ses échéances réglées et celles en retard. Régler une échéance la comptabilise.
+L'onglet **Emprunts** suit chaque emprunt de l'entité : son échéancier (calculé, ou repris du tableau de la banque), ses échéances réglées et celles en retard. Régler une échéance la comptabilise.
 
 **Qui :** le module Trésorerie. Créer un emprunt : administrateur, associé, responsable administratif et financier, comptable ou manager ; régler une échéance et comptabiliser le déblocage, un rôle qui comptabilise.
 

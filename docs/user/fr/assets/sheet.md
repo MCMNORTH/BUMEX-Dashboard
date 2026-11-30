@@ -1,6 +1,6 @@
 # Le registre et la fiche d'un bien
 
-Le **registre** liste les immobilisations de l'étage avec leur valeur, leurs amortissements et leur valeur nette ; la **fiche** d'un bien donne son plan d'amortissement et ses écritures.
+Le **registre** liste les immobilisations de l'entité avec leur valeur, leurs amortissements et leur valeur nette ; la **fiche** d'un bien donne son plan d'amortissement et ses écritures.
 
 **Qui :** le module Immobilisations ; modifier une fiche ou céder un bien, administrateur, associé, responsable administratif et financier, comptable ou manager.
 

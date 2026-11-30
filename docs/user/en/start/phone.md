@@ -13,7 +13,7 @@ Vanguard opens on **My day**. The navigation is a bar at the bottom of the scree
 1. Tap **More** for everything else.
 
    ![The More panel](shot:start-phone-more)
-2. The **More** panel gives the floors, the **Overview**, the **Notifications**, the **Archives**, the modules, the **Reports**, the **Settings** and the **Documentation**, then your preferences: language, theme and fiscal year.
+2. The **More** panel gives the entities, the **Overview**, the **Notifications**, the **Archives**, the modules, the **Reports**, the **Settings** and the **Documentation**, then your preferences: language, theme and fiscal year.
 3. At the top of the screen: the **Back** arrow, the page's name and the **magnifier** to search.
 
 The phone's **Back** gesture or button returns to the previous screen without leaving Vanguard. In a list, tapping a row scrolls down to its detail, below it.

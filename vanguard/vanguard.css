@@ -305,7 +305,7 @@
 .vanguard .rail.open .flyout:not(:where(.bumex-page, .bumex-page *)) { left: 8px; top: 50px; }
 .vanguard .flyout h2:not(:where(.bumex-page, .bumex-page *)) { margin: 6px 10px 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .vanguard .flyout button:not(:where(.bumex-page, .bumex-page *)) { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: none; border-radius: var(--r); background: none; color: var(--ink); text-align: left; font-size: 13px; white-space: nowrap; }
-.vanguard .flyout button b:not(:where(.bumex-page, .bumex-page *)) { display: inline-block; width: 20px; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.vanguard .flyout button b:not(:where(.bumex-page, .bumex-page *)) { display: inline-block; width: 42px; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
 .vanguard .flyout button:hover:not(:where(.bumex-page, .bumex-page *)) { background: var(--hover); }
 .vanguard .flyout button.cur:not(:where(.bumex-page, .bumex-page *)) { background: var(--brand-tint); color: var(--brand-fg); font-weight: 600; }
 .vanguard .flyout button.off:not(:where(.bumex-page, .bumex-page *)) { color: var(--faint); }

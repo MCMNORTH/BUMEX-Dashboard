@@ -12,7 +12,7 @@ La page d'un client réunit sa relation avec le cabinet : ses coordonnées, ses 
 
 ## Les onglets (2)
 
-- **Vue d'ensemble** : missions actives, tickets ouverts (et en retard), contrats actifs (et expirés), documents ; pour un prospect, sa phase et son prochain suivi ; **les coordonnées (3)** (raison sociale, responsable, e-mail, téléphone, adresse, identifiant fiscal, secteur, site web, dernière activité) ; **les comptes clients (4)** sur chaque étage ; le **Prochain renouvellement** de contrat et la **Prochaine échéance** de mission (un clic les ouvre).
+- **Vue d'ensemble** : missions actives, tickets ouverts (et en retard), contrats actifs (et expirés), documents ; pour un prospect, sa phase et son prochain suivi ; **les coordonnées (3)** (raison sociale, responsable, e-mail, téléphone, adresse, identifiant fiscal, secteur, site web, dernière activité) ; **les comptes clients (4)** dans chaque entité ; le **Prochain renouvellement** de contrat et la **Prochaine échéance** de mission (un clic les ouvre).
 - **Missions** : statut, avancement, échéance ; **Contrats** : statut, renouvellement, fin ; **Documents** : type, rattachement, mise à jour (un clic télécharge) ; **Tickets** : mission, assigné, statut, échéance. Chaque ligne s'ouvre d'un clic ou d'Entrée.
 - **Notes** et **Commentaires** : voir [Notes internes et commentaires](doc:clients/notes).
 - **Historique** : ce qui a changé, filtrable (missions, tickets, contrats, documents, client).

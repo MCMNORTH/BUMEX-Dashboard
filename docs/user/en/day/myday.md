@@ -2,7 +2,7 @@
 
 **My day** gathers on one page what you have to do today: your tasks, those waiting for your sign-off, the missions to watch and the deadlines of the next two weeks. On a phone, Vanguard opens on it.
 
-**Who:** everyone. It covers every floor you see, not only the one chosen in the menu.
+**Who:** everyone. It covers every entity you see, not only the one chosen in the menu.
 
 ![My day: the figures (1) and the tickets to sign off (2)](shot:day-myday)
 

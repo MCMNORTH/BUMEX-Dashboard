@@ -1,6 +1,6 @@
 # Internal transfers
 
-An internal transfer moves money between two accounts of the floor: two banks, a bank and a cash desk, or two currencies (selling dollars for ouguiyas). Vanguard posts the transfer and reconciles both statement lines together.
+An internal transfer moves money between two accounts of the entity: two banks, a bank and a cash desk, or two currencies (selling dollars for ouguiyas). Vanguard posts the transfer and reconciles both statement lines together.
 
 **Who:** a posting role, with the Treasury module.
 

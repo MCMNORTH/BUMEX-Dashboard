@@ -12,7 +12,7 @@
 - **Langue** : Français ou English, pour toute l'application.
 - **Exercice** : l'exercice affiché par les modules financiers (comme le sélecteur de l'en-tête).
 - **Thème** : *Celui du système*, *Clair* ou *Sombre*.
-- **Entité courante** : l'étage affiché, parmi ceux que vous voyez.
+- **Entité courante** : l'entité affichée, parmi celles que vous voyez.
 
 ## L'affichage
 
@@ -20,7 +20,7 @@
 
 ## Le paramétrage métier (2)
 
-Plans comptables, codes taxe, règles de paie, catégories d'immobilisations et clôture se règlent dans leur module, par entité. Les boutons y mènent, seulement pour les modules que votre accès ouvre sur l'étage affiché.
+Plans comptables, codes taxe, règles de paie, catégories d'immobilisations et clôture se règlent dans leur module, par entité. Les boutons y mènent, seulement pour les modules que votre accès ouvre dans l'entité affichée.
 
 ## Les données
 

@@ -19,7 +19,7 @@ Une ligne s'ouvre d'un clic, ou d'Entrée. Dans la colonne **État**, le sélect
 - **Filtrer** ouvre les filtres : *Mes tickets*, *Sans estimation*, l'**échéance** (*En retard*, *Cette semaine*, *Sans date*), l'**état**, la **priorité**, le **type** et les **étiquettes**. Le nombre sur le bouton compte les filtres actifs ; **Effacer les filtres** les retire.
 
   ![Les filtres](shot:tasks-filter)
-- **Toutes les missions de l'étage** limite à une mission (les missions terminées sont marquées *(terminée)*).
+- **Toutes les missions de l'entité** limite à une mission (les missions terminées sont marquées *(terminée)*).
 - **Grouper** : par assigné, priorité ou mission ; chaque groupe donne son nombre de tickets et ses heures.
 - Le compteur à droite : le nombre de tickets, ou *affichés / total* quand un filtre est actif.
 
@@ -27,7 +27,7 @@ Une ligne s'ouvre d'un clic, ou d'Entrée. Dans la colonne **État**, le sélect
 > Les filtres de la salle Tâches (personnes, filtres, regroupement) sont gardés d'une visite à l'autre, la recherche non : un ticket qui « manque » est souvent caché par un filtre oublié. **Effacer les filtres** remet tout.
 
 > [!tip] Bon à savoir
-> Les chiffres de la [vue d'ensemble de l'étage](doc:start/overview) (en retard, cette semaine, sans responsable, à estimer, bloqués) ouvrent la liste déjà filtrée.
+> Les chiffres de la [vue d'ensemble de l'entité](doc:start/overview) (en retard, cette semaine, sans responsable, à estimer, bloqués) ouvrent la liste déjà filtrée.
 
 ## Voir aussi
 

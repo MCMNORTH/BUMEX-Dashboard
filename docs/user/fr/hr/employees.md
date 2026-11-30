@@ -1,6 +1,6 @@
 # Les fiches des collaborateurs
 
-Chaque collaborateur de l'étage a sa **fiche** : identité, fonction, contrat, salaire et indemnités. La paie se calcule à partir de ces fiches.
+Chaque collaborateur de l'entité a sa **fiche** : identité, fonction, contrat, salaire et indemnités. La paie se calcule à partir de ces fiches.
 
 **Qui :** le module RH. Créer et modifier une fiche : administrateur, associé, responsable administratif et financier ou manager.
 
@@ -31,4 +31,4 @@ Pour une fiche existante : la **date de sortie** et le **statut** (*Actif* ou *S
 ## Voir aussi
 
 - [La paie du mois](doc:hr/payroll)
-- [Les personnes de l'étage](doc:hr/people)
+- [Les personnes de l'entité](doc:hr/people)

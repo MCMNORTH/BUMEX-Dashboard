@@ -122,6 +122,6 @@ export async function saveFloorWorkflow(entityId: string, draft: WorkflowDraft, 
   );
 
   if (!written.length) {
-    throw new Error("You do not have permission to change this floor's board.");
+    throw new Error("You do not have permission to change this entity's board.");
   }
 }

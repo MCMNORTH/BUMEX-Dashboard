@@ -2,13 +2,13 @@
 
 Each week, the timesheets sent wait for approval. The review shows everyone's time, day by day, and lets you approve, return for changes or send a reminder.
 
-**Who:** the administrator, who sees the whole company, and managers, who see their floor. Nobody approves or returns their own timesheet.
+**Who:** the administrator, who sees the whole company, and managers, who see their entity. Nobody approves or returns their own timesheet.
 
 ![The review: the filters (1), approving several (2) and the team's table (3)](shot:time-review)
 
 ## Opening a week
 
-Open **Time › The whole company** (or **My team**). The current week shows; **‹ ›** changes the week, **Go to the week of** + **Show** (or Enter) jumps to a date; **Link** copies this week's address, to send to another reviewer. At the top: the profiles, the active ones, the timesheets **To approve** and the time **Logged**. A manager also sees their people's entries on other floors' missions.
+Open **Time › The whole company** (or **My team**). The current week shows; **‹ ›** changes the week, **Go to the week of** + **Show** (or Enter) jumps to a date; **Link** copies this week's address, to send to another reviewer. At the top: the profiles, the active ones, the timesheets **To approve** and the time **Logged**. A manager also sees their people's entries on other entities' missions.
 
 ## Filtering (1)
 

@@ -43,15 +43,15 @@ export const PARTS: DocPart[] = [
 
 export const ARTICLES: DocArticle[] = [
   // 0 Getting started
-  { id: 'start/screen', no: '0.1', fr: "L'écran de Vanguard", en: 'The Vanguard screen', room: 'overview', keywords: 'rail menu étage floor en-tête header exercice fiscal year langue language thème theme' },
+  { id: 'start/screen', no: '0.1', fr: "L'écran de Vanguard", en: 'The Vanguard screen', room: 'overview', keywords: 'rail menu entité entity en-tête header exercice fiscal year langue language thème theme' },
   { id: 'start/search', no: '0.2', fr: 'Rechercher', en: 'Searching', keywords: 'recherche search ctrl+k trouver find' },
   { id: 'start/notifications', no: '0.3', fr: 'Notifications', en: 'Notifications', room: 'inbox', keywords: 'cloche bell boîte inbox e-mail mention' },
-  { id: 'start/overview', no: '0.4', fr: "La vue d'ensemble de l'étage", en: "The floor's overview", room: 'overview', primary: true, keywords: 'tableau de bord dashboard équipe team tickets' },
-  { id: 'start/alerts', no: '0.5', fr: "Alertes et chiffres de l'étage", en: "The floor's alerts and figures", room: 'overview', keywords: "voyants lamps chiffre d'affaires revenue résultat result créances receivables dettes payables trésorerie cash" },
+  { id: 'start/overview', no: '0.4', fr: "La vue d'ensemble de l'entité", en: "The entity's overview", room: 'overview', primary: true, keywords: 'tableau de bord dashboard équipe team tickets' },
+  { id: 'start/alerts', no: '0.5', fr: "Alertes et chiffres de l'entité", en: "The entity's alerts and figures", room: 'overview', keywords: "voyants lamps chiffre d'affaires revenue résultat result créances receivables dettes payables trésorerie cash" },
   { id: 'start/phone', no: '0.6', fr: 'Sur téléphone et tablette', en: 'On a phone or a tablet', keywords: 'mobile téléphone phone tablette tablet' },
   { id: 'start/access', no: '0.7', fr: 'Rôles et modules : qui voit quoi', en: 'Roles and modules: who sees what', keywords: 'rôle role module accès access droits rights associé partner comptable accountant' },
   { id: 'start/deleting', no: '0.8', fr: 'Supprimer, et les demandes de suppression', en: 'Deleting, and deletion requests', room: 'settings', tab: 'deletions', keywords: 'supprimer delete suppression deletion demande request motif reason' },
-  { id: 'start/test-floor', no: '0.9', fr: "L'étage de test", en: 'The test floor', keywords: 'test sous-sol basement essai trial' },
+  { id: 'start/test-floor', no: '0.9', fr: "L'entité de test", en: 'The test entity', keywords: 'test entité entity essai trial bac à sable sandbox' },
   // 1 My day · My work
   { id: 'day/myday', no: '1.1', fr: 'Ma journée', en: 'My day', room: 'myday', keywords: 'journée day tâches tasks valider sign off échéances deadlines missions à risque at risk' },
   { id: 'day/mywork', no: '1.2', fr: 'Mon travail', en: 'My work', room: 'mywork', keywords: 'travail work charge load mentions sous-tâches sub-tasks signalés reported mes missions' },
@@ -127,7 +127,7 @@ export const ARTICLES: DocArticle[] = [
   { id: 'assets/sheet', no: '11.3', fr: "Le registre et la fiche d'un bien", en: "The register and an asset's record", room: 'assets', tab: 'register', also: ['sheet'], module: 'assets', keywords: 'registre register fiche record vnc nbv cession disposal supprimer delete' },
   { id: 'assets/depreciation', no: '11.4', fr: "Les dotations de l'exercice", en: "The year's depreciation", room: 'assets', tab: 'yearend', module: 'assets', keywords: 'dotation depreciation amortissement 68 clôture year-end' },
   // 12 HR and payroll
-  { id: 'hr/people', no: '12.1', fr: "Les personnes de l'étage", en: "The floor's people", room: 'hr', tab: 'people', keywords: 'personne person équipe team disponibilité availability charge load profil profile' },
+  { id: 'hr/people', no: '12.1', fr: "Les personnes de l'entité", en: "The entity's people", room: 'hr', tab: 'people', keywords: 'personne person équipe team disponibilité availability charge load profil profile' },
   { id: 'hr/employees', no: '12.2', fr: 'Les fiches des collaborateurs', en: 'Employee records', room: 'hr', tab: 'employees', also: ['sheet'], module: 'hr', keywords: 'collaborateur employee fiche record salaire salary contrat contract matricule' },
   { id: 'hr/rules', no: '12.3', fr: 'Les règles de paie', en: 'Payroll rules', room: 'hr', tab: 'rules', module: 'hr', keywords: 'cnss cnam its barème brackets taux rates gta exonération exemption' },
   { id: 'hr/payroll', no: '12.4', fr: 'La paie du mois', en: "The month's payroll", room: 'hr', tab: 'payroll', module: 'hr', keywords: 'paie payroll salaire salary net comptabiliser post bulletin payslip' },
@@ -144,7 +144,7 @@ export const ARTICLES: DocArticle[] = [
   { id: 'reports/cards', no: '15.1', fr: 'Les cartes de pilotage', en: 'Management cards', room: 'reports', tab: 'finance', keywords: 'pilotage management carte card rapport report indicateur figure' },
   { id: 'reports/activity', no: '15.2', fr: "Les rapports d'activité", en: 'Activity reports', room: 'reports', tab: 'activity', keywords: "rapport report activité activity mission client période period pdf actionnaires shareholders" },
   { id: 'reports/archive', no: '15.3', fr: "L'archive financière", en: 'The finance archive', room: 'reports', tab: 'archive', keywords: 'archive financière finance factures invoices ht tva ttc lecture seule read-only' },
-  { id: 'reports/holding', no: '15.4', fr: 'La holding : consolidé et intercompany', en: 'The holding: consolidated and intercompany', room: 'penthouse', module: 'penthouse', keywords: 'holding groupe group consolidé consolidated intercompany intercos élimination elimination étages floors' },
+  { id: 'reports/holding', no: '15.4', fr: 'La holding : consolidé et intercompany', en: 'The holding: consolidated and intercompany', room: 'penthouse', module: 'penthouse', keywords: 'holding groupe group consolidé consolidated intercompany intercos élimination elimination entités entities' },
   // 16 Settings and administration
   { id: 'settings/general', no: '16.1', fr: 'Les paramètres généraux', en: 'General settings', room: 'settings', tab: 'general', keywords: 'paramètres settings langue language thème theme exercice fiscal year entité entity affichage display' },
   { id: 'settings/account', no: '16.2', fr: 'Mon compte', en: 'My account', room: 'settings', tab: 'account', primary: true, keywords: 'compte account profil profile photo mot de passe password notifications préférences preferences entité par défaut default entity' },

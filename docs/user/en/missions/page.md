@@ -2,7 +2,7 @@
 
 A mission's page gathers its progress, tickets, milestones, details, team, notes, comments and history.
 
-**Who:** everyone reads the floor's missions. **Edit**: partners, the finance lead, the administrator, and the manager who leads it; the team: the administrator and the mission's manager.
+**Who:** everyone reads the entity's missions. **Edit**: partners, the finance lead, the administrator, and the manager who leads it; the team: the administrator and the mission's manager.
 
 ![A mission's page: the actions (1), the tabs (2), the tickets (3) and the details (4)](shot:missions-page)
 
@@ -16,7 +16,7 @@ The trail *← Missions / M-001* goes back to the list. **Board** opens the miss
 - **Description**.
 - **Tickets (3)**: *Open*, *Late*, *Done*, *All*; the stage bar; a click opens the ticket; **See all N on the board →**.
 - **Milestones**: the mission's; **Manage milestones** opens the [Milestones tab](doc:missions/milestones).
-- **Details (4)**: client, lead, type, priority, start, deadline, billing, fee (and what is invoiced), the floor's board, the team.
+- **Details (4)**: client, lead, type, priority, start, deadline, billing, fee (and what is invoiced), the entity's board, the team.
 - **Alerts**: what needs attention, or *No alert: the mission is on track.*
 
 ## Team

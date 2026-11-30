@@ -12,7 +12,7 @@ Ouvrez **Clients › Fiches**. Chaque ligne donne le **code auxiliaire (1)**, le
 
 ## Créer un client
 
-Dans le formulaire **Nouveau compte client (2)** (le client dans la comptabilité de l'étage : ses factures et son compte auxiliaire) :
+Dans le formulaire **Nouveau compte client (2)** (le client dans la comptabilité de l'entité : ses factures et son compte auxiliaire) :
 
 1. **Nom** (obligatoire).
 2. **Code auxiliaire** : vide, il est donné automatiquement (`C001`, `C002`…) ; sinon 2 à 12 lettres, chiffres ou `. _ -`, unique.
@@ -30,7 +30,7 @@ Cliquez **Modifier** sur sa ligne : la fiche s'ouvre à droite avec son compte a
 
 ## Les relations
 
-Sous la liste, la carte **Relations** montre les clients du groupe (ceux des missions). **Ouvrir un compte client** crée la fiche comptable d'une relation qui n'en a pas encore sur cet étage.
+Sous la liste, la carte **Relations** montre les clients du groupe (ceux des missions). **Ouvrir un compte client** crée la fiche comptable d'une relation qui n'en a pas encore dans cette entité.
 
 ## Désactiver un client
 

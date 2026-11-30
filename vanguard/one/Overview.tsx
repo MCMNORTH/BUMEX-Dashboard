@@ -155,7 +155,7 @@ function FloorOverviewBody({ entityId, onPerson }: { entityId: Id; onPerson: (id
               <tbody>
                 {people.map(({ p, doing, todo, blocked: stuck, late: behind }) => (
                   <tr key={p.id} className="click" onClick={() => onPerson(p.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') onPerson(p.id); }}>
-                    <td><span className="wk-inline"><Avatar name={p.name} size={26} /> <span><b>{p.name}</b><div className="small muted">{p.jobTitle ?? '—'}{!p.home && <> · <span className="tag dim">{say('autre étage', 'other floor')} {p.floor ?? ''}</span></>}</div></span></span></td>
+                    <td><span className="wk-inline"><Avatar name={p.name} size={26} /> <span><b>{p.name}</b><div className="small muted">{p.jobTitle ?? '—'}{!p.home && <> · <span className="tag dim">{say('autre entité', 'other entity')} {p.floor ?? ''}</span></>}</div></span></span></td>
                     <td className="num">{doing}{stuck > 0 && <span className="small" style={{ color: 'var(--crit)' }}> +{stuck} {say('bloqué(s)', 'blocked')}</span>}</td>
                     <td className="num">{todo}</td>
                     <td className="num" style={{ color: behind ? 'var(--crit)' : undefined }}>{behind || '—'}</td>
@@ -164,7 +164,7 @@ function FloorOverviewBody({ entityId, onPerson }: { entityId: Id; onPerson: (id
                     <td>{p.week ? <Lozenge tone={WEEK[p.week.status ?? 'draft'][2]}>{say(...(WEEK[p.week.status ?? 'draft'].slice(0, 2) as [string, string]))}</Lozenge> : <span className="muted">—</span>}</td>
                   </tr>
                 ))}
-                {!people.length && <tr><td colSpan={7} className="muted" style={{ padding: 14 }}>{say('Personne sur cet étage.', 'No one on this floor.')}</td></tr>}
+                {!people.length && <tr><td colSpan={7} className="muted" style={{ padding: 14 }}>{say('Personne dans cette entité.', 'No one in this entity.')}</td></tr>}
               </tbody>
             </table>
           </div>

@@ -53,17 +53,17 @@ export function People({ entityId, onOpen, personId }: { entityId: Id; onOpen: (
     <div className="card flush">
       <div style={{ display: 'flex', gap: 8, padding: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <input className="in" style={{ maxWidth: 280 }} placeholder={say('Rechercher une personne…', 'Search for a person…')} value={q} onChange={(e) => setQ(e.target.value)} />
-        <Select className="in" style={{ width: 220 }} value={floor} onChange={(e) => setFloor(e.target.value)} aria-label={say('Étage', 'Floor')}>
+        <Select className="in" style={{ width: 220 }} value={floor} onChange={(e) => setFloor(e.target.value)} aria-label={say('Entité', 'Entity')}>
           <option value="all">{say('Tout le groupe', 'The whole group')}</option>
           {state.entities.map((e) => <option key={e.id} value={e.code}>{e.name}</option>)}
         </Select>
-        {here && floor !== here.code && <button className="btn sm" onClick={() => setFloor(here.code)}>{say('Cet étage', 'This floor')}</button>}
+        {here && floor !== here.code && <button className="btn sm" onClick={() => setFloor(here.code)}>{say('Cette entité', 'This entity')}</button>}
         <span className="small muted" style={{ marginLeft: 'auto' }}>{rows ? `${shown.length} / ${rows.length}` : ''}</span>
       </div>
       <table>
         <thead>
           <tr>
-            <th>{say('Personne', 'Person')}</th><th>{say('Étage', 'Floor')}</th><th>{say('Fonction · service', 'Role · department')}</th><th>{say('Rôle Vanguard', 'Vanguard role')}</th>
+            <th>{say('Personne', 'Person')}</th><th>{say('Entité', 'Entity')}</th><th>{say('Fonction · service', 'Role · department')}</th><th>{say('Rôle Vanguard', 'Vanguard role')}</th>
             <th>{say('Disponibilité', 'Availability')}</th><th className="num">{say('Tâches', 'Tasks')}</th><th className="num">{say('En retard', 'Late')}</th><th>{say('Charge', 'Load')}</th>
             <th>{say('Fiche RH', 'HR record')}</th>{hr && <th className="num">{say('Brut mensuel', 'Monthly gross')}</th>}
           </tr>

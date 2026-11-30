@@ -38,7 +38,7 @@ export const assets = [
       await s.type(field(s, "Désignation", "Name"), s.say("Imprimante multifonction", "Multifunction printer"));
       await s.type(field(s, "N° de série", "Serial number"), "MFP-2026-11");
       await s.type(field(s, "Valeur d'acquisition", "Acquisition cost"), "450000");
-      await s.type(field(s, "Localisation", "Location"), s.say("Étage 5 · accueil", "Floor 5 · reception"));
+      await s.type(field(s, "Localisation", "Location"), s.say("Siège · accueil", "Head office · reception"));
       await pick(s, field(s, "Écriture d'acquisition", "Acquisition entry", "button.vsel"), s.say("banque C", "bank Cr"));
       await s.type(field(s, "TVA déductible", "Deductible VAT"), "72000");
       await s.dismiss();

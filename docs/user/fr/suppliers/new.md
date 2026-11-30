@@ -1,6 +1,6 @@
 # Saisir une facture fournisseur
 
-Une facture reçue d'un fournisseur se saisit dans **Fournisseurs › Nouvelle facture**. Sous le premier seuil de l'étage (100 000 TTC par défaut), elle est comptabilisée tout de suite ; au-delà, elle attend une approbation.
+Une facture reçue d'un fournisseur se saisit dans **Fournisseurs › Nouvelle facture**. Sous le premier seuil de l'entité (100 000 TTC par défaut), elle est comptabilisée tout de suite ; au-delà, elle attend une approbation.
 
 **Qui :** le module Fournisseurs. Une facture comptabilisée à la saisie demande un rôle qui comptabilise (administrateur, associé, responsable administratif et financier, manager, comptable).
 
@@ -26,7 +26,7 @@ Une facture reçue d'un fournisseur se saisit dans **Fournisseurs › Nouvelle f
 | 100 000 ou plus | en attente d'approbation d'un manager |
 | 500 000 ou plus | en attente d'approbation d'un associé |
 
-Chaque étage fixe ses seuils dans les [Règles de gestion](doc:accounting/rules).
+Chaque entité fixe ses seuils dans les [Règles de gestion](doc:accounting/rules).
 
 ## Ce qui est passé dans les livres
 

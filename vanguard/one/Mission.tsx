@@ -311,7 +311,7 @@ function Overview({ view, engagement, say, onTab }: { view: ProjectView; engagem
             <dt>{say('Honoraires', 'Fee')}</dt><dd>{project.budget_amount ? `${fmt(project.budget_amount, 0)}${engagement ? ` ${engagement.currency}` : ''}` : '—'}{engagement && engagement.invoicedToDate > 0 && <span className="small muted">{say('facturé', 'invoiced')} {fmt(engagement.invoicedToDate, 0)}</span>}</dd>
             <dt>{say('Tableau', 'Board')}</dt>
             <dd>
-              <span>{say("Celui de l'étage", "The floor's")}{engagement ? ` · ${state.entities.find((e) => e.id === engagement.entityId)?.name ?? ''}` : ''}</span>
+              <span>{say("Celui de l'entité", "The entity's")}{engagement ? ` · ${state.entities.find((e) => e.id === engagement.entityId)?.name ?? ''}` : ''}</span>
               <button className="linkish small" onClick={() => openRoom('tasks', 'rules')}>{say('Statuts et règles', 'Statuses and rules')} →</button>
             </dd>
             <dt>{say('Équipe', 'Team')}</dt>

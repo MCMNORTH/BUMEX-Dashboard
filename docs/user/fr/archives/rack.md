@@ -1,6 +1,6 @@
 # Archiver un dossier, le rayonnage
 
-Le dossier papier d'une mission terminée est rangé dans une boîte (ou un classeur) sur le **rayonnage** de l'étage : 3 baies de 5 étagères de 4 cases, 60 places. Vanguard tient sa référence, son emplacement et sa durée de conservation, et suit les sorties et les destructions.
+Le dossier papier d'une mission terminée est rangé dans une boîte (ou un classeur) sur le **rayonnage** de l'entité : 3 baies de 5 étagères de 4 cases, 60 places. Vanguard tient sa référence, son emplacement et sa durée de conservation, et suit les sorties et les destructions.
 
 **Qui :** le module Archives. **Détruire** : les associés, le responsable administratif et financier et l'administrateur.
 

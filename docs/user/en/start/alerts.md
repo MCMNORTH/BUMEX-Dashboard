@@ -1,29 +1,29 @@
-# The floor's alerts and figures
+# The entity's alerts and figures
 
-Three places tell how a floor is doing: its **lamps** in the list of floors, and the **Alerts** and **Finance** blocks of its overview. All of them lead, in one click, to the page where you act.
+Three places tell how an entity is doing: its **lamps** in the list of entities, and the **Alerts** and **Finance** blocks of its overview. All of them lead, in one click, to the page where you act.
 
-**Who:** each person sees the lamps, alerts and figures of the modules open to them on the floor (Settings › Permissions). The finance figures need Accounting or Treasury.
+**Who:** each person sees the lamps, alerts and figures of the modules open to them in the entity (Settings › Permissions). The finance figures need Accounting or Treasury.
 
-## The floors' lamps
+## The entities' lamps
 
-In the list of floors (click the floor at the top of the navigation), each floor carries up to four lamps:
+In the list of entities (click the entity at the top of the navigation), each entity carries up to four lamps:
 
-![The lamps of the open floor](shot:start-alerts-lamps)
+![The lamps of the open entity](shot:start-alerts-lamps)
 
 | Lamp | Measures | Shown to who has |
 |---|---|---|
-| **T** | treasury against the floor's threshold | Treasury |
+| **T** | treasury against the entity's threshold | Treasury |
 | **R** | overdue receivables (and those over 90 days) | Clients |
-| **E** | late missions | everyone who sees the floor |
+| **E** | late missions | everyone who sees the entity |
 | **J** | draft entries and statement lines to reconcile | Accounting |
 
-Green: nothing to report. Orange: to watch. Red: to act on. Hover over a lamp: it shows what it measures and the floor's figure.
+Green: nothing to report. Orange: to watch. Red: to act on. Hover over a lamp: it shows what it measures and the entity's figure.
 
 ## The Alerts and Finance blocks
 
 Open the **Overview** and scroll down to the **Alerts** and **Finance** blocks.
 
-![The floor's alerts and figures](shot:start-alerts-blocks)
+![The entity's alerts and figures](shot:start-alerts-blocks)
 
 ### Alerts
 
@@ -59,9 +59,9 @@ A red dot marks what is urgent, an orange dot what is waiting.
 | **Payables** | everything still to pay to suppliers | Suppliers › To pay |
 
 > [!tip] Good to know
-> The amounts are in the floor's currency and count only what is posted: a draft invoice is not in them yet.
+> The amounts are in the entity's currency and count only what is posted: a draft invoice is not in them yet.
 
 ## See also
 
-- [The floor's overview](doc:start/overview)
+- [The entity's overview](doc:start/overview)
 - [Roles and modules: who sees what](doc:start/access)

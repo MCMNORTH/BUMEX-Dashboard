@@ -2,7 +2,7 @@
 
 **Settings › History** tells who did what, and when: the ERP's entries and operations, and the work (missions, tickets, clients, contracts), latest first.
 
-**Who:** everyone for the ERP rows of the floors they see; the work log is for administrators only.
+**Who:** everyone for the ERP rows of the entities they see; the work log is for administrators only.
 
 ![The history and its filters](shot:settings-history)
 

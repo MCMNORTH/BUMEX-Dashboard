@@ -106,7 +106,7 @@ export function CalendarView({ entityId }: { entityId: Id }) {
         <div className="ms-toolbar-r">
           <span className="small muted">{inMonth} {say('ce mois-ci', 'this month')}</span>
           <Select className="in ms-filter" value={scope} onChange={(e) => setScope(e.target.value as 'floor' | 'all')} aria-label={say('Périmètre', 'Scope')}>
-            <option value="floor">{say('Cet étage', 'This floor')}</option>
+            <option value="floor">{say('Cette entité', 'This entity')}</option>
             <option value="all">{say('Tout le groupe', 'The whole group')}</option>
           </Select>
         </div>

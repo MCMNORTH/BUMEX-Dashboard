@@ -14,7 +14,7 @@ En tête **(1)**, les derniers taux EUR/MRU et USD/MRU et le nombre de taux enre
 
 Dans la carte **Nouveau taux (2)** :
 
-1. **Devise**, **Vers** (la devise d'un étage), **Date**.
+1. **Devise**, **Vers** (la devise d'une entité), **Date**.
 2. **1 EUR = ? MRU** : le taux.
 3. **Source** (BCM par défaut).
 4. **Enregistrer**.

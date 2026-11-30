@@ -12,7 +12,7 @@
 - **Language**: Français or English, for the whole app.
 - **Fiscal year**: the year shown by the finance modules (like the header's selector).
 - **Theme**: *The system's*, *Light* or *Dark*.
-- **Current entity**: the floor shown, among those you see.
+- **Current entity**: the entity shown, among those you see.
 
 ## Display
 
@@ -20,7 +20,7 @@
 
 ## Business settings (2)
 
-Charts of accounts, tax codes, payroll rules, asset categories and closing are set in their own module, per entity. The buttons lead there, only for the modules your access opens on the floor shown.
+Charts of accounts, tax codes, payroll rules, asset categories and closing are set in their own module, per entity. The buttons lead there, only for the modules your access opens in the entity shown.
 
 ## Data
 

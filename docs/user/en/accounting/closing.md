@@ -26,7 +26,7 @@ Closing freezes the year; it posts no entry (neither result nor opening balances
 
 ## Creating or deleting a fiscal year
 
-In the **Fiscal years (3)** card: **+ fiscal year 2027** (or the year before) creates a calendar year of twelve open periods; a floor with none yet offers the current year. The administrator can delete the **last** fiscal year while it is empty and open.
+In the **Fiscal years (3)** card: **+ fiscal year 2027** (or the year before) creates a calendar year of twelve open periods; an entity with none yet offers the current year. The administrator can delete the **last** fiscal year while it is empty and open.
 
 > [!tip] Good to know
 > - Create the next fiscal year before the year ends: the [currency revaluation](doc:accounting/revaluation) reverses its differences there on 1 January.

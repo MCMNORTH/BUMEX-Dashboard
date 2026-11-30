@@ -1,6 +1,6 @@
 # Les virements internes
 
-Un virement interne déplace de l'argent entre deux comptes de l'étage : deux banques, une banque et une caisse, ou deux devises (une cession de dollars contre des ouguiyas). Vanguard passe le virement et rapproche les deux lignes de relevé ensemble.
+Un virement interne déplace de l'argent entre deux comptes de l'entité : deux banques, une banque et une caisse, ou deux devises (une cession de dollars contre des ouguiyas). Vanguard passe le virement et rapproche les deux lignes de relevé ensemble.
 
 **Qui :** un rôle qui comptabilise, avec le module Trésorerie.
 

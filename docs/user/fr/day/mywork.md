@@ -1,6 +1,6 @@
 # Mon travail
 
-**Mon travail** montre vos tickets, de tous les étages, en tableau ou en liste, avec votre charge, votre temps de la semaine, ce qui attend votre validation et les commentaires qui vous mentionnent.
+**Mon travail** montre vos tickets, de toutes les entités, en tableau ou en liste, avec votre charge, votre temps de la semaine, ce qui attend votre validation et les commentaires qui vous mentionnent.
 
 **Qui :** tout le monde, sauf les actionnaires (accès en lecture).
 
@@ -18,7 +18,7 @@
 - **Rechercher** : titre, clé, mission ou étiquette.
 - **Filtrer** : sans estimation, échéance (en retard, cette semaine, sans date), état, priorité, type, étiquettes ; **Effacer les filtres** les retire. Les filtres sont gardés par le navigateur, la recherche non.
 - **Toutes mes missions** limite à une mission ; **Grouper** range par priorité ou par mission.
-- **Tableau** ou **Liste**, en haut : le tableau (3) a un tableau par étage, avec les colonnes de son [tableau de tickets](doc:tasks/board) ; on y déplace les cartes de la même façon.
+- **Tableau** ou **Liste**, en haut : le tableau (3) a un tableau par entité, avec les colonnes de son [tableau de tickets](doc:tasks/board) ; on y déplace les cartes de la même façon.
 
 ![Mon travail en liste](shot:day-mywork-list)
 

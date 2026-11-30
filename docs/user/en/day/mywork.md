@@ -1,6 +1,6 @@
 # My work
 
-**My work** shows your tickets, from every floor, as a board or a list, with your load, your time this week, what waits for your sign-off and the comments that mention you.
+**My work** shows your tickets, from every entity, as a board or a list, with your load, your time this week, what waits for your sign-off and the comments that mention you.
 
 **Who:** everyone except shareholders (read-only access).
 
@@ -18,7 +18,7 @@
 - **Search**: title, key, mission or label.
 - **Filter**: no estimate, due date (late, this week, no date), status, priority, type, labels; **Clear filters** removes them. The browser keeps the filters, not the search.
 - **All my missions** narrows to one mission; **Group** arranges by priority or by mission.
-- **Board** or **List**, at the top: the board (3) has one board per floor, with the columns of its [ticket board](doc:tasks/board); cards move the same way there.
+- **Board** or **List**, at the top: the board (3) has one board per entity, with the columns of its [ticket board](doc:tasks/board); cards move the same way there.
 
 ![My work as a list](shot:day-mywork-list)
 

@@ -6,7 +6,7 @@ Une **règle** dit à Vanguard où va une ligne de relevé d'après son libellé
 
 ## L'onglet Règles
 
-![Les règles de l'étage (1) et une nouvelle règle (2)](shot:bank-rules)
+![Les règles de l'entité (1) et une nouvelle règle (2)](shot:bank-rules)
 
 Ouvrez **Trésorerie › Règles**. La liste **(1)** montre pour chaque règle le texte reconnu, le compte, le tiers, le compte bancaire (*Tous* sans restriction) et le nombre de lignes à traiter qu'elle reconnaît. **Modifier** et **Supprimer** sur chaque ligne.
 

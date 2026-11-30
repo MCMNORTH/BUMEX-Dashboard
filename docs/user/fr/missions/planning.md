@@ -1,6 +1,6 @@
 # Le planning et les disponibilités
 
-Le **Planning** affecte les collaborateurs aux missions, semaine par semaine, avec une charge en pourcentage ; les **Disponibilités** montrent qui est libre sur une période. Les collaborateurs sont ceux des fiches RH de l'étage.
+Le **Planning** affecte les collaborateurs aux missions, semaine par semaine, avec une charge en pourcentage ; les **Disponibilités** montrent qui est libre sur une période. Les collaborateurs sont ceux des fiches RH de l'entité.
 
 **Qui :** tout le monde lit le planning. Affecter, modifier, retirer : les associés, le RAF, l'administrateur et les managers.
 

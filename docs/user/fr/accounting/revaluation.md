@@ -1,12 +1,12 @@
 # La réévaluation de fin d'exercice
 
-Au 31 décembre, ce que l'étage détient ou doit en devises (comptes bancaires, créances clients, dettes fournisseurs) est réévalué au dernier taux connu. Vanguard calcule les écarts et les comptabilise en un clic.
+Au 31 décembre, ce que l'entité détient ou doit en devises (comptes bancaires, créances clients, dettes fournisseurs) est réévalué au dernier taux connu. Vanguard calcule les écarts et les comptabilise en un clic.
 
 **Qui :** un rôle qui comptabilise, avec le module Comptabilité.
 
 ## La carte de réévaluation
 
-Elle apparaît dans **Comptabilité › Clôture**, dans la carte de l'exercice, dès que l'étage a des éléments en devises.
+Elle apparaît dans **Comptabilité › Clôture**, dans la carte de l'exercice, dès que l'entité a des éléments en devises.
 
 ![La réévaluation des devises et son détail](shot:acc-revaluation)
 

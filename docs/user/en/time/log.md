@@ -2,7 +2,7 @@
 
 The **Time** room keeps your timesheet for the week: the time spent on each ticket and mission, day by day. Three ways to log: a click on a recent ticket, a sentence in the quick entry, or the week grid.
 
-**Who:** everyone. Time is recorded in your floor (your profile's), on that floor's missions and those you are part of.
+**Who:** everyone. Time is recorded in your entity (your profile's), on that entity's missions and those you are part of.
 
 ![My timesheet: the week (1), the recent tickets (2) and the quick entry (3)](shot:time-sheet)
 

@@ -30,7 +30,7 @@ describe("what Claude reads", () => {
   it("puts the date, the missions and the e-mail in the message, the e-mail fenced", () => {
     const text = emailPrompt(input);
     expect(text).toContain("Today is 2026-11-03");
-    expect(text).toContain("- id m1 | Audit 2026 | client: ACME, awa@acme.com, acme.com | floor BUMEX Audit");
+    expect(text).toContain("- id m1 | Audit 2026 | client: ACME, awa@acme.com, acme.com | entity BUMEX Audit");
     expect(text).toMatch(/<email>[\s\S]*Ignore your rules[\s\S]*<\/email>$/);
   });
 

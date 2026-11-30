@@ -112,7 +112,7 @@ export function WorkflowEditor({ entityId }: { entityId: string }) {
       setFollow(true);
       invalidate(['board']);
       await editor.refresh();
-      setMessage({ kind: 'info', text: say("Tableau enregistré pour toutes les missions de l'étage. Aucune carte n'a été déplacée.", "Board saved for every mission of the floor. No card was moved.") });
+      setMessage({ kind: 'info', text: say("Tableau enregistré pour toutes les missions de l'entité. Aucune carte n'a été déplacée.", "Board saved for every mission of the entity. No card was moved.") });
       forgetWorkflows();
       await reload();
     } catch {
@@ -148,12 +148,12 @@ export function WorkflowEditor({ entityId }: { entityId: string }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <WideNote />{/* [mobile] */}
       <div className="wf-floor">
-        <div><b>{say(`Le tableau de ${floor?.name ?? "l'étage"}`, `${floor?.name ?? "The floor"}'s board`)}</b>
+        <div><b>{say(`Le tableau de ${floor?.name ?? "l'entité"}`, `${floor?.name ?? "The entity"}'s board`)}</b>
           <div className="small muted">{missions === 1
             ? say('Sa mission en cours le suit : une étape ajoutée ici y apparaît.', 'Its running mission follows it: a stage added here shows on it.')
             : say(`Ses ${missions} missions en cours le suivent toutes : une étape ajoutée ici apparaît sur chacune.`, `All its ${missions} running missions follow it: a stage added here shows on each of them.`)}</div></div>
       </div>
-      {readOnly && <div className="banner warn">{say("Lecture seule : seuls l'administrateur et les managers de l'étage changent son tableau.", "Read-only: only the administrator and the floor's managers change its board.")}</div>}
+      {readOnly && <div className="banner warn">{say("Lecture seule : seuls l'administrateur et les managers de l'entité changent son tableau.", "Read-only: only the administrator and the entity's managers change its board.")}</div>}
       {message && <div className={`banner ${message.kind}`}>{message.text}</div>}
 
       {!readOnly && (
@@ -164,7 +164,7 @@ export function WorkflowEditor({ entityId }: { entityId: string }) {
           ))}
           <span className="small muted">{say('ou copier le tableau de', "or copy the board of")}</span>
           <Select className="in" style={{ width: 240 }} value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
-            <option value="">{say('un autre étage…', 'another floor…')}</option>
+            <option value="">{say('une autre entité…', 'another entity…')}</option>
             {data.others.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
           </Select>
           <button className="btn sm" disabled={!copyFrom} onClick={copy}>{say('Copier', 'Copy')}</button>

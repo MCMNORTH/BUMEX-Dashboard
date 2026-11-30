@@ -10,7 +10,7 @@ Une fois la semaine saisie, vous l'**envoyez** pour validation : elle est alors 
 2. Cliquez **Envoyer la semaine**, puis confirmez **Envoyer**.
 
    ![La confirmation de l'envoi](shot:time-send)
-3. La semaine passe à *Envoyée* et se verrouille ; les administrateurs et les managers de votre étage sont prévenus (leur notification ouvre la revue sur votre semaine).
+3. La semaine passe à *Envoyée* et se verrouille ; les administrateurs et les managers de votre entité sont prévenus (leur notification ouvre la revue sur votre semaine).
 
 Elle devient *Validée · par …* une fois approuvée.
 
@@ -26,7 +26,7 @@ Si le responsable vous retourne la semaine (même déjà validée), elle passe �
 
 > [!warn] Attention
 > - Il faut au moins une saisie pour envoyer ; une semaine validée ne se renvoie pas, sauf si un responsable la rouvre en la retournant.
-> - La semaine envoyée compte toutes vos saisies, quel que soit l'étage des missions ; vos responsables les voient toutes.
+> - La semaine envoyée compte toutes vos saisies, quelle que soit l'entité des missions ; vos responsables les voient toutes.
 
 ## Voir aussi
 

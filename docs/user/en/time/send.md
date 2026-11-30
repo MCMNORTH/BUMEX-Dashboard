@@ -10,7 +10,7 @@ Once the week is logged, you **send** it for review: it is then locked. The revi
 2. Click **Send the week**, then confirm with **Send**.
 
    ![Confirming the sending](shot:time-send)
-3. The week becomes *Submitted* and is locked; the administrators and your floor's managers are told (their notification opens the review on your week).
+3. The week becomes *Submitted* and is locked; the administrators and your entity's managers are told (their notification opens the review on your week).
 
 It becomes *Approved · by …* once approved.
 
@@ -26,7 +26,7 @@ If the reviewer returns the week (even an approved one), it becomes *Needs chang
 
 > [!warn] Careful
 > - At least one entry is needed to send; an approved week is not sent again, unless a reviewer reopens it by returning it.
-> - The week sent counts all your entries, whatever the missions' floor; your reviewers see them all.
+> - The week sent counts all your entries, whatever the missions' entity; your reviewers see them all.
 
 ## See also
 

@@ -1,8 +1,8 @@
 # The board's stages and rules
 
-Each floor has **one board**: its stages (the columns) and the rules for moving cards. All the floor's missions follow it: a stage added appears on each.
+Each entity has **one board**: its stages (the columns) and the rules for moving cards. All the entity's missions follow it: a stage added appears on each.
 
-**Who:** the administrator, partners, the finance and administration lead, and the managers whose floor it is. The others see the board read-only.
+**Who:** the administrator, partners, the finance and administration lead, and the managers whose entity it is. The others see the board read-only.
 
 ![Statuses and rules: start from a model (1), the stages (2), the moves (3)](shot:tasks-rules)
 
@@ -10,7 +10,7 @@ Open **Tasks › Statuses and rules** (or the button of the same name above the 
 
 ## Starting from a model (1)
 
-**Start from** applies a model: *Standard* (four stages, the last one done), *Development* or *Audit* (five stages, from planning to report). **or copy the board of** takes another floor's. Nothing is saved before **Save the board**.
+**Start from** applies a model: *Standard* (four stages, the last one done), *Development* or *Audit* (five stages, from planning to report). **or copy the board of** takes another entity's. Nothing is saved before **Save the board**.
 
 ## The stages (2)
 
@@ -37,9 +37,9 @@ For each stage:
 
 ## Saving
 
-**Save the board** applies it to all the floor's missions; no card changes stage. **Discard the changes** goes back to the saved version. If someone saved meanwhile, reload the page.
+**Save the board** applies it to all the entity's missions; no card changes stage. **Discard the changes** goes back to the saved version. If someone saved meanwhile, reload the page.
 
-The stage names are the floor's own: they read the same in both languages.
+The stage names are the entity's own: they read the same in both languages.
 
 > [!tip] Good to know
 > Moving to a completed stage stays the ticket reporter's, whatever the rules.

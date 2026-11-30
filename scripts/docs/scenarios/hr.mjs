@@ -14,7 +14,7 @@ export const hr = [
     view: "wide",
     go: go("people"),
     ready,
-    marks: (s) => [{ label: s.say("Étage", "Floor"), n: 1 }, { sel: "th", text: s.say("Fiche RH", "HR record"), n: 2 }],
+    marks: (s) => [{ label: s.say("Entité", "Entity"), n: 1 }, { sel: "th", text: s.say("Fiche RH", "HR record"), n: 2 }],
   },
   {
     id: "hr-person",

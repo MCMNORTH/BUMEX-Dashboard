@@ -27,7 +27,7 @@ Une décision *laisser ouvert* sort la ligne de la carte jusqu'au prochain encai
 
 ## Le seuil et les comptes
 
-Le seuil se règle par étage dans **Comptabilité › Journaux · tiers**, carte **Règles de gestion** : **Seuil des écarts de règlement** (de 0 à 100 000, dans la devise de l'étage).
+Le seuil se règle par entité dans **Comptabilité › Journaux · tiers**, carte **Règles de gestion** : **Seuil des écarts de règlement** (de 0 à 100 000, dans la devise de l'entité).
 
 ![Le seuil des écarts de règlement](shot:receipts-tolerance)
 
@@ -44,7 +44,7 @@ Dans le journal des opérations diverses, à la date du jour, sans mouvement de 
 | Au-delà du seuil | le compte choisi | compte du client |
 
 > [!tip] Bon à savoir
-> Un écart en devise est comparé au seuil après conversion dans la devise de l'étage ; la carte affiche les deux montants.
+> Un écart en devise est comparé au seuil après conversion dans la devise de l'entité ; la carte affiche les deux montants.
 
 ## Voir aussi
 

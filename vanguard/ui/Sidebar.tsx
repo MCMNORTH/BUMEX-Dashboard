@@ -76,8 +76,8 @@ export function FloorList({ onPick }: { onPick: () => void }) {
             setUi({ entityId: f.entity.id }); openRoom(f.entity.isHolding ? 'penthouse' : ['tasks', 'reports', 'settings', 'archives', 'overview', 'missions', 'docs'].includes(ui.room ?? '') ? ui.room : 'overview'); // [bumex-one] the floor's overview first
           }}
         >
-          <span><b>{f.entity.isTest ? '−1' : state.entities.filter((e) => !e.isTest).length - f.entity.floorOrder}</b> {f.entity.name}<span className="small muted" style={{ marginLeft: 6 }}>{f.entity.activity}</span></span>
-          {f.visible ? <FloorLamps f={f} /> : <span className="small">{say('non autorisé', 'not authorised')}</span>}
+          <span><b>{f.entity.code}</b>{/* [bumex-one] the code, not a floor number (2026-11-30) */} {f.entity.name}<span className="small muted" style={{ marginLeft: 6 }}>{f.entity.activity}</span></span>
+          {f.visible ? <FloorLamps f={f} /> : <span className="small">{say('non autorisée', 'not authorised')}</span>}
         </button>
       ))}
     </>
@@ -99,8 +99,8 @@ export function Sidebar() {
   );
   // [bumex-one] Fluent's nav drawer (2026-11-19): the floor at the top (its square, its name, the floors in a menu), then
   // the floor's overview, the person's work and the modules under their names; folded by the title bar's button
-  const floorNo = entity.isTest ? '−1' : String(state.entities.filter((e) => !e.isTest).length - entity.floorOrder);
-  const where = entity.isHolding ? t('penthouse') : entity.isTest ? (ui.lang === 'fr' ? 'Sous-sol · test' : 'Basement · test') : `${t('floor')} ${floorNo}`;
+  // [bumex-one] under its name, the entity's activity: no floor numbers since the building left (2026-11-30)
+  const where = entity.isTest ? (ui.lang === 'fr' ? 'Entité de test' : 'Test entity') : entity.activity;
   return (
     <>
     {tablet && ui.sidebarOpen && <div className="rail-back" onClick={() => setUi({ sidebarOpen: false })} />}

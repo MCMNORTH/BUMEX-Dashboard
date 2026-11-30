@@ -24,7 +24,7 @@ Sur une facture déjà payée en tout ou partie, l'avoir peut dépasser ce qu'el
 
 ## La liste des avoirs
 
-L'onglet **Avoirs** liste les avoirs de l'étage : numéro, date, facture, client, devise, HT, TVA, TTC et motif ; la recherche porte sur le numéro, la facture, le client et le motif.
+L'onglet **Avoirs** liste les avoirs de l'entité : numéro, date, facture, client, devise, HT, TVA, TTC et motif ; la recherche porte sur le numéro, la facture, le client et le motif.
 
 ![La liste des avoirs](shot:sales-credit-list)
 

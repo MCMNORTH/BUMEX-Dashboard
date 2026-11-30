@@ -1,6 +1,6 @@
 # Le plan comptable
 
-L'onglet **Plan comptable** montre le plan de l'étage et permet de le compléter : un modèle officiel, un compte à la main, ou un fichier Excel.
+L'onglet **Plan comptable** montre le plan de l'entité et permet de le compléter : un modèle officiel, un compte à la main, ou un fichier Excel.
 
 **Qui :** le module Comptabilité pour créer et modifier un compte. Appliquer un modèle : associé, responsable administratif et financier ou administrateur. Importer un fichier : eux, un comptable ou un manager.
 
@@ -10,7 +10,7 @@ L'onglet **Plan comptable** montre le plan de l'étage et permet de le compléte
 
 - **Modèle (1)** : le plan actif et son nombre de comptes, et le choix d'un modèle — *Plan comptable mauritanien (ONEC)*, *Code général de normalisation comptable (Maroc)*, *SYSCOHADA révisé*.
   - **Compléter avec ce plan** ajoute les comptes du modèle qui manquent (sans journaux ni paramétrage).
-  - **Remplacer (entité vierge)** installe le modèle complet (comptes, codes taxe, paramétrage, journaux) ; seulement tant que l'étage n'a aucune écriture.
+  - **Remplacer (entité vierge)** installe le modèle complet (comptes, codes taxe, paramétrage, journaux) ; seulement tant que l'entité n'a aucune écriture.
 - **Vues (4)** : *Comptes mouvementés*, *Non mouvementés*, *Comptes auxiliaires* (ceux des clients et fournisseurs, avec leur collectif), *Tout le plan* ; un filtre par numéro ou intitulé et par classe.
 
 ## Créer ou modifier un compte

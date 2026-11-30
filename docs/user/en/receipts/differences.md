@@ -27,7 +27,7 @@ A *keep open* decision takes the row out of the card until the next receipt on t
 
 ## The threshold and the accounts
 
-The threshold is set per floor in **Accounting › Journals · third parties**, **Management rules** card: **Settlement difference threshold** (from 0 to 100,000, in the floor's currency).
+The threshold is set per entity in **Accounting › Journals · third parties**, **Management rules** card: **Settlement difference threshold** (from 0 to 100,000, in the entity's currency).
 
 ![The settlement difference threshold](shot:receipts-tolerance)
 
@@ -44,7 +44,7 @@ In the miscellaneous journal, dated today, with no bank movement:
 | Beyond the threshold | the chosen account | the customer's account |
 
 > [!tip] Good to know
-> A difference in a foreign currency is compared with the threshold once converted into the floor's currency; the card shows both amounts.
+> A difference in a foreign currency is compared with the threshold once converted into the entity's currency; the card shows both amounts.
 
 ## See also
 

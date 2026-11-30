@@ -1,6 +1,6 @@
 # Le tableau
 
-Le **tableau** range les tickets de l'étage en colonnes, une par étape (À faire, En cours, En revue, Terminé…). Faire avancer un ticket, c'est déplacer sa carte.
+Le **tableau** range les tickets de l'entité en colonnes, une par étape (À faire, En cours, En revue, Terminé…). Faire avancer un ticket, c'est déplacer sa carte.
 
 **Qui :** tout le monde voit le tableau des missions auxquelles il a accès. Déplacer une carte : son rapporteur, son assigné, le manager de la mission ou l'administrateur. Seul le rapporteur la passe à l'étape terminée.
 
@@ -40,7 +40,7 @@ Une étape peut exiger que le ticket soit estimé (par exemple *En revue*). Pour
 Les cartes ne se glissent pas : chaque carte a un sélecteur d'étape. Les étapes refusées y sont grisées avec la raison ; le motif ou l'estimation sont demandés sur place. Sur téléphone, le tableau montre une colonne à la fois, les étapes en pastilles au-dessus.
 
 > [!tip] Bon à savoir
-> - Sans mission choisie, le tableau montre toutes les missions de l'étage, chaque carte avec sa mission. Limité à une mission, chaque colonne a **+ Créer** ([Créer des tickets](doc:tasks/create)).
+> - Sans mission choisie, le tableau montre toutes les missions de l'entité, chaque carte avec sa mission. Limité à une mission, chaque colonne a **+ Créer** ([Créer des tickets](doc:tasks/create)).
 > - **Grouper** range les cartes en couloirs par assigné, priorité ou mission.
 
 ## Voir aussi

@@ -1,6 +1,6 @@
 # The week
 
-The **Week** tab arranges the floor's tickets by due day, for the week chosen: you see what is due, what is late and each person's load, and you reschedule with a drag.
+The **Week** tab arranges the entity's tickets by due day, for the week chosen: you see what is due, what is late and each person's load, and you reschedule with a drag.
 
 **Who:** everyone. Rescheduling: the administrator; a manager, the tickets of the missions they manage; a staff member, their own tickets.
 

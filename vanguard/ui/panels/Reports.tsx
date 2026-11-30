@@ -86,7 +86,7 @@ export function ReportsPanel({ entityId }: { entityId: Id }) {
       <div className="sheet-head"><h1>{t('rep_title')}</h1><Tabs tabs={[{ id: 'finance' as const, label: say('Pilotage', 'Management') }, { id: 'activity' as const, label: say("Rapports d'activité", 'Activity reports') }, { id: 'archive' as const, label: say('Archives financières', 'Finance archive') }]} value={part} onChange={setPart} />{part === 'finance' && <span className="muted small">{t('rep_sub')}</span>}<PageRefresh /></div>
       <div className="sheet-body">
         {part === 'archive' ? <FinanceArchive /> : part === 'activity' ? <ActivityReports /> : (
-        !shown.length ? <div className="banner info">{say("Aucun rapport de pilotage n'est ouvert à votre accès sur cet étage.", 'No management report is open to your access on this floor.')}</div> : // [bumex-one]
+        !shown.length ? <div className="banner info">{say("Aucun rapport de pilotage n'est ouvert à votre accès dans cette entité.", 'No management report is open to your access in this entity.')}</div> : // [bumex-one]
         <div className="grid3">
           {shown.map((c, i) => { const Card = c.open ? 'button' : 'div'; return ( // [bumex-one] a card read only is no button
             <Card key={i} className="card" style={{ textAlign: 'left', cursor: c.open ? 'pointer' : undefined, display: 'flex', gap: 12, alignItems: 'flex-start' }} onClick={c.open ? () => go(c.room, c.tab) : undefined} title={c.open ? undefined : say("Cette salle n'est pas ouverte à votre accès : le chiffre se lit ici seulement.", 'This room is not open to your access: the figure is read here only.')}>

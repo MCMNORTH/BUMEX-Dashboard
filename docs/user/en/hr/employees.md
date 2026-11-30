@@ -1,6 +1,6 @@
 # Employee records
 
-Each employee of the floor has a **record**: identity, job, contract, salary and allowances. Payroll is computed from these records.
+Each employee of the entity has a **record**: identity, job, contract, salary and allowances. Payroll is computed from these records.
 
 **Who:** the HR module. Creating and editing a record: administrator, partner, finance and administration lead or manager.
 
@@ -31,4 +31,4 @@ For an existing record: the **leave date** and the **status** (*Active* or *Left
 ## See also
 
 - [The month's payroll](doc:hr/payroll)
-- [The floor's people](doc:hr/people)
+- [The entity's people](doc:hr/people)

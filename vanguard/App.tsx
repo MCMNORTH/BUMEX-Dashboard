@@ -28,7 +28,7 @@ function ModeSwitch() {
     <div className="mode-switch" role="status" aria-live="polite">
       <div>
         <i />
-        {switching === 'test' ? (fr ? "Passage à l'étage de test…" : 'Going to the test floor…') : fr ? "Retour aux étages réels…" : 'Back to the real floors…'}
+        {switching === 'test' ? (fr ? "Passage à l'entité de test…" : 'Going to the test entity…') : fr ? "Retour aux entités réelles…" : 'Back to the real entities…'}
       </div>
     </div>
   );

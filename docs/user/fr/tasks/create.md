@@ -10,7 +10,7 @@ Un ticket est une tâche d'une mission : il a un responsable (l'assigné), un de
 
 1. Ouvrez **Tâches** et cliquez **Créer**, en haut à droite.
 2. Remplissez le formulaire **(1)** :
-   - **Mission** : les missions en cours de l'étage ;
+   - **Mission** : les missions en cours de l'entité ;
    - **Résumé** : le titre du ticket ;
    - **Assigné** : qui le fait (la charge de chacun s'affiche à côté de son nom) ;
    - **Rapporteur · valide le ticket** : vous par défaut ; seul le rapporteur passe le ticket à l'étape terminée ;
@@ -32,7 +32,7 @@ Quand le tableau est limité à une mission, **+ Créer** au pied d'une colonne 
 Un e-mail transféré à votre boîte reliée devient un ticket sur une de vos missions (voir [Commentaires, mentions et historique](doc:tasks/comments)).
 
 > [!warn] Attention
-> - Un ticket se rattache toujours à une mission : sans mission en cours sur l'étage, créez-en une d'abord dans la salle Missions.
+> - Un ticket se rattache toujours à une mission : sans mission en cours dans l'entité, créez-en une d'abord dans la salle Missions.
 > - Un ticket ne se crée pas directement à l'étape terminée.
 
 ## Voir aussi

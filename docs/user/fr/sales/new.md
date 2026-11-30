@@ -2,7 +2,7 @@
 
 Une facture se prépare dans **Clients › Nouvelle facture** : le client, ses lignes, la TVA et la retenue à la source de chaque ligne. Elle peut rester en brouillon, être validée (numérotée) ou être comptabilisée tout de suite.
 
-**Qui :** quiconque a le module Clients sur l'étage prépare, enregistre et valide. Comptabiliser demande un rôle qui comptabilise : administrateur, associé, responsable administratif et financier, manager ou comptable.
+**Qui :** quiconque a le module Clients dans l'entité prépare, enregistre et valide. Comptabiliser demande un rôle qui comptabilise : administrateur, associé, responsable administratif et financier, manager ou comptable.
 
 ## Remplir la facture
 
@@ -11,8 +11,8 @@ Une facture se prépare dans **Clients › Nouvelle facture** : le client, ses l
 1. Ouvrez **Clients › Nouvelle facture**.
 2. **En-tête (1)** :
    - **Client** : choisir le client reprend sa devise, son compte bancaire, sa retenue par défaut et son régime.
-   - **Régime du client** : *Normal* applique les règles de TVA de l'étage ; *GTA · sous-traitant enregistré* met la TVA à 0 % avec sa mention. Le choix ne vaut que pour cette facture.
-   - **N° de facture** : laissez vide, le numéro est donné à la validation (`IN2611-0001`, une série par mois). Ne le tapez que pour reprendre une ancienne facture (40 caractères au plus, unique sur l'étage).
+   - **Régime du client** : *Normal* applique les règles de TVA de l'entité ; *GTA · sous-traitant enregistré* met la TVA à 0 % avec sa mention. Le choix ne vaut que pour cette facture.
+   - **N° de facture** : laissez vide, le numéro est donné à la validation (`IN2611-0001`, une série par mois). Ne le tapez que pour reprendre une ancienne facture (40 caractères au plus, unique dans l'entité).
    - **Date** : l'échéance en découle, selon le délai de la fiche client (affiché à côté : *échéance 30 j*).
    - **Devise** et **Mission** (facultative).
    - **Bloc bancaire imprimé** : le compte dont les coordonnées s'impriment sur la facture (le favori ★ dans la devise est proposé).
@@ -30,13 +30,13 @@ Une ligne sans désignation ou sans prix lisible est ignorée à l'enregistremen
 
 ## Une facture en devise
 
-Pour une devise autre que celle de l'étage (USD, EUR…), un champ **taux** apparaît : *1 USD = … MRU*. Il est obligatoire, même pour un brouillon ; le dernier taux enregistré est rappelé en survolant le champ.
+Pour une devise autre que celle de l'entité (USD, EUR…), un champ **taux** apparaît : *1 USD = … MRU*. Il est obligatoire, même pour un brouillon ; le dernier taux enregistré est rappelé en survolant le champ.
 
 ![Le taux d'une facture en USD](shot:sales-new-currency)
 
 ## L'aide « ? »
 
-Le bouton **?** à droite du formulaire ouvre l'aide : comment la taxe est choisie (code forcé sur la ligne, sinon la règle, sinon celui de l'étage), la TVA et la retenue, le régime de la facture et la liste des codes de TVA de l'étage. **×** la replie ; Vanguard se souvient de votre choix.
+Le bouton **?** à droite du formulaire ouvre l'aide : comment la taxe est choisie (code forcé sur la ligne, sinon la règle, sinon celui de l'entité), la TVA et la retenue, le régime de la facture et la liste des codes de TVA de l'entité. **×** la replie ; Vanguard se souvient de votre choix.
 
 ![L'aide de la facture](shot:sales-new-help)
 

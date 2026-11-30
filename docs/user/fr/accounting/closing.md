@@ -26,7 +26,7 @@ La clôture fige l'exercice ; elle ne passe pas d'écriture (ni résultat, ni à
 
 ## Créer ou supprimer un exercice
 
-Dans la carte **Exercices (3)** : **+ exercice 2027** (ou l'exercice d'avant) crée un exercice civil de douze périodes ouvertes ; un étage qui n'en a encore aucun propose l'année en cours. L'administrateur peut supprimer le **dernier** exercice tant qu'il est vide et ouvert.
+Dans la carte **Exercices (3)** : **+ exercice 2027** (ou l'exercice d'avant) crée un exercice civil de douze périodes ouvertes ; une entité qui n'en a encore aucun propose l'année en cours. L'administrateur peut supprimer le **dernier** exercice tant qu'il est vide et ouvert.
 
 > [!tip] Bon à savoir
 > - Créez l'exercice suivant avant la fin de l'année : la [réévaluation des devises](doc:accounting/revaluation) y contre-passe ses écarts au 1er janvier.

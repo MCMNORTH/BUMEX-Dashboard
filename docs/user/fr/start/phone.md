@@ -13,7 +13,7 @@ Vanguard s'ouvre sur **Ma journée**. La navigation est une barre en bas de l'é
 1. Touchez **Plus** pour tout le reste.
 
    ![Le panneau Plus](shot:start-phone-more)
-2. Le panneau **Plus** donne les étages, la **Vue d'ensemble**, les **Notifications**, les **Archives**, les modules, les **Rapports**, les **Paramètres** et la **Documentation**, puis vos préférences : langue, thème et exercice.
+2. Le panneau **Plus** donne les entités du groupe, la **Vue d'ensemble**, les **Notifications**, les **Archives**, les modules, les **Rapports**, les **Paramètres** et la **Documentation**, puis vos préférences : langue, thème et exercice.
 3. En haut de l'écran : la flèche **Retour**, le nom de la page et la **loupe** pour rechercher.
 
 Le geste ou le bouton **Retour** du téléphone revient à l'écran précédent sans quitter Vanguard. Dans une liste, toucher une ligne fait défiler jusqu'à son détail, en dessous.

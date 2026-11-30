@@ -11,7 +11,7 @@ Vanguard tient sur un seul écran : la **navigation** à gauche, la **barre de t
 | N° | Élément | À quoi il sert |
 |---|---|---|
 | 1 | **Menu** | Replie la navigation en une colonne d'icônes, ou la déplie avec ses libellés. Votre choix est gardé. |
-| 2 | **Étage** | L'entité sur laquelle vous travaillez (une filiale = un étage). Cliquez pour en changer. |
+| 2 | **Entité** | La société du groupe sur laquelle vous travaillez, avec son activité sous son nom. Cliquez pour en changer. |
 | 3 | **Recherche** | Trouve un client, une facture, un compte, une mission, un ticket… [[Ctrl+K]] y place le curseur. Voir [Rechercher](doc:start/search). |
 | 4 | **Exercice** | L'exercice comptable affiché par les modules financiers (balance, grand livre, chiffres). |
 | 5 | **Langue** | Passe de l'anglais au français et inversement (**EN** / **FR**). Tout l'écran change de langue. |
@@ -25,27 +25,27 @@ Vanguard tient sur un seul écran : la **navigation** à gauche, la **barre de t
 
 La colonne de gauche regroupe :
 
-- **Vue d'ensemble** : la page d'accueil de l'étage ([La vue d'ensemble de l'étage](doc:start/overview)).
-- **Travail** : *Ma journée*, *Mon travail*, *Tâches*, *Temps* et *Archives* — votre travail, quel que soit l'étage.
+- **Vue d'ensemble** : la page d'accueil de l'entité ([La vue d'ensemble de l'entité](doc:start/overview)).
+- **Travail** : *Ma journée*, *Mon travail*, *Tâches*, *Temps* et *Archives* — votre travail, quelle que soit l'entité.
 - **Modules** : *Comptabilité*, *Trésorerie*, *Clients*, *Missions*, *Fournisseurs*, *Immobilisations*, *Ressources humaines*, *Fiscalité* et *Rapports*.
 - En bas : **Documentation** et **Paramètres**.
 
 Un nombre à côté d'un module signale ce qui attend : écritures en brouillon (Comptabilité), lignes de relevé à rapprocher (Trésorerie), factures échues (Clients), missions en retard, factures fournisseurs à approuver, tâches en retard, dossiers à archiver.
 
-Un module grisé n'est pas ouvert pour vous sur cet étage : survolez-le, il l'indique.
+Un module grisé n'est pas ouvert pour vous dans cette entité : survolez-le, il l'indique.
 
-## Changer d'étage
+## Changer d'entité
 
-1. Cliquez sur l'**étage** en haut de la navigation.
+1. Cliquez sur l'**entité** en haut de la navigation.
 
-   ![La liste des étages](shot:start-screen-floors)
-2. Choisissez l'étage. Chacun affiche son numéro, son nom, son activité et ses voyants ([Alertes et chiffres de l'étage](doc:start/alerts)). Un étage marqué *non autorisé* ne vous est pas ouvert.
-3. Vous restez sur la même page (Tâches, Missions, Rapports…) quand elle existe sur le nouvel étage ; sinon Vanguard ouvre sa vue d'ensemble.
+   ![Le menu Entités du groupe](shot:start-screen-floors)
+2. Choisissez l'entité dans le menu **Entités du groupe**. Chacune affiche son code, son nom, son activité et ses voyants ([Alertes et chiffres de l'entité](doc:start/alerts)). Une entité marquée *non autorisée* ne vous est pas ouverte.
+3. Vous restez sur la même page (Tâches, Missions, Rapports…) quand elle existe dans la nouvelle entité ; sinon Vanguard ouvre sa vue d'ensemble.
 
 > [!tip] Bon à savoir
 > - [[Échap]] ferme la page ouverte et revient à la vue d'ensemble. Le bouton **Précédent** du navigateur revient à l'écran d'avant, sans quitter l'application.
-> - Cliquer sur **BUMEX Vanguard** ramène à la vue d'ensemble de votre étage d'accueil.
-> - Votre étage d'ouverture se choisit dans **Paramètres › Mon compte**.
+> - Cliquer sur **BUMEX Vanguard** ramène à la vue d'ensemble de votre entité d'accueil.
+> - Votre entité d'ouverture se choisit dans **Paramètres › Mon compte**.
 
 ## Utiliser cette documentation
 

@@ -703,7 +703,7 @@ export async function runChecks({ act, db, base, authPort, cookies, openBrowser,
     await tab.go("/vanguard?room=settings&tab=access");
     const listed = await tab.until("document.body.innerText.includes('Modificateurs') && document.body.innerText.includes('Salma Fall')");
     await tab.evaluate("[...document.querySelectorAll('button')].find((b) => b.innerText.includes('Mariem Sow'))?.click()");
-    const editor = await tab.until("document.body.innerText.includes('Modificateur de rôles') && document.body.innerText.includes('BUMEX Testing') && document.body.innerText.includes('Étage de test · sous-sol') && document.querySelectorAll('table input[type=checkbox]').length > 60");
+    const editor = await tab.until("document.body.innerText.includes('Modificateur de rôles') && document.body.innerText.includes('BUMEX Testing') && document.body.innerText.includes('Entité de test') && document.querySelectorAll('table input[type=checkbox]').length > 60");
     check("the Permissions tab lists everyone and opens a person's grid", listed && editor && tab.takeErrors().length === 0);
     // a dropdown, by the keyboard: typed to search from the closed field, Enter picks the best match
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

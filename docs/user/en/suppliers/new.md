@@ -1,6 +1,6 @@
 # Entering a supplier invoice
 
-An invoice received from a supplier is entered in **Suppliers › New invoice**. Under the floor's first threshold (100,000 including tax by default), it is posted at once; above, it waits for approval.
+An invoice received from a supplier is entered in **Suppliers › New invoice**. Under the entity's first threshold (100,000 including tax by default), it is posted at once; above, it waits for approval.
 
 **Who:** the Suppliers module. An invoice posted on entry needs a posting role (administrator, partner, finance and administration lead, manager, accountant).
 
@@ -26,7 +26,7 @@ An invoice received from a supplier is entered in **Suppliers › New invoice**.
 | 100,000 or more | waiting for a manager's approval |
 | 500,000 or more | waiting for a partner's approval |
 
-Each floor sets its thresholds in [Management rules](doc:accounting/rules).
+Each entity sets its thresholds in [Management rules](doc:accounting/rules).
 
 ## What goes to the books
 

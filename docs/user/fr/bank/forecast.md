@@ -1,6 +1,6 @@
 # La prévision de trésorerie
 
-L'onglet **Prévision** projette la trésorerie de l'étage sur 13 semaines, à partir de ce qui est déjà dans Vanguard : rien n'est à saisir.
+L'onglet **Prévision** projette la trésorerie de l'entité sur 13 semaines, à partir de ce qui est déjà dans Vanguard : rien n'est à saisir.
 
 **Qui :** le module Trésorerie.
 
@@ -8,7 +8,7 @@ L'onglet **Prévision** projette la trésorerie de l'étage sur 13 semaines, à 
 
 ![La prévision sur 13 semaines](shot:bank-forecast)
 
-Ouvrez **Trésorerie › Prévision**. Le graphique montre le solde prévu semaine par semaine, avec la ligne du **seuil** de l'étage ; une semaine sous le seuil est en orange. Le tableau à droite donne, pour chaque semaine, les **Entrées**, les **Sorties** et le **Solde**.
+Ouvrez **Trésorerie › Prévision**. Le graphique montre le solde prévu semaine par semaine, avec la ligne du **seuil** de l'entité ; une semaine sous le seuil est en orange. Le tableau à droite donne, pour chaque semaine, les **Entrées**, les **Sorties** et le **Solde**.
 
 ## Ce qui est compté
 

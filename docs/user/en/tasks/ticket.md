@@ -8,7 +8,7 @@ A ticket's page gathers everything about it: its title and description, its sub-
 
 ## At the top
 
-- The trail: the floor, the mission (a link to it) and the ticket's key.
+- The trail: the entity, the mission (a link to it) and the ticket's key.
 - **Add (2)**: a **Sub-task**, a **Link to a ticket** or an **Attachment**.
 - **•••**: **Copy the key**, **Copy the link** (the address that reopens this ticket), **Open the mission**, **Delete the ticket**.
 

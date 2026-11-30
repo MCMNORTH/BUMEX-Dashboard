@@ -9,7 +9,7 @@
 ## The list (1)
 
 - **Search…** and the filters **All**, **With access**, **Without**, **Modifiers**, each with its count.
-- Each person: their role, their entities (*tweaked* if they differ from their role's standard) and their marks: *Modifier*, *Test floor*, *Invited*, *Removed*.
+- Each person: their role, their entities (*tweaked* if they differ from their role's standard) and their marks: *Modifier*, *Test entity*, *Invited*, *Removed*.
 - **Each role's standard** shows, per role, the modules open by default.
 
 ## Inviting someone
@@ -25,9 +25,9 @@ Until they sign in, their record shows the expiry date; **Send invitation again*
 1. Choose the person.
 2. **Role** and **Home entity**.
 3. **Role modifier** (administrators only): they can change everyone's roles and access. **Group consolidation**: they read every entity's books ([the holding](doc:reports/holding)).
-4. **Every entity, and future ones (not the test floor)** or **Chosen entities**.
+4. **Every entity, and future ones (not the test entity)** or **Chosen entities**.
 5. The entities × modules grid (Acct, Clients, Supp., Treas., Assets, HR, Tax, Arch., Rep.): tick a box; click an entity's name for the whole row, a module for the whole column. A box that differs from the role's standard is flagged; **Role's standard** goes back to it.
-6. The **test floor (basement)** row stands apart, off by default: see [the test floor](doc:start/test-floor).
+6. The **test entity** row stands apart, off by default: see [the test entity](doc:start/test-floor).
 7. **Save** (or **Open access** for someone without access).
 
 **Remove access**, after confirming: the person will no longer open Vanguard. You cannot remove your own access, administrator role or access management.
@@ -37,11 +37,11 @@ Until they sign in, their record shows the expiry date; **Send invitation again*
 - **Generate** offers 16 random characters, **Copy** copies them, **Set** saves the password (at least 8 characters): their open sessions end; pass it on to them.
 - or **Send a link**: they choose a new password themselves (link valid 7 days).
 
-## The test floor
+## The test entity
 
-The **Test floor · basement** block counts the people who have it; **Fill with samples** puts fictional data there.
+The **Test entity** block counts the people who have it; **Fill with samples** puts fictional data there.
 
 ## See also
 
 - [Roles and modules: who sees what](doc:start/access)
-- [The test floor](doc:start/test-floor)
+- [The test entity](doc:start/test-floor)

@@ -20,7 +20,7 @@ export function RoomClosed({ room, entityId }: { room: Room; entityId: Id }) {
           <span>
             <b>{say('Accès non autorisé', 'Access not authorised')}</b>
             {' · '}
-            {say(`Le module « ${name} » ne vous est pas ouvert sur cet étage (${floor}) : son contenu n'est pas affiché.`, `The “${name}” module is not open to you on this floor (${floor}): its content is not shown.`)}
+            {say(`Le module « ${name} » ne vous est pas ouvert dans cette entité (${floor}) : son contenu n'est pas affiché.`, `The “${name}” module is not open to you in this entity (${floor}): its content is not shown.`)}
             {' '}
             {say("Si vous en avez besoin, demandez l'accès à un administrateur.", 'If you need it, ask an administrator for access.')}
           </span>

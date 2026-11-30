@@ -1,6 +1,6 @@
 # Loans
 
-The **Loans** tab follows each loan of the floor: its schedule (computed, or taken from the bank's table), the instalments paid and those overdue. Paying an instalment posts it.
+The **Loans** tab follows each loan of the entity: its schedule (computed, or taken from the bank's table), the instalments paid and those overdue. Paying an instalment posts it.
 
 **Who:** the Treasury module. Creating a loan: administrator, partner, finance and administration lead, accountant or manager; paying an instalment and posting the drawdown, a posting role.
 

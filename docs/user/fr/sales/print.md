@@ -19,7 +19,7 @@ Le lien et l'impression arrivent quand la facture est enregistrée sur le serveu
 
 ## La page de la facture
 
-La page montre l'en-tête de l'étage, le client, les lignes, les totaux, le montant en lettres, les coordonnées bancaires et le code QR. En haut, **EN / FR** change la langue et **Imprimer / PDF** imprime.
+La page montre l'en-tête de l'entité, le client, les lignes, les totaux, le montant en lettres, les coordonnées bancaires et le code QR. En haut, **EN / FR** change la langue et **Imprimer / PDF** imprime.
 
 ![La page de la facture, ouverte par son lien](shot:sales-public-page)
 

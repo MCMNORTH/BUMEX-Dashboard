@@ -1,6 +1,6 @@
 # Management rules and account settings
 
-Two cards in **Accounting › Journals · third parties** set the floor's management choices: the settlement difference threshold, who approves supplier invoices, and the accounts of a few operations.
+Two cards in **Accounting › Journals · third parties** set the entity's management choices: the settlement difference threshold, who approves supplier invoices, and the accounts of a few operations.
 
 **Who:** partner, finance and administration lead or administrator; the others see the values without being able to change them.
 
@@ -8,9 +8,9 @@ Two cards in **Accounting › Journals · third parties** set the floor's manage
 
 ## Management rules
 
-- **Settlement difference threshold** (from 0 to 100,000, in the floor's currency; 500 by default): an amount still owed or overpaid up to this amount is proposed to the administrator in **Clients › Receipts** ([Settlement differences](doc:receipts/differences)).
-- **The preparer may approve their own supplier invoices (a single accountant)**: off by default, separation of duties stays the rule; tick it for a floor where one person keeps the books. The approval thresholds still choose who approves.
-- **Manager approval from** and **Partner approval from** (incl. tax, in the floor's currency; 100,000 and 500,000 by default): a supplier invoice below the first is posted on entry; from it, it waits for a manager; from the second, for a partner. The partner's threshold is at least the manager's. Invoices already entered keep their approver.
+- **Settlement difference threshold** (from 0 to 100,000, in the entity's currency; 500 by default): an amount still owed or overpaid up to this amount is proposed to the administrator in **Clients › Receipts** ([Settlement differences](doc:receipts/differences)).
+- **The preparer may approve their own supplier invoices (a single accountant)**: off by default, separation of duties stays the rule; tick it for an entity where one person keeps the books. The approval thresholds still choose who approves.
+- **Manager approval from** and **Partner approval from** (incl. tax, in the entity's currency; 100,000 and 500,000 by default): a supplier invoice below the first is posted on entry; from it, it waits for a manager; from the second, for a partner. The partner's threshold is at least the manager's. Invoices already entered keep their approver.
 
 Click **Save**.
 

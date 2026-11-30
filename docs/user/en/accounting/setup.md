@@ -1,6 +1,6 @@
 # Journals and third-party accounts
 
-The **Journals · third parties** tab sets the floor's journals and how the customers' and suppliers' subsidiary accounts are created.
+The **Journals · third parties** tab sets the entity's journals and how the customers' and suppliers' subsidiary accounts are created.
 
 **Who:** partner, finance and administration lead, administrator, accountant or manager.
 
@@ -17,7 +17,7 @@ The **Accounting journals** card lists each journal: code, name, type, number of
 A journal carrying posted entries keeps its type (code and name stay editable). **Delete** shows only on a journal with no entry, no draft, no bank account and no loan.
 
 > [!note]
-> The floor's last **Miscellaneous** journal cannot be deleted and keeps its type: manual entries, the currency revaluation and exchange differences need it.
+> The entity's last **Miscellaneous** journal cannot be deleted and keeps its type: manual entries, the currency revaluation and exchange differences need it.
 
 ## Third parties' subsidiary accounts (2)
 

@@ -14,7 +14,7 @@ On the invoice, pick **7 %** in the **WHT** column of the lines concerned (the c
 
 1. Open **Clients › WHT suffered**.
 2. Pick the **Period** (*From*, *To*): by default, from 1 January to today.
-3. Each posted invoice bearing a withholding is listed: date, invoice, customer, **invoice currency**, **base excl. tax** and **WHT** in the floor's currency (the lines that bear it, at the invoice's rate), **rate** and **status** (*Settled* when the invoice is paid, *Open* otherwise).
+3. Each posted invoice bearing a withholding is listed: date, invoice, customer, **invoice currency**, **base excl. tax** and **WHT** in the entity's currency (the lines that bear it, at the invoice's rate), **rate** and **status** (*Settled* when the invoice is paid, *Open* otherwise).
 4. **Export (Excel)** downloads the list and a summary by month.
 
 The card on the right gives the total, the **tracking account** (the receivable from the Treasury) and, for comparison, the withholding due on our purchases.

@@ -12,7 +12,7 @@ A client's page gathers its relationship with the firm: its details, its mission
 
 ## The tabs (2)
 
-- **Overview**: active missions, open tickets (and late), active contracts (and expired), documents; for a prospect, its stage and next follow-up; **the details (3)** (legal name, account manager, e-mail, phone, address, tax id, industry, website, last activity); **the customer accounts (4)** on each floor; the contracts' **Next renewal** and the missions' **Next deadline** (a click opens them).
+- **Overview**: active missions, open tickets (and late), active contracts (and expired), documents; for a prospect, its stage and next follow-up; **the details (3)** (legal name, account manager, e-mail, phone, address, tax id, industry, website, last activity); **the customer accounts (4)** in each entity; the contracts' **Next renewal** and the missions' **Next deadline** (a click opens them).
 - **Missions**: status, progress, deadline; **Contracts**: status, renewal, end; **Documents**: type, link, last update (a click downloads); **Tickets**: mission, assignee, status, due date. Each row opens with a click or Enter.
 - **Notes** and **Comments**: see [Internal notes and comments](doc:clients/notes).
 - **History**: what changed, filterable (missions, tickets, contracts, documents, client).

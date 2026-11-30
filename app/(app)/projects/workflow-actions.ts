@@ -78,7 +78,7 @@ export async function saveFloorBoardAction(
   const id = String(entityId);
 
   if (!(await canManageFloorBoard(id))) {
-    return { error: fr ? "Seuls l’administrateur et les managers de l’étage changent son tableau." : "Only the administrator and the floor's managers change its board." };
+    return { error: fr ? "Seuls l’administrateur et les managers de l’entité changent son tableau." : "Only the administrator and the entity's managers change its board." };
   }
 
   if (!draft || !Array.isArray(draft.stages)) {

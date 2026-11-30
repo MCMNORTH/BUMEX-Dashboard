@@ -6,7 +6,7 @@ A **rule** tells Vanguard where a statement line goes from its description: "CER
 
 ## The Rules tab
 
-![The floor's rules (1) and a new rule (2)](shot:bank-rules)
+![The entity's rules (1) and a new rule (2)](shot:bank-rules)
 
 Open **Treasury › Rules**. The list **(1)** shows for each rule the text recognised, the account, the third party, the bank account (*All* when not restricted) and how many lines to process it recognises. **Edit** and **Delete** on each row.
 

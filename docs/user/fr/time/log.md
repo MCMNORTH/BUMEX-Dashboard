@@ -2,7 +2,7 @@
 
 La salle **Temps** garde votre feuille de la semaine : le temps passé sur chaque ticket et chaque mission, jour par jour. Trois façons de saisir : un clic sur un ticket récent, une phrase dans la saisie rapide, ou la grille de la semaine.
 
-**Qui :** tout le monde. Le temps est enregistré dans votre étage (celui de votre profil), sur les missions de cet étage et celles dont vous faites partie.
+**Qui :** tout le monde. Le temps est enregistré dans votre entité (celle de votre profil), sur les missions de cette entité et celles dont vous faites partie.
 
 ![Ma feuille : la semaine (1), les tickets récents (2) et la saisie rapide (3)](shot:time-sheet)
 

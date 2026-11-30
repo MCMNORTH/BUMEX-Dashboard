@@ -1,6 +1,6 @@
 # Approving or rejecting an invoice
 
-A supplier invoice from the floor's first threshold (100,000 including tax by default) waits for **approval** before it is posted. Whoever entered it does not approve it themselves.
+A supplier invoice from the entity's first threshold (100,000 including tax by default) waits for **approval** before it is posted. Whoever entered it does not approve it themselves.
 
 **Who:** approving or rejecting, a manager (between the two thresholds; 100,000 and 500,000 incl. tax by default), a partner, the finance and administration lead or the administrator (above). Accountants do not approve: separation of duties. Whoever entered an invoice may also withdraw it by rejecting it.
 
@@ -28,7 +28,7 @@ Nothing is posted; the invoice becomes *Rejected*. A greyed-out **Reject** butto
 *All*, *To approve*, *To pay* (posted, paid in part or not), *Paid*, *Rejected*. Statuses: **To approve**, **Posted**, **Paid**, **Rejected**.
 
 > [!tip] Good to know
-> - The thresholds, and whether a floor kept by a single person lets the preparer approve, are set in **Accounting › Journals · third parties › Management rules** ([Management rules and account settings](doc:accounting/rules)).
+> - The thresholds, and whether an entity kept by a single person lets the preparer approve, are set in **Accounting › Journals · third parties › Management rules** ([Management rules and account settings](doc:accounting/rules)).
 > - The entry is dated on the invoice, even when approved later: a locked period blocks the approval.
 > - A rejected invoice keeps its reference: it cannot be entered again under the same number.
 

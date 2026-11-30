@@ -30,7 +30,7 @@ La page liste toutes vos notifications, les non lues sur fond bleu.
 2. Cochez ou décochez **Recevoir les notifications par e-mail**.
 
 > [!note]
-> Rien de ce qui se passe sur l'[étage de test](doc:start/test-floor) n'est envoyé par e-mail ; la notification reste dans l'application.
+> Rien de ce qui se passe dans l'[entité de test](doc:start/test-floor) n'est envoyé par e-mail ; la notification reste dans l'application.
 
 ## Voir aussi
 

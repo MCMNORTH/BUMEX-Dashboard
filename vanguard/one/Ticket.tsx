@@ -157,7 +157,7 @@ function TopBar({ view, busy, say, onClose, run, onAdd, backLabel }: { view: Tic
     <div className="tk-top">
       <button className="btn sm ghost" onClick={onClose} aria-label={backLabel ?? say('Retour aux tâches', 'Back to the tasks')} title={backLabel ?? say('Retour aux tâches', 'Back to the tasks')}><Icon name="back" size={14} /></button>
       <nav className="tk-crumbs" aria-label={say('Emplacement du ticket', "The ticket's place")}>
-        <span>{floor?.name ?? say('Étage', 'Floor')}</span><span aria-hidden="true">/</span>
+        <span>{floor?.name ?? say('Entité', 'Entity')}</span><span aria-hidden="true">/</span>
         <button className="linkish" onClick={() => openRoom('missions', `mission:${ticket.project_id}`)}>{mission?.code ?? ticket.projectName ?? say('Mission', 'Mission')}</button><span aria-hidden="true">/</span>
         <span className="tk-key"><TypeIcon type={ticket.type} say={say} /> {ticket.key ?? '—'}</span>
       </nav>

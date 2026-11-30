@@ -19,7 +19,7 @@ A row opens with a click, or with Enter. In the **Status** column, the stage pic
 - **Filter** opens the filters: *My tickets*, *No estimate*, the **due date** (*Late*, *This week*, *No date*), the **status**, the **priority**, the **type** and the **labels**. The number on the button counts the active filters; **Clear filters** removes them.
 
   ![The filters](shot:tasks-filter)
-- **Every mission of the floor** narrows to one mission (completed ones are marked *(completed)*).
+- **Every mission of the entity** narrows to one mission (completed ones are marked *(completed)*).
 - **Group**: by assignee, priority or mission; each group gives its number of tickets and its hours.
 - The counter on the right: the number of tickets, or *shown / total* when a filter is on.
 
@@ -27,7 +27,7 @@ A row opens with a click, or with Enter. In the **Status** column, the stage pic
 > The Tasks room's filters (people, filters, grouping) are kept from one visit to the next, the search is not: a "missing" ticket is often hidden by a forgotten filter. **Clear filters** resets everything.
 
 > [!tip] Good to know
-> The figures of the [floor's overview](doc:start/overview) (late, this week, unassigned, to estimate, blocked) open the list already filtered.
+> The figures of the [entity's overview](doc:start/overview) (late, this week, unassigned, to estimate, blocked) open the list already filtered.
 
 ## See also
 

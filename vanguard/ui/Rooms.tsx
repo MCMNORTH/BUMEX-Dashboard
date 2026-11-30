@@ -64,7 +64,7 @@ function TestFloorBanner({ entityId }: { entityId: string }) {
   return (
     <div className="banner warn test-banner" role="note" style={{ margin: '0 0 10px' }}>
       <span>
-        <b>{fr ? 'Mode test · étage de test (sous-sol)' : 'Test mode · test floor (basement)'}</b>
+        <b>{fr ? 'Mode test · entité de test' : 'Test mode · test entity'}</b>
         {fr ? " · vous ne voyez que les données de test, et rien de ce qui se fait ici n'apparaît ailleurs : ni e-mails, ni chiffres du groupe, ni feuilles de temps réelles."
           : ' · you see test data only, and nothing done here shows anywhere else: no e-mails, no group figures, no real timesheets.'}
       </span>

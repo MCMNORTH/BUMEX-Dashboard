@@ -24,7 +24,7 @@ On an invoice already paid in full or in part, the credit note may exceed what i
 
 ## The credit notes list
 
-The **Credit notes** tab lists the floor's credit notes: number, date, invoice, customer, currency, excl. tax, VAT, incl. tax and reason; the search covers the number, the invoice, the customer and the reason.
+The **Credit notes** tab lists the entity's credit notes: number, date, invoice, customer, currency, excl. tax, VAT, incl. tax and reason; the search covers the number, the invoice, the customer and the reason.
 
 ![The credit notes list](shot:sales-credit-list)
 

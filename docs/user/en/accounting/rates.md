@@ -14,7 +14,7 @@ At the top **(1)**, the latest EUR/MRU and USD/MRU rates and the number of rates
 
 In the **New rate (2)** card:
 
-1. **Currency**, **Into** (a floor's currency), **Date**.
+1. **Currency**, **Into** (an entity's currency), **Date**.
 2. **1 EUR = ? MRU**: the rate.
 3. **Source** (BCM by default).
 4. **Save**.

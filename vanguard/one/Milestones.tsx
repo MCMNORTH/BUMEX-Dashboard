@@ -119,7 +119,7 @@ export function MilestonesView({ entityId }: { entityId: Id }) {
         </div>}
         <div className="ms-toolbar-r">
           <Select className="in ms-filter" value={scope} onChange={(e) => setScope(e.target.value as 'floor' | 'all')} aria-label={say('Périmètre', 'Scope')}>
-            <option value="floor">{say('Cet étage', 'This floor')}</option>
+            <option value="floor">{say('Cette entité', 'This entity')}</option>
             <option value="all">{say('Tout le groupe', 'The whole group')}</option>
           </Select>
           {manageable.length > 0 && <button className="btn sm primary" onClick={() => setDraft(blank())}><Icon name="plus" size={13} /> {say('Nouveau jalon', 'New milestone')}</button>}
@@ -136,7 +136,7 @@ export function MilestonesView({ entityId }: { entityId: Id }) {
             </div>
           </div>
           {lanes.map((l) => <Lane key={l.id} lane={l} at={at} from={from} to={to} today={today} monthStarts={monthStarts} onOpen={() => openRoom('missions', `mission:${l.id}`)} onEdit={(m) => edit(l, m)} />)}
-          {!lanes.length && <div className="ms-empty"><b>{say('Aucune mission sur cet étage.', 'No mission on this floor.')}</b></div>}
+          {!lanes.length && <div className="ms-empty"><b>{say('Aucune mission dans cette entité.', 'No mission in this entity.')}</b></div>}
         </div>
         <div className="rm-legend small muted">
           {(['planned', 'in_progress', 'completed', 'delayed'] as MilestoneStatus[]).map((s) => <span key={s}><i className={`rm-dia ${s}`} />{say(MILESTONE_STATUS[s][0], MILESTONE_STATUS[s][1])}</span>)}

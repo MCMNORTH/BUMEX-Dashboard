@@ -1,6 +1,6 @@
 # Planning and availability
 
-The **Planning** assigns people to missions, week by week, with a load in percent; **Availability** shows who is free over a period. The people are those of the floor's HR records.
+The **Planning** assigns people to missions, week by week, with a load in percent; **Availability** shows who is free over a period. The people are those of the entity's HR records.
 
 **Who:** everyone reads the planning. Assigning, editing, removing: partners, the finance manager, the administrator and managers.
 

@@ -4,18 +4,18 @@ export type Lang = 'fr' | 'en';
 const ROLE_NAMES: Record<string, [string, string]> = Object.fromEntries(Object.entries(erpRoleLabels).map(([role, name]) => [role, [name.fr, name.en]])); // [bumex-one]
 
 const dict: Record<string, [string, string]> = {
-  tower: ['Tour', 'Tower'], flat: ['Plat', 'Flat'], floor: ['Étage', 'Floor'], penthouse: ['Penthouse', 'Penthouse'],
-  enter: ["Entrer dans l'étage", 'Enter the floor'], back_tower: ['Échap · Tour', 'Esc · Tower'], close: ['Échap · Fermer', 'Esc · Close'],
+  tower: ['Tour', 'Tower'], flat: ['Plat', 'Flat'], floor: ['Entité', 'Entity'], penthouse: ['Holding', 'Holding'], /* [bumex-one] no floors since the building left (2026-11-30) */
+  enter: ["Ouvrir l'entité", 'Open the entity'], back_tower: ['Échap · Tour', 'Esc · Tower'], close: ['Échap · Fermer', 'Esc · Close'],
   search_ph: ['Rechercher un client, une facture, un compte… (Ctrl+K)', 'Search a customer, an invoice, an account… (Ctrl+K)'],
   fiscal_year: ['Exercice', 'Fiscal year'], role: ['Rôle', 'Role'], reset: ['Recharger les données', 'Reload the data'] /* [bumex-one] */, lang: ['EN', 'FR'],
   ...ROLE_NAMES, // [bumex-one] the roles' names: one dictionary, lib/erp/config.ts erpRoleLabels (2026-11-30)
   room_bank: ['Trésorerie', 'Treasury'], room_accounting: ['Comptabilité', 'Accounting'], room_clients: ['Clients', 'Clients'], room_suppliers: ['Fournisseurs', 'Suppliers'],
   room_missions: ['Missions', 'Missions'], room_assets: ['Immobilisations', 'Fixed assets'], room_hr: ['Ressources humaines', 'Human resources'], room_tax: ['Fiscalité', 'Tax'], room_penthouse: ['Holding · consolidé', 'Holding · consolidated'],
   sig_cash: ['Trésorerie vs seuil', 'Cash vs threshold'], sig_overdue: ['Créances en retard', 'Overdue receivables'], sig_late: ['Missions en retard', 'Late missions'], sig_drafts: ['Écritures non comptabilisées', 'Unposted entries'],
-  legend: ['Légende des signaux', 'Signal legend'], legend_text: ['Fenêtres allumées = postes occupés · ligne de plancher : vert dans les seuils, ambre attention, rouge action requise, éteinte = étage non autorisé.', 'Lit windows = occupied desks · slab line: green within thresholds, amber attention, red action required, off = unauthorised floor.'],
-  group: ['Groupe BUMEX · 8 entités', 'BUMEX Group · 8 entities'], hovered: ['Étage survolé', 'Hovered floor'], alerts: ["Alertes du jour · groupe", "Today's alerts · group"],
+  legend: ['Légende des signaux', 'Signal legend'], legend_text: ['Voyants : vert dans les seuils, ambre attention, rouge action requise, éteint = entité non autorisée.', 'Lamps: green within thresholds, amber attention, red action required, off = unauthorised entity.'],
+  group: ['Groupe BUMEX · 8 entités', 'BUMEX Group · 8 entities'], hovered: ['Entité survolée', 'Hovered entity'], alerts: ["Alertes du jour · groupe", "Today's alerts · group"],
   cash: ['Trésorerie', 'Cash'], threshold: ['Seuil', 'Threshold'], overdue: ['Créances en retard', 'Overdue receivables'], invoices_n: ['factures', 'invoices'], over90: ['au-delà de 90 j', 'beyond 90 days'],
-  late_eng: ['Missions en retard', 'Late missions'], drafts: ['Écritures en brouillon', 'Draft entries'], unmatched: ['lignes de banque en attente', 'bank lines pending'], present: ["Présents à l'étage", 'Present on the floor'],
+  late_eng: ['Missions en retard', 'Late missions'], drafts: ['Écritures en brouillon', 'Draft entries'], unmatched: ['lignes de banque en attente', 'bank lines pending'], present: ["Présents dans l'entité", 'Present in the entity'],
   revenue: ["Chiffre d'affaires", 'Revenue'], result: ['Résultat', 'Result'], receivables: ['Créances ouvertes', 'Open receivables'], payables: ['Dettes fournisseurs', 'Supplier payables'],
   decor_title: ['Ce que montre le décor', 'What the decor shows'], periods: ['Périodes', 'Periods'], open: ['Ouverte', 'Open'], soft: ['Clôture douce', 'Soft-closed'], locked: ['Verrouillée', 'Locked'], closed: ['Clôturé', 'Closed'],
   shortcuts: ['Raccourcis', 'Shortcuts'], ok: ['OK', 'OK'], action: ['Action', 'Action'], attention: ['Attention', 'Attention'], todo: ['À traiter', 'To do'],
@@ -32,7 +32,7 @@ const dict: Record<string, [string, string]> = {
   posted: ['Comptabilisée', 'Posted'], draft: ['Brouillon', 'Draft'], reversed: ['Extournée', 'Reversed'], paid: ['Payée', 'Paid'],
   hash_ok: ['Chaîne intacte', 'Chain intact'] /* [bumex-one] said plainly, as its opposite (2026-11-30) */, hash_bad: ['Chaîne rompue', 'Chain broken'],
   // sidebar
-  nav_myday: ['Ma journée', 'My day'], nav_mywork: ['Mon travail', 'My work'], grp_work: ['Travail', 'Work'], grp_modules: ['Modules', 'Modules'], nav_time: ['Temps', 'Time'], nav_inbox: ['Notifications', 'Notifications'], /* [bumex-one] */ nav_overview: ["Vue d'ensemble", 'Overview'], nav_floors: ['Immeuble · étages', 'Building · floors'], nav_tasks: ['Tâches', 'Tasks'], nav_archives: ['Archives', 'Archives'], nav_reports: ['Rapports', 'Reports'], nav_settings: ['Paramètres', 'Settings'], nav_docs: ['Documentation', 'Documentation'] /* [bumex-one] */,
+  nav_myday: ['Ma journée', 'My day'], nav_mywork: ['Mon travail', 'My work'], grp_work: ['Travail', 'Work'], grp_modules: ['Modules', 'Modules'], nav_time: ['Temps', 'Time'], nav_inbox: ['Notifications', 'Notifications'], /* [bumex-one] */ nav_overview: ["Vue d'ensemble", 'Overview'], nav_floors: ['Entités du groupe', 'Group entities'], nav_tasks: ['Tâches', 'Tasks'], nav_archives: ['Archives', 'Archives'], nav_reports: ['Rapports', 'Reports'], nav_settings: ['Paramètres', 'Settings'], nav_docs: ['Documentation', 'Documentation'] /* [bumex-one] */,
   nav_modules: ['Modules', 'Modules'], nav_work: ['Pilotage', 'Operations'], collapse: ['Réduire', 'Collapse'], expand: ['Développer', 'Expand'],
   // command bar
   bar_tasks: ['Tâches', 'Tasks'], bar_active: ['actives', 'active'], bar_progress: ['Avancement', 'Progress'], bar_done_of: ['terminées', 'done'], bar_engagements: ['Missions', 'Missions'], bar_ongoing: ['en cours', 'ongoing'],
@@ -41,8 +41,8 @@ const dict: Record<string, [string, string]> = {
   // rooms and navigation
   room_reception: ['Accueil', 'Reception'], room_board: ['Salle du conseil', 'Boardroom'], room_meeting: ['Salle de réunion', 'Meeting room'], room_office: ['Direction', 'Directors'], room_corridor: ['Couloir', 'Corridor'],
   room_off: ['accès non autorisé · lumière éteinte', 'no access · lights off'],
-  open_module: ['Ouvrir le module', 'Open the module'], focus_room: ['Voir la salle', 'View the room'], back_overview: ["Vue d'ensemble", 'Overview'], back_floor: ["Vue de l'étage", 'Floor view'], rack_view: ['Rayonnage', 'Archive rack'],
-  current_floor: ['Étage sélectionné', 'Selected floor'], click_floor: ['Cliquer un étage pour entrer', 'Click a floor to enter'], explore: ['Explorer', 'Explore'],
+  open_module: ['Ouvrir le module', 'Open the module'], focus_room: ['Voir la salle', 'View the room'], back_overview: ["Vue d'ensemble", 'Overview'], back_floor: ["Vue de l'entité", 'Entity view'], rack_view: ['Rayonnage', 'Archive rack'],
+  current_floor: ['Entité sélectionnée', 'Selected entity'], click_floor: ['Cliquer une entité pour l’ouvrir', 'Click an entity to open it'], explore: ['Explorer', 'Explore'],
   // archive
   arc_title: ['Archives · dossiers de mission', 'Archives · mission files'], arc_search: ['Rechercher une référence, un client, une mission…', 'Search a reference, a client, a mission…'], arc_ref: ['Référence', 'Reference'], arc_date: ["Date d'archivage", 'Archive date'],
   arc_retention: ['Conservation jusqu\'au', 'Retention until'], arc_place: ['Emplacement', 'Location'], arc_bay: ['Baie', 'Bay'], arc_shelf: ['Étagère', 'Shelf'], arc_slot: ['Case', 'Slot'], arc_box: ['Boîte', 'Box'], arc_binder: ['Classeur', 'Binder'],

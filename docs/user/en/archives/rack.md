@@ -1,6 +1,6 @@
 # Archiving a file, the rack
 
-A finished mission's paper file is stored in a box (or a binder) on the floor's **rack**: 3 bays of 5 shelves of 4 slots, 60 places. Vanguard keeps its reference, location and retention, and follows what is taken out and destroyed.
+A finished mission's paper file is stored in a box (or a binder) on the entity's **rack**: 3 bays of 5 shelves of 4 slots, 60 places. Vanguard keeps its reference, location and retention, and follows what is taken out and destroyed.
 
 **Who:** the Archives module. **Destroy**: partners, the finance and administration lead and the administrator.
 

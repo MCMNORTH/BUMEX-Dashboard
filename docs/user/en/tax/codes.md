@@ -6,7 +6,7 @@ The **tax codes** (VAT, withholdings) give the rates and accounts; the **VAT rul
 
 ## Tax codes
 
-![The floor's tax codes](shot:tax-codes)
+![The entity's tax codes](shot:tax-codes)
 
 **Tax › Tax codes** lists each code: description (and its note), type (*VAT*, *WHT · customers*, *Withholding due · suppliers*), rate, revenue status, accounts and use. **Edit** opens a code.
 
@@ -24,7 +24,7 @@ The Mauritanian chart installs TVA-16 (16 %), GTA-EXO, EXO, EXP-0 (0 %), RAS-3, 
 
 ![The VAT rules grid](shot:tax-rules)
 
-**Tax › VAT rules** is a grid: one row per **customer regime** (Standard, GTA, Exempt, Non-resident, Public body) and the floor's default, one column per **category** (Audit, Tax, Legal, Advisory, IT, Other) and *All categories*. Pick a cell's code: it is saved at once.
+**Tax › VAT rules** is a grid: one row per **customer regime** (Standard, GTA, Exempt, Non-resident, Public body) and the entity's default, one column per **category** (Audit, Tax, Legal, Advisory, IT, Other) and *All categories*. Pick a cell's code: it is saved at once.
 
 For a customer invoice line, Vanguard takes, in order:
 
@@ -32,7 +32,7 @@ For a customer invoice line, Vanguard takes, in order:
 2. the regime + category rule;
 3. the regime-only rule;
 4. the category-only rule;
-5. the floor's default.
+5. the entity's default.
 
 To empty a cell, pick *— (inherits)*: the rule is removed and the cell takes the level above again.
 

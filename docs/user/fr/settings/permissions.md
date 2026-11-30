@@ -9,7 +9,7 @@
 ## La liste (1)
 
 - **Rechercher…** et les filtres **Tous**, **Avec accès**, **Sans**, **Modificateurs**, chacun avec son nombre.
-- Chaque personne : son rôle, ses entités (*ajusté* si elle diffère du standard de son rôle) et ses marques : *Modificateur*, *Étage de test*, *Invité*, *Retiré*.
+- Chaque personne : son rôle, ses entités (*ajusté* si elle diffère du standard de son rôle) et ses marques : *Modificateur*, *Entité de test*, *Invité*, *Retiré*.
 - **Standard de chaque rôle** montre, par rôle, les modules ouverts par défaut.
 
 ## Inviter une personne
@@ -25,9 +25,9 @@ Tant qu'elle ne s'est pas connectée, sa fiche indique la date d'expiration ; **
 1. Choisissez la personne.
 2. **Rôle** et **Entité de rattachement**.
 3. **Modificateur de rôles** (administrateurs seulement) : elle pourra changer les rôles et les accès de chacun. **Consolidation du groupe** : elle lit les comptes de toutes les entités ([la holding](doc:reports/holding)).
-4. **Toutes les entités, et les futures (hors étage de test)** ou **Entités choisies**.
+4. **Toutes les entités, et les futures (hors entité de test)** ou **Entités choisies**.
 5. La grille entités × modules (Compta, Clients, Fourn., Tréso., Immo., RH, Fisc., Arch., Rapp.) : cochez une case ; cliquez un nom d'entité pour toute la ligne, un module pour toute la colonne. Une case différente du standard du rôle est signalée ; **Standard du rôle** y revient.
-6. La ligne **Étage de test (sous-sol)** est à part, désactivée par défaut : voir [l'étage de test](doc:start/test-floor).
+6. La ligne **Entité de test** est à part, désactivée par défaut : voir [l'entité de test](doc:start/test-floor).
 7. **Enregistrer** (ou **Ouvrir l'accès** pour une personne sans accès).
 
 **Retirer l'accès**, après confirmation : la personne ne pourra plus ouvrir Vanguard. Vous ne pouvez retirer ni votre propre accès, ni votre rôle d'administrateur, ni la gestion des accès.
@@ -37,11 +37,11 @@ Tant qu'elle ne s'est pas connectée, sa fiche indique la date d'expiration ; **
 - **Générer** propose 16 caractères aléatoires, **Copier** les copie, **Définir** l'enregistre (8 caractères au moins) : ses sessions ouvertes se ferment ; transmettez-le-lui.
 - ou **Envoyer un lien** : elle choisit elle-même un nouveau mot de passe (lien valable 7 jours).
 
-## L'étage de test
+## L'entité de test
 
-Le bloc **Étage de test · sous-sol** compte les personnes qui l'ont ; **Remplir avec des exemples** y place des données fictives.
+Le bloc **Entité de test** compte les personnes qui l'ont ; **Remplir avec des exemples** y place des données fictives.
 
 ## Voir aussi
 
 - [Rôles et modules : qui voit quoi](doc:start/access)
-- [L'étage de test](doc:start/test-floor)
+- [L'entité de test](doc:start/test-floor)

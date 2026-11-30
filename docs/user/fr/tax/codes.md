@@ -6,7 +6,7 @@ Les **codes taxe** (TVA, retenues) donnent les taux et les comptes ; les **règl
 
 ## Les codes taxe
 
-![Les codes taxe de l'étage](shot:tax-codes)
+![Les codes taxe de l'entité](shot:tax-codes)
 
 **Fiscalité › Codes taxe** liste chaque code : libellé (et sa mention), nature (*TVA*, *WHT · clients*, *Retenue due · fournisseurs*), taux, statut du produit, comptes et utilisation. **Modifier** ouvre un code.
 
@@ -24,7 +24,7 @@ Le plan mauritanien installe TVA-16 (16 %), GTA-EXO, EXO, EXP-0 (0 %), RAS-3, RA
 
 ![La grille des règles de TVA](shot:tax-rules)
 
-**Fiscalité › Règles TVA** est une grille : une ligne par **régime du client** (Standard, GTA, Exonéré, Non-résident, Organisme public) et le défaut de l'étage, une colonne par **catégorie** (Audit, Fiscal, Juridique, Conseil, IT, Autre) et *Toutes catégories*. Choisissez le code d'une case : il est enregistré aussitôt.
+**Fiscalité › Règles TVA** est une grille : une ligne par **régime du client** (Standard, GTA, Exonéré, Non-résident, Organisme public) et le défaut de l'entité, une colonne par **catégorie** (Audit, Fiscal, Juridique, Conseil, IT, Autre) et *Toutes catégories*. Choisissez le code d'une case : il est enregistré aussitôt.
 
 Pour une ligne de facture client, Vanguard prend, dans l'ordre :
 
@@ -32,7 +32,7 @@ Pour une ligne de facture client, Vanguard prend, dans l'ordre :
 2. la règle régime + catégorie ;
 3. la règle du régime seul ;
 4. la règle de la catégorie seule ;
-5. le défaut de l'étage.
+5. le défaut de l'entité.
 
 Pour vider une case, choisissez *— (hérite)* : la règle est retirée et la case reprend le niveau supérieur.
 

@@ -1,6 +1,6 @@
 # Client relationships
 
-A client lives in two places. Its **relationship** (its details, its account manager, its sales stage) is shared by the group; its **customer account** (its invoices, its sub-ledger account) belongs to a floor. **Clients › Customers** shows both: at the top the floor's customer accounts ([Customer records](doc:sales/customers)), at the bottom the **Relations**.
+A client lives in two places. Its **relationship** (its details, its account manager, its sales stage) is shared by the group; its **customer account** (its invoices, its sub-ledger account) belongs to an entity. **Clients › Customers** shows both: at the top the entity's customer accounts ([Customer records](doc:sales/customers)), at the bottom the **Relations**.
 
 **Who:** the Clients module. Creating a relationship: administrators and managers. Editing or archiving it: an administrator, or the manager who is its account manager.
 
@@ -8,8 +8,8 @@ A client lives in two places. Its **relationship** (its details, its account man
 
 ## The relations list
 
-- **Search (1)**; **All** or **No account here (2)**: the clients with no account on this floor yet.
-- Each client **(3)**: its status (*Prospect*, *Active*, *Inactive*, *Suspended*, *Archived*), its city and country, the number of floors where it has an account, its account manager, its contact and its **account here** (its sub-ledger code).
+- **Search (1)**; **All** or **No account here (2)**: the clients with no account in this entity yet.
+- Each client **(3)**: its status (*Prospect*, *Active*, *Inactive*, *Suspended*, *Archived*), its city and country, the number of entities where it has an account, its account manager, its contact and its **account here** (its sub-ledger code).
 - **Client page** opens [its page](doc:clients/page).
 
 ## Creating a client relationship
@@ -22,9 +22,9 @@ A client lives in two places. Its **relationship** (its details, its account man
 4. **Account manager** (you by default; a manager chooses themself), **Industry**, **E-mail**, **Phone**, **Tax id**, **Website** (full address), **Address**, **City**, **Country**, **Notes**.
 5. **Save**: *Client relationship created*. No customer account is opened yet.
 
-## Opening a customer account on the floor
+## Opening a customer account in the entity
 
-**Open a customer account (4)** creates its account on this floor, with its sub-ledger account (standard regime, 30 days, the floor's currency, its e-mail and tax id): it can then be invoiced. A mission saved with this client opens it on its own too. The name, e-mail and tax id then follow whichever side was edited.
+**Open a customer account (4)** creates its account in this entity, with its sub-ledger account (standard regime, 30 days, the entity's currency, its e-mail and tax id): it can then be invoiced. A mission saved with this client opens it on its own too. The name, e-mail and tax id then follow whichever side was edited.
 
 > [!warn] Careful
 > Two clients cannot share a name: Vanguard refuses it and offers to open the existing one.

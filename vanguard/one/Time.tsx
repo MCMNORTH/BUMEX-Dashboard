@@ -314,7 +314,7 @@ function MySheet({ log, initialWeek, test }: { log: { projectId: string; mission
         </div>
       </section>
 
-      {data.test && <div className="banner info">{say("Temps de l'étage de test : à part de votre feuille réelle. Il ne s'envoie pas et n'est compté nulle part ailleurs.", 'Test floor time: apart from your real timesheet. It is not sent and counts nowhere else.')}</div>}
+      {data.test && <div className="banner info">{say("Temps de l'entité de test : à part de votre feuille réelle. Il ne s'envoie pas et n'est compté nulle part ailleurs.", 'Test entity time: apart from your real timesheet. It is not sent and counts nowhere else.')}</div>}
       {data.weekStatus?.status === 'returned' && <div className="banner warn"><b>{say('Cette feuille vous a été retournée pour correction.', 'This timesheet was returned for changes.')}</b>{data.weekStatus.review_note ? <div>{data.weekStatus.review_note}</div> : null}</div>}
       {locked && <div className="banner info small">{say('Semaine envoyée : elle est verrouillée jusqu’à sa validation ou son retour.', 'Week sent: it is locked until it is approved or returned.')}</div>}
 

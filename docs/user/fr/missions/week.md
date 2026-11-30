@@ -1,6 +1,6 @@
 # La semaine
 
-L'onglet **Semaine** range les tickets de l'étage par jour d'échéance, pour la semaine choisie : on y voit ce qui est dû, ce qui est en retard et la charge de chacun, et on replanifie d'un glisser.
+L'onglet **Semaine** range les tickets de l'entité par jour d'échéance, pour la semaine choisie : on y voit ce qui est dû, ce qui est en retard et la charge de chacun, et on replanifie d'un glisser.
 
 **Qui :** tout le monde. Replanifier : l'administrateur ; un manager, les tickets des missions qu'il gère ; un collaborateur, ses propres tickets.
 

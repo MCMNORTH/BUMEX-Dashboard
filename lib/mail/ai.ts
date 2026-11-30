@@ -79,7 +79,7 @@ export function emailPrompt(input: EmailForAi) {
     ? input.missions
         .map((m) => {
           const client = m.client ? `client: ${m.client}${m.clientEmail ? `, ${m.clientEmail}` : ""}${domainOf(m.clientWebsite) ? `, ${domainOf(m.clientWebsite)}` : ""}` : "internal";
-          return `- id ${m.id} | ${m.name} | ${client} | floor ${m.floor}`;
+          return `- id ${m.id} | ${m.name} | ${client} | entity ${m.floor}`;
         })
         .join("\n")
     : "(none)";

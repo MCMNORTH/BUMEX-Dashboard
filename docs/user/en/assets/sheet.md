@@ -1,6 +1,6 @@
 # The register and an asset's record
 
-The **register** lists the floor's fixed assets with their value, depreciation and net book value; an asset's **record** gives its depreciation schedule and its entries.
+The **register** lists the entity's fixed assets with their value, depreciation and net book value; an asset's **record** gives its depreciation schedule and its entries.
 
 **Who:** the Fixed assets module; editing a record or disposing of an asset, administrator, partner, finance and administration lead, accountant or manager.
 

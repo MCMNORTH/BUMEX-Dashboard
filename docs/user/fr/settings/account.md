@@ -18,7 +18,7 @@ L'e-mail et le rôle s'affichent sans pouvoir être changés ici : le rôle est 
 
 - **Langue** : Français ou English.
 - **Recevoir les notifications par e-mail** : coché, vos [notifications](doc:start/notifications) arrivent aussi par e-mail.
-- **Entité par défaut** (si vous voyez plusieurs étages) : l'application s'ouvre sur elle, et le logo y ramène.
+- **Entité par défaut** (si vous voyez plusieurs entités) : l'application s'ouvre sur elle, et le logo y ramène.
 
 ## La sécurité (3)
 

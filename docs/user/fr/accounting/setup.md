@@ -1,6 +1,6 @@
 # Journaux et comptes des tiers
 
-L'onglet **Journaux · tiers** règle les journaux de l'étage et la façon dont les comptes auxiliaires des clients et des fournisseurs sont créés.
+L'onglet **Journaux · tiers** règle les journaux de l'entité et la façon dont les comptes auxiliaires des clients et des fournisseurs sont créés.
 
 **Qui :** associé, responsable administratif et financier, administrateur, comptable ou manager.
 
@@ -17,7 +17,7 @@ La carte **Journaux comptables** liste chaque journal : code, intitulé, type, n
 Un journal qui porte des écritures comptabilisées garde son type (code et intitulé restent modifiables). **Supprimer** n'apparaît que sur un journal sans écriture, sans brouillon, sans compte bancaire ni emprunt.
 
 > [!note]
-> Le dernier journal d'**Opérations diverses** de l'étage ne se supprime pas et garde son type : la saisie, la réévaluation des devises et les écarts de change en ont besoin.
+> Le dernier journal d'**Opérations diverses** de l'entité ne se supprime pas et garde son type : la saisie, la réévaluation des devises et les écarts de change en ont besoin.
 
 ## Les comptes auxiliaires des tiers (2)
 

@@ -19,7 +19,7 @@ The link and printing come once the invoice is saved on the server; right after 
 
 ## The invoice's page
 
-The page shows the floor's letterhead, the customer, the lines, the totals, the amount in words, the bank details and the QR code. At the top, **EN / FR** switches the language and **Print / PDF** prints.
+The page shows the entity's letterhead, the customer, the lines, the totals, the amount in words, the bank details and the QR code. At the top, **EN / FR** switches the language and **Print / PDF** prints.
 
 ![The invoice's page, opened from its link](shot:sales-public-page)
 

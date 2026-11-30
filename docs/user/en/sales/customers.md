@@ -12,7 +12,7 @@ Open **Clients › Customers**. Each row gives the **sub-ledger code (1)**, the 
 
 ## Creating a customer
 
-In the **New customer account (2)** form (the client in the floor's books: its invoices and its sub-ledger account):
+In the **New customer account (2)** form (the client in the entity's books: its invoices and its sub-ledger account):
 
 1. **Name** (required).
 2. **Sub-ledger code**: blank, it is given automatically (`C001`, `C002`…); otherwise 2 to 12 letters, digits or `. _ -`, unique.
@@ -30,7 +30,7 @@ Click **Edit** on their row: the record opens on the right with its sub-ledger a
 
 ## The relationships
 
-Under the list, the **Relations** card shows the group's clients (those of the missions). **Open a customer account** creates the accounting record of a relationship that has none yet on this floor.
+Under the list, the **Relations** card shows the group's clients (those of the missions). **Open a customer account** creates the accounting record of a relationship that has none yet in this entity.
 
 ## Deactivating a customer
 
