@@ -2,8 +2,12 @@
 
 import { redirect } from "next/navigation";
 
-import { requireRouteAccess } from "@/lib/auth/server";
+import { requireAuthenticatedUser, requireRouteAccess } from "@/lib/auth/server";
+import { canCreateClients, canManageClient, clientRefusals, clientSaveFailure } from "@/lib/clients/rules";
 import { archiveClient, createClientRecord, getClientById, updateClient } from "@/lib/clients/service";
+import type { Locale } from "@/lib/i18n/config";
+import { Refusal, tr } from "@/lib/i18n/refusal";
+import { getCurrentLocale } from "@/lib/i18n/server";
 import type { AppRole } from "@/types/auth";
 import type { ClientFormValues, ClientStatus, ClientType, ProspectStage } from "@/types/client";
 
@@ -38,48 +42,35 @@ function parseClientFormData(formData: FormData): ClientFormValues {
   };
 }
 
-function validate(values: ClientFormValues) {
+// a refusal in the person's language (Vanguard's FR/EN switch sets the cookie getCurrentLocale() reads)
+function validate(values: ClientFormValues, locale: Locale = "en") {
   if (!values.name || !values.type || !values.status) {
-    return "Client name, type, and status are required.";
+    return tr(locale, "Le nom, le type et le statut du client sont obligatoires.", "Client name, type, and status are required.");
   }
 
-  if (values.contact_email) {
-    try {
-      const email = values.contact_email;
-
-      if (!email.includes("@")) {
-        return "Contact email must be valid.";
-      }
-    } catch {
-      return "Contact email must be valid.";
-    }
+  if (values.contact_email && !/^[^\s@]+@[^\s@]+$/.test(values.contact_email)) {
+    return tr(locale, "L’e-mail de contact n’est pas valide.", "Contact email must be valid.");
   }
 
   if (values.website) {
+    let protocol = "";
     try {
-      const url = new URL(values.website);
-
-      if (!["http:", "https:"].includes(url.protocol)) {
-        return "Website must be a valid web address.";
-      }
+      protocol = new URL(values.website).protocol;
     } catch {
-      return "Website must be a valid web address.";
+      protocol = "";
+    }
+
+    if (!["http:", "https:"].includes(protocol)) {
+      return tr(locale, "Le site web doit être une adresse complète (https://…).", "Website must be a full web address (https://…).");
     }
   }
 
   return null;
 }
 
-function canManageClient(accountManagerId: string, currentUserId: string, role: AppRole) {
-  if (role === "admin") {
-    return true;
-  }
-
-  return (role === "manager" || role === "employee") && accountManagerId === currentUserId;
-}
-
+// a manager who names no account manager is the client's (who may write a client: lib/clients/rules.ts)
 function normalizeClientOwnership(values: ClientFormValues, currentUserId: string, role: AppRole): ClientFormValues {
-  if ((role === "manager" || role === "employee") && !values.account_manager_id) {
+  if (role === "manager" && !values.account_manager_id) {
     return {
       ...values,
       account_manager_id: currentUserId,
@@ -87,16 +78,6 @@ function normalizeClientOwnership(values: ClientFormValues, currentUserId: strin
   }
 
   return values;
-}
-
-function getClientMutationErrorMessage(error: unknown) {
-  const message = error instanceof Error ? error.message : "Unable to save client right now.";
-
-  if (message.toLowerCase().includes("row-level security")) {
-    return "This client cannot be saved with the current ownership settings. Choose an account manager or use your own manager profile.";
-  }
-
-  return message;
 }
 
 export async function createClientAction(
@@ -118,7 +99,7 @@ export async function updateClientAction(
   const clientId = getString(formData, "client_id");
 
   if (!clientId) {
-    return { error: "Missing client identifier.", values: parseClientFormData(formData) };
+    return { error: clientRefusals.missingId(await getCurrentLocale()), values: parseClientFormData(formData) };
   }
 
   const result = await saveClient(formData);
@@ -133,33 +114,36 @@ export async function saveClientAction(formData: FormData): Promise<ClientAction
   return saveClient(formData);
 }
 
+// Who may write a client is one rule (lib/clients/rules.ts, the database's): a person it refuses is told so in their
+// language, not sent to My day (requireRouteAccess("clients") did that to an ERP accountant, a BUMEX One employee).
 async function saveClient(formData: FormData): Promise<ClientActionState & { success?: boolean }> {
-  const auth = await requireRouteAccess("clients");
+  const auth = await requireAuthenticatedUser();
+  const locale = await getCurrentLocale();
   const clientId = getString(formData, "client_id");
 
-  if (auth.role === "shareholder" || auth.role === "supervisor") {
-    return { error: clientId ? "You do not have permission to edit clients." : "You do not have permission to create clients.", values: parseClientFormData(formData) };
+  if (!canCreateClients(auth.role)) {
+    return { error: clientId ? clientRefusals.cannotEdit(locale) : clientRefusals.cannotCreate(locale), values: parseClientFormData(formData) };
   }
 
   const values = normalizeClientOwnership(parseClientFormData(formData), auth.profile.id, auth.role);
-  const validationError = validate(values);
+  const validationError = validate(values, locale);
 
   if (validationError) {
     return { error: validationError, values };
   }
 
-  if (!canManageClient(values.account_manager_id, auth.profile.id, auth.role)) {
-    return { error: clientId ? "Managers and employees can only update clients assigned to themselves." : "Managers and employees can only create clients assigned to themselves.", values };
+  if (!canManageClient(auth.role, values.account_manager_id, auth.profile.id)) {
+    return { error: clientId ? clientRefusals.notOwnEdit(locale) : clientRefusals.notOwnCreate(locale), values };
   }
 
   try {
     if (clientId) {
-      await updateClient(clientId, values, auth.profile.id);
+      await updateClient(clientId, values, auth.profile.id, locale);
     } else {
-      await createClientRecord(values, auth.profile.id, getString(formData, "floor") || null);
+      await createClientRecord(values, auth.profile.id, getString(formData, "floor") || null, locale);
     }
   } catch (error) {
-    return { error: getClientMutationErrorMessage(error), values };
+    return { error: clientSaveFailure(error, locale, values.name, Boolean(clientId)), values };
   }
 
   return { success: true };
@@ -167,20 +151,28 @@ async function saveClient(formData: FormData): Promise<ClientActionState & { suc
 
 /** Archiving a client from BUMEX Vanguard: the same rules as archiveClientAction, an answer instead of a redirect. */
 export async function shelveClientAction(clientId: string): Promise<{ error?: string; success?: boolean }> {
-  const auth = await requireRouteAccess("clients");
-  const refused = { error: "You do not have permission to archive this client." };
+  const auth = await requireAuthenticatedUser();
+  const locale = await getCurrentLocale();
+  const refused = { error: clientRefusals.cannotArchive(locale) };
 
-  if (!clientId || auth.role === "shareholder" || auth.role === "supervisor") {
+  if (!clientId || !canCreateClients(auth.role)) {
     return refused;
   }
 
-  const client = await getClientById(String(clientId), auth.role);
+  try {
+    const client = await getClientById(String(clientId), auth.role);
 
-  if (!client || !canManageClient(client.account_manager_id ?? "", auth.profile.id, auth.role)) {
-    return refused;
+    if (!client || !canManageClient(auth.role, client.account_manager_id, auth.profile.id)) {
+      return refused;
+    }
+
+    await archiveClient(client.id, auth.profile.id, locale);
+  } catch (error) {
+    if (error instanceof Refusal) return { error: error.message };
+    console.error("[clients]", error instanceof Error ? error.message : error);
+    return { error: clientRefusals.notArchived(locale) };
   }
 
-  await archiveClient(client.id, auth.profile.id);
   return { success: true };
 }
 
@@ -192,7 +184,7 @@ export async function archiveClientAction(formData: FormData) {
     redirect("/clients?toast=client-archive-error");
   }
 
-  if (auth.role === "shareholder" || auth.role === "supervisor") {
+  if (!canCreateClients(auth.role)) {
     redirect(`/clients/${clientId}?toast=client-archive-error`);
   }
 
@@ -202,7 +194,7 @@ export async function archiveClientAction(formData: FormData) {
     redirect("/clients?toast=client-archive-error");
   }
 
-  if (!canManageClient(client.account_manager_id ?? "", auth.profile.id, auth.role)) {
+  if (!canManageClient(auth.role, client.account_manager_id, auth.profile.id)) {
     redirect(`/clients/${clientId}?toast=client-archive-error`);
   }
 

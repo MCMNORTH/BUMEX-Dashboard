@@ -1,6 +1,9 @@
 import "server-only";
 
 import { getSubjectsActivity, logActivity } from "@/lib/activity/service";
+import { contractRefusals, getDaysUntil, getRenewalState, parseContractAmount } from "@/lib/contracts/rules";
+import type { Locale } from "@/lib/i18n/config";
+import { Refusal } from "@/lib/i18n/refusal";
 import { matchesSearchTerms, searchTerms } from "@/lib/search/text";
 import { asPerson, select, selectOne } from "@/lib/work/db";
 import type { AppRole } from "@/types/auth";
@@ -41,36 +44,7 @@ type ContractRow = {
   responsibleUser: ContractResponsibleUser | null;
 };
 
-function getDaysUntil(dateValue: string | null) {
-  if (!dateValue) {
-    return null;
-  }
-
-  const today = new Date();
-  const date = new Date(dateValue);
-  today.setHours(0, 0, 0, 0);
-  date.setHours(0, 0, 0, 0);
-  return Math.ceil((date.getTime() - today.getTime()) / 86400000);
-}
-
-function getRenewalState(contract: Pick<ContractRow, "renewal_date" | "end_date" | "status">): ContractRecord["renewalState"] {
-  const reference = contract.renewal_date ?? contract.end_date ?? null;
-  const days = getDaysUntil(reference);
-
-  if (days === null) {
-    return "none";
-  }
-
-  if (contract.status === "expired" || days < 0) {
-    return "expired";
-  }
-
-  if (days <= 30) {
-    return "renewing_soon";
-  }
-
-  return "scheduled";
-}
+// (the renewal state: lib/contracts/rules.ts, where an archived or cancelled contract has nothing to renew)
 
 // A contract (work.contract, 0008) with its client, mission and responsible person; its mission is the project.
 const CONTRACT_SQL = `
@@ -186,7 +160,7 @@ function parseContractPayload(values: ContractFormValues) {
     end_date: values.end_date || null,
     signed_date: values.signed_date || null,
     renewal_date: values.renewal_date || null,
-    amount: values.amount ? Number(values.amount) : null,
+    amount: values.amount ? parseContractAmount(values.amount) : null, // "900 000" as typed in French too
     currency: values.currency.trim() || "USD",
     payment_terms: values.payment_terms.trim() || null,
     responsible_user_id: values.responsible_user_id || null,
@@ -199,7 +173,8 @@ const payloadParams = (p: ReturnType<typeof parseContractPayload>) => [
   p.currency, p.payment_terms, p.responsible_user_id, p.notes,
 ];
 
-export async function createContract(values: ContractFormValues, actorUserId: string) {
+// locale: the person's language, for the refusals (lib/contracts/rules.ts)
+export async function createContract(values: ContractFormValues, actorUserId: string, locale: Locale = "en") {
   const payload = parseContractPayload(values);
   const data = await asPerson((tx) =>
     selectOne<{ id: string }>(
@@ -214,7 +189,7 @@ export async function createContract(values: ContractFormValues, actorUserId: st
   );
 
   if (!data) {
-    throw new Error("Contract creation did not return an id.");
+    throw new Refusal(contractRefusals.notSaved(locale));
   }
 
   await logActivity({
@@ -228,7 +203,7 @@ export async function createContract(values: ContractFormValues, actorUserId: st
   return data.id;
 }
 
-export async function updateContract(id: string, values: ContractFormValues, actorUserId: string) {
+export async function updateContract(id: string, values: ContractFormValues, actorUserId: string, locale: Locale = "en") {
   const payload = parseContractPayload(values);
   const previous = await asPerson(async (tx) => {
     const before = await selectOne<{ title: string; status: ContractStatus; signed_date: string | null; renewal_date: string | null; amount: number | null; project_id: string | null }>(
@@ -244,7 +219,7 @@ export async function updateContract(id: string, values: ContractFormValues, act
         where id = $16::uuid`,
       [...payloadParams(payload), id],
     );
-    if (!updated) throw new Error("You cannot edit this contract.");
+    if (!updated) throw new Refusal(contractRefusals.outOfScope(locale));
     return before;
   });
 
@@ -308,11 +283,11 @@ export async function updateContract(id: string, values: ContractFormValues, act
   return id;
 }
 
-export async function archiveContract(id: string, actorUserId: string) {
+export async function archiveContract(id: string, actorUserId: string, locale: Locale = "en") {
   const archived = await asPerson((tx) => tx.run("update work.contract set status = 'archived' where id = $1::uuid", [id]));
 
   if (!archived) {
-    throw new Error("You cannot archive this contract.");
+    throw new Refusal(contractRefusals.cannotArchive(locale));
   }
 
   await logActivity({

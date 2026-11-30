@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { canOpenRoom, canUseModule } from '@bumex/domain';
+import { canOpenRoom } from '@bumex/domain';
 import { ROOM_KEYS, type Room } from '../i18n';
 import { MODULE_ONLY, useStore } from '../store';
 import { Icon } from '../ui/common';
@@ -9,6 +9,7 @@ import { useSay } from './say';
 import { Loading, SkLines } from './skeleton';
 import { ARTICLES, PARTS, articleOfTab, articleUrl, docTab, fold, mayRead, type DocArticle } from './docs/index';
 import { parseDoc, plainText } from './docs/parse';
+import { useDocReader } from './docs/reader';
 import { DocBlocks, type DocLinks } from './docs/render';
 
 // [bumex-one] Documentation (asked on 2026-11-28), at the bottom of the rail beside the settings: the user guide, in the
@@ -41,15 +42,8 @@ export function DocsRoom({ entityId, initialTab }: { entityId: string; initialTa
   const { state, ui, setUi, openRoom } = useStore();
   const say = useSay();
   const lang = ui.lang;
-  const visible = useMemo(() => {
-    const reader = {
-      admin: state.session.role === 'admin',
-      managesAccess: state.session.managesAccess === true,
-      // the HR room opens to whoever sees a floor (its People tab): an HR article needs the HR module itself
-      canOpen: (room: string) => (room === 'hr' ? canUseModule(state, 'hr') : state.entities.some((e) => canOpenRoom(state, e.id, room))),
-    };
-    return ARTICLES.filter((a) => mayRead(a, reader));
-  }, [state]);
+  const reader = useDocReader(); // the same rule as the room header's "?" (one/PageRefresh.tsx)
+  const visible = useMemo(() => ARTICLES.filter((a) => mayRead(a, reader)), [reader]);
   const wanted = articleOfTab(initialTab);
   const article = visible.find((a) => a.id === wanted) ?? visible[0];
   const mayOpen = (room: string) => KNOWN_ROOMS.includes(room) && (!GATED.has(room) || canOpenRoom(state, entityId, room));

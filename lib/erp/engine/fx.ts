@@ -205,7 +205,7 @@ export function postFxRevaluation(state: State, entityId: Id, fiscalYearId: Id):
   requirePost(state);
   const rv = fxRevaluation(state, entityId, fiscalYearId);
   if (rv.done) throw new DomainError('state', `Réévaluation au ${rv.date} déjà comptabilisée : extourner ses écritures pour la refaire`);
-  if (rv.missing.length) throw new DomainError('fx_missing', `Pas de taux ${rv.missing.join(', ')} au ${rv.date} : à saisir dans Réglages › Taux de change`);
+  if (rv.missing.length) throw new DomainError('fx_missing', `Pas de taux ${rv.missing.join(', ')} au ${rv.date} : à saisir dans Paramètres › Taux de change`);
   const rows = rv.rows.filter((r) => r.diff !== 0);
   if (!rows.length) throw new DomainError('nothing', `Rien à réévaluer au ${rv.date}`);
   const conversion = rv.method === 'conversion_accounts';

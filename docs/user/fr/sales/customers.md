@@ -12,7 +12,7 @@ Ouvrez **Clients › Fiches**. Chaque ligne donne le **code auxiliaire (1)**, le
 
 ## Créer un client
 
-Dans le formulaire **Nouveau client (2)** :
+Dans le formulaire **Nouveau compte client (2)** (le client dans la comptabilité de l'étage : ses factures et son compte auxiliaire) :
 
 1. **Nom** (obligatoire).
 2. **Code auxiliaire** : vide, il est donné automatiquement (`C001`, `C002`…) ; sinon 2 à 12 lettres, chiffres ou `. _ -`, unique.

@@ -20,7 +20,11 @@ export const vanguardCommands = {
   applyChartImport: engine.applyChartImport,
   applyChartTemplate: engine.applyChartTemplate,
   approveSupplierInvoice: engine.approveSupplierInvoice,
-  archiveEngagement: engine.archiveEngagement,
+  // a person archives today, on the rack, as themself: the date, the status and who took it out are the demo seed's
+  // only (lib/erp/engine/seed.ts calls the engine directly); a crafted call could otherwise back-date a box to
+  // destroy it before its retention ends (2026-11-29)
+  archiveEngagement: (state: engine.State, input: engine.ArchiveInput) =>
+    engine.archiveEngagement(state, { ...input, date: undefined, status: undefined, retrievedBy: undefined, retrievedAt: undefined }),
   assign: engine.assign,
   assignStatementLine: engine.assignStatementLine,
   bookByRule: engine.bookByRule,

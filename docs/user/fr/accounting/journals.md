@@ -10,7 +10,7 @@ L'onglet **Journaux** liste les écritures de l'exercice choisi, tous journaux c
 
 1. Ouvrez **Comptabilité › Journaux**. L'exercice est celui choisi dans la barre de titre.
 2. Filtrez par **journal** et par **statut** (*Brouillons*, *Comptabilisées*, *Extournées*).
-3. Chaque ligne donne le journal et le numéro, la date, le libellé, la **source** (le module qui l'a passée), le montant, le statut et l'**intégrité** (*Hash OK* ou *Chaîne rompue*).
+3. Chaque ligne donne le journal et le numéro, la date, le libellé, la **source** (le module qui l'a passée), le montant, le statut et l'**intégrité** (*Chaîne intacte* ou *Chaîne rompue*).
 4. Cliquez une ligne : ses lignes s'affichent (compte, libellé, dimension, débit, crédit, devise et taux), avec la date et l'auteur de la comptabilisation et le début de son sceau.
 
 **Modifier le premier brouillon** ouvre dans la Saisie le premier brouillon de la liste filtrée (filtrez *Brouillons* et le journal pour choisir lequel).

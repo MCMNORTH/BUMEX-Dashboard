@@ -40,7 +40,7 @@ const rules: Rule[] = [
   { code: "P0002", match: /depreciation|plan is locked|residual value|useful life/, fr: "Immobilisation refusée : plan figé après dotation, valeur résiduelle et durée (6 à 600 mois) à vérifier.", en: "Asset refused: plan locked once depreciated; check residual value and life (6 to 600 months)." },
   { code: "P0002", match: /payroll/, fr: "Paie comptabilisée : elle ne change plus.", en: "Posted payroll: it no longer changes." },
   { code: "P0002", match: /already assigned|employee is not active/, fr: "Affectation refusée : déjà affecté sur ces dates ou collaborateur sorti.", en: "Assignment refused: already assigned on these dates or employee gone." },
-  { code: "P0001", match: /not_completed/, fr: "Seule une mission terminée s'archive.", en: "Only a completed engagement can be archived." },
+  { code: "P0001", match: /not_completed/, fr: "Seule une mission terminée s'archive.", en: "Only a completed mission can be archived." },
   { code: "P0001", match: /rack_full/, fr: "Le rayonnage est plein.", en: "The rack is full." },
   { code: "P0001", match: /cannot remove their own/, fr: "Un administrateur ERP ne peut pas retirer son propre accès.", en: "An ERP administrator cannot remove their own access." },
   { code: "23505", fr: "Ce code ou ce numéro existe déjà.", en: "This code or number already exists." },

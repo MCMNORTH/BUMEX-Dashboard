@@ -20,6 +20,10 @@ export interface Toast {
   at: number;
 }
 
+// [bumex-one] What apply() says once the server has accepted the change (2026-11-29): a text (a success), or a function run
+// after the engine, for a message made of what it returned (a number, a reference), maybe of another kind.
+export type OkMessage = string | (() => string | { kind: Toast['kind']; text: string } | null | undefined);
+
 // [bumex-one] The pages only since 2026-11-28: the 3D building (its views, camera, quality, command bar and shelf mode)
 // was retired, kept under the git tag vault/3d-building.
 interface UI {
@@ -46,7 +50,7 @@ interface Store {
   marks: VanguardMarks; // [bumex-one] where the database stood when that state was read (sync)
   ui: UI;
   t: (k: string) => string;
-  apply: (fn: (s: State) => State | [State, unknown], okMessage?: string) => boolean;
+  apply: (fn: (s: State) => State | [State, unknown], okMessage?: OkMessage) => boolean; // [bumex-one] okMessage once the server accepts
   hydrate: (data: VanguardData) => void; // [bumex-one]
   refreshIfChanged: () => void; // [bumex-one] reads the database again when someone else changed it
   hydrateWork: (data: Extract<VanguardSync, { kind: 'work' }>) => void; // [bumex-one] the tickets, missions and history alone (sync)
@@ -151,7 +155,8 @@ export function inMode(state: State, entityId: Id | null | undefined) {
 let pending = 0;
 let checking = false;
 let queue: Promise<void> = Promise.resolve();
-function send(change: VanguardChange) {
+// [bumex-one] ok: what to say once the server has accepted the change (2026-11-29), never before: a refusal says only why
+function send(change: VanguardChange, ok?: { kind: Toast['kind']; text: string } | null) {
   pending++;
   queue = queue.then(async () => {
     const lang = useStore.getState().ui.lang;
@@ -161,6 +166,7 @@ function send(change: VanguardChange) {
     }));
     pending--;
     if (!result.ok) useStore.getState().toast('error', useStore.getState().ui.lang === 'en' ? englishMessage(result.error) : result.error); // [bumex-one] the server's refusal, in English when the person reads English
+    else if (ok) useStore.getState().toast(ok.kind, ok.text); // [bumex-one] saved: now it says so
     if (pending > 0) return;
     if (result.state) {
       useStore.getState().hydrate(result as VanguardData);
@@ -238,9 +244,13 @@ export const useStore = create<Store>((set, get) => ({
     try {
       const { result: r, change } = record(get().state, fn); // [bumex-one] the engine calls, for the server
       const next = Array.isArray(r) ? r[0] : r;
+      // [bumex-one] the message once the server accepts the change (not before: a refusal showed success first, 2026-11-29);
+      // at once when nothing was changed (nothing to send)
+      const said = typeof okMessage === 'function' ? okMessage() : okMessage;
+      const ok = typeof said === 'string' ? { kind: 'ok' as const, text: said } : said ?? null;
       set({ state: next });
-      if (change) send(change);
-      if (okMessage) get().toast('ok', okMessage);
+      if (change) send(change, ok);
+      else if (ok) get().toast(ok.kind, ok.text);
       return true;
     } catch (e) {
       const msg = e instanceof DomainError ? e.message : e instanceof Error ? e.message : String(e);
@@ -296,7 +306,8 @@ export const useStore = create<Store>((set, get) => ({
     get().goTower();
   },
   goFloor: (entityId) => set((s) => ({ ui: { ...s.ui, entityId, room: null, tab: null, archiveId: null } })),
-  openRoom: (room, tab = null) => set((s) => ({ ui: { ...s.ui, room, tab, focusTaskId: room === 'tasks' ? s.ui.focusTaskId : null, focusEngagementId: room === 'missions' ? s.ui.focusEngagementId : null } })),
+  // [bumex-one] the holding's page is the holding floor's: opening it from anywhere (the docs' « Ouvrir », a card) switches the rail there too
+  openRoom: (room, tab = null) => set((s) => ({ ui: { ...s.ui, room, tab, entityId: room === 'penthouse' ? s.state.entities.find((e) => e.isHolding)?.id ?? s.ui.entityId : s.ui.entityId, focusTaskId: room === 'tasks' ? s.ui.focusTaskId : null, focusEngagementId: room === 'missions' ? s.ui.focusEngagementId : null } })),
   openArchive: (archiveId) => set((s) => ({ ui: { ...s.ui, archiveId, room: archiveId || s.ui.room === 'archives' ? 'archives' : s.ui.room } })),
   setLang: (lang) => {
     set((s) => ({ ui: { ...s.ui, lang }, t: makeT(lang) }));

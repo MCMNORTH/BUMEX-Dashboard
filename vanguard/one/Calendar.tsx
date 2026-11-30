@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { addDays, type Id } from '@bumex/domain';
 import { calendarAction, type CalendarItem } from '@/lib/erp/vanguard/calendar-actions';
 import { useStore } from '../store';
@@ -46,11 +45,11 @@ const shiftMonth = (first: string, by: number) => {
 export function CalendarView({ entityId }: { entityId: Id }) {
   const { state, ui, openRoom } = useStore();
   const say = useSay();
-  const router = useRouter();
   const today = state.today;
   // kept between visits; read again when tickets, missions, milestones, contracts or clients move (one/policies.ts);
   // unreadable, the month shows empty
-  const calendar = useCached<CalendarItem[]>(['calendar'], () => calendarAction(), POLICY.calendar);
+  // (per language: a mission's deadline is titled in the person's, lib/calendar/service.ts)
+  const calendar = useCached<CalendarItem[]>(['calendar', ui.lang], () => calendarAction(), POLICY.calendar);
   const items = calendar.data ?? (calendar.error ? NONE : null);
   const [month, setMonth] = useState(() => monthStart(state.today));
   const [day, setDay] = useState(() => state.today);
@@ -75,11 +74,12 @@ export function CalendarView({ entityId }: { entityId: Id }) {
   const inMonth = shown.filter((i) => i.date >= month && i.date < end).length;
   const types = Object.keys(TYPES).filter((k) => inScope.some((i) => i.type === k));
   const goMonth = (m: string) => { setMonth(m); setDay(m === monthStart(today) ? today : m); };
+  // each where it lives; a contract on its page in the Clients room (2026-11-29: through the retired /contracts address)
   const open = (i: CalendarItem) => {
     if (!i.open) return;
     if (i.open.kind === 'ticket') openRoom('tasks', `ticket:${i.open.id}`);
     else if (i.open.kind === 'mission') openRoom('missions', `mission:${i.open.id}`);
-    else router.push(`/contracts/${i.open.id}`);
+    else openRoom('clients', `contract:${i.open.id}`);
   };
   const dayItems = byDay.get(day) ?? [];
   const next = shown.filter((i) => i.date > day && i.date <= addDays(day, 14));

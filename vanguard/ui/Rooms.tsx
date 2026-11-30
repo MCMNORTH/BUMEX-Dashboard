@@ -21,8 +21,14 @@ import { ReportsPanel } from './panels/Reports';
 import { SettingsPanel } from './panels/Settings';
 import { Icon } from './common';
 import { useScreen } from '../one/screen'; // [mobile]
+import { roomClosed } from '../one/room-access'; // [bumex-one] 2026-11-29
+import { RoomClosed } from '../one/RoomClosed'; // [bumex-one] 2026-11-29
 
 export function RoomContent({ room, entityId, tab, compact }: { room: Room; entityId: string; tab?: string | null; compact?: boolean }) {
+  // [bumex-one] a room the person may not open on this floor (greyed out on the rail) says so instead of showing its
+  // screen, whichever way it was reached: a link, the search, a notification, Back (one/room-access.ts, 2026-11-29)
+  const closed = useStore((s) => roomClosed(s.state, entityId, room));
+  if (closed) return <RoomClosed room={room} entityId={entityId} />;
   switch (room) {
     case 'accounting': return <AccountingPanel entityId={entityId} initialTab={tab} />;
     case 'clients': return <ClientsPanel entityId={entityId} initialTab={tab} />;

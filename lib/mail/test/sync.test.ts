@@ -74,7 +74,7 @@ const deps: MailDeps = {
     const answer = verdicts[input.subject] ?? {};
     return {
       kind: "verdict",
-      verdict: { is_task: true, reason: "A request.", title: input.subject, summary: "**Demande** du client.", priority: "high", due_date: "2026-11-07", mission_id: null, ...answer },
+      verdict: { is_task: true, reason: "Une demande.", reason_en: "A request.", title: input.subject, summary: "**Demande** du client.", priority: "high", due_date: "2026-11-07", mission_id: null, ...answer },
       usage: { input: 1000, output: 100, cached: 600 },
     };
   },
@@ -227,13 +227,13 @@ describe("what is not a new task", () => {
     arrive(["sidi"], { id: "n2", subject: "New ticket assignment", from: who("notifications@verify.bumex.mr") });
     arrive(["sidi"], { id: "n3", subject: "Réunion d'équipe", toRecipients: [who("equipe@bumex.mr")] });
     arrive(["sidi"], { id: "n4", subject: "Merci" });
-    verdicts.Merci = { is_task: false, reason: "A thank-you." };
+    verdicts.Merci = { is_task: false, reason: "Un remerciement.", reason_en: "A thank-you." };
 
     await syncMail({ deps });
     expect(await mail("n1")).toMatchObject({ status: "skipped", reason: "newsletter" });
     expect(await mail("n2")).toMatchObject({ status: "skipped", reason: "vanguard" });
     expect(await mail("n3")).toMatchObject({ status: "skipped", reason: "not_direct" });
-    expect(await mail("n4")).toMatchObject({ status: "skipped", reason: "not_a_task: A thank-you.", body_text: null });
+    expect(await mail("n4")).toMatchObject({ status: "skipped", reason: "not_a_task: Un remerciement.\nA thank-you.", body_text: null });
     expect(asked.map((a) => a.subject)).toEqual(["Merci"]);
     expect(await tickets()).toHaveLength(0);
 

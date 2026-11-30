@@ -4,6 +4,7 @@ import { canRoleAccessRoute, isManagerLikeRole } from "@/lib/auth/permissions";
 import { getCalendarEvents } from "@/lib/calendar/service";
 import { getContracts } from "@/lib/contracts/service";
 import { requireErpAccess } from "@/lib/erp/server";
+import { getCurrentLocale } from "@/lib/i18n/server";
 import { getRoadmapFilterData, getRoadmapProjects } from "@/lib/roadmap/service";
 import type { CalendarEventType } from "@/types/calendar";
 import type { MilestoneStatus } from "@/types/milestone";
@@ -28,8 +29,9 @@ export type CalendarItem = {
 export async function calendarAction(): Promise<CalendarItem[]> {
   const { auth } = await requireErpAccess();
   const role = auth.role;
+  const locale = await getCurrentLocale();
   const [events, contracts] = await Promise.all([
-    getCalendarEvents(role),
+    getCalendarEvents(role, {}, locale),
     canRoleAccessRoute(role, "contracts") ? getContracts(role).catch(() => []) : Promise.resolve([]),
   ]);
   // BUMEX One's placeholder dates (billing windows, renewal checkpoints) were stand-ins: the contracts' real renewal
@@ -77,14 +79,20 @@ export type RoadmapLane = {
   clientName: string | null;
   ownerName: string | null;
   completion: number;
+  // whether the person may add, change, complete and delete its milestones (app/(app)/roadmap/actions.ts: an
+  // administrator, or a manager who leads the mission)
+  canManage: boolean;
   milestones: { id: string; title: string; description: string | null; status: MilestoneStatus; dueDate: string; ownerId: string | null; ownerName: string | null; completedAt: string | null }[];
 };
 
+// canManage: the person manages milestones somewhere (an administrator, a manager); each lane says where
 export type RoadmapData = { lanes: RoadmapLane[]; owners: { id: string; name: string }[]; canManage: boolean; me: string; role: string };
 
 export async function roadmapAction(): Promise<RoadmapData> {
   const { auth } = await requireErpAccess();
   const [projects, filterData] = await Promise.all([getRoadmapProjects(), getRoadmapFilterData()]);
+  const admin = auth.role === "admin";
+  const manager = isManagerLikeRole(auth.role);
   return {
     lanes: projects.map((p) => ({
       id: p.id,
@@ -96,10 +104,11 @@ export async function roadmapAction(): Promise<RoadmapData> {
       clientName: p.client?.name ?? null,
       ownerName: p.owner?.full_name ?? null,
       completion: p.milestoneCompletion,
+      canManage: admin || (manager && p.owner_id === auth.profile.id),
       milestones: p.milestones.map((m) => ({ id: m.id, title: m.title, description: m.description, status: m.status, dueDate: m.due_date.slice(0, 10), ownerId: m.owner_id, ownerName: m.owner?.full_name ?? null, completedAt: m.completed_at })),
     })),
     owners: filterData.owners.map((o) => ({ id: o.id, name: o.full_name })),
-    canManage: auth.role === "admin" || isManagerLikeRole(auth.role),
+    canManage: admin || manager,
     me: auth.profile.id,
     role: auth.role,
   };

@@ -10,7 +10,7 @@ The **Journals** tab lists the entries of the chosen fiscal year, all journals t
 
 1. Open **Accounting › Journals**. The fiscal year is the one chosen in the title bar.
 2. Filter by **journal** and by **status** (*Drafts*, *Posted*, *Reversed*).
-3. Each row gives the journal and number, the date, the label, the **source** (the module that posted it), the amount, the status and the **integrity** (*Hash OK* or *Chain broken*).
+3. Each row gives the journal and number, the date, the label, the **source** (the module that posted it), the amount, the status and the **integrity** (*Chain intact* or *Chain broken*).
 4. Click a row: its lines show (account, description, dimension, debit, credit, currency and rate), with when and by whom it was posted and the start of its seal.
 
 **Edit the first draft** opens in Entry the first draft of the filtered list (filter *Drafts* and the journal to choose which one).

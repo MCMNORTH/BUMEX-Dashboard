@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
-import { planningCalendar, availability, assign, updateAssignment, removeAssignment, addDays, fmt, type Id, type Assignment } from '@bumex/domain';
+import { useMemo, useState, type KeyboardEvent } from 'react'; // [bumex-one] KeyboardEvent: the bars open from the keyboard
+import { planningCalendar, availability, assign, updateAssignment, removeAssignment, addDays, fmt, PARTNER_ROLES, type Id, type Assignment } from '@bumex/domain';
 import { useStore } from '../../store';
 import { Field, Chip, D, downloadXlsx } from '../common';
 import { Select } from '../Select';
 import { useSay } from '../../one/say';
+import { confirmAsk } from '../../one/ask'; // [bumex-one] removing an assignment asks first (2026-11-29)
+import { isPhone } from '../../one/screen'; // [bumex-one] a bar tapped on a phone scrolls to its card
 // [bumex-one] bilingual: every text follows the person's language, say('français', 'English') (vanguard/one/say.ts, 2026-11-21)
 
 // Napta-like planning: a week grid per person, one bar per assignment, conflicts in red; assignment form on the side.
@@ -14,7 +16,7 @@ function weekLabel(iso: string): string {
 }
 
 export function PlanningView({ entityId }: { entityId: Id }) {
-  const { state, apply, toast, setUi } = useStore();
+  const { state, apply, toast, openRoom } = useStore(); // [bumex-one] openRoom: « Voir » opens the mission's page
   const say = useSay();
   const [from, setFrom] = useState(addDays(state.today, -14));
   const [weeks, setWeeks] = useState(12);
@@ -25,7 +27,8 @@ export function PlanningView({ entityId }: { entityId: Id }) {
   const cal = useMemo(() => planningCalendar(state, entityId, from, weeks), [state, entityId, from, weeks]);
   const rows = cal.rows.filter((r) => (filter === 'all' || r.status === filter) && (!engagementFilter || r.assignments.some((a) => a.engagement.id === engagementFilter)));
   const entity = state.entities.find((e) => e.id === entityId)!;
-  const exportXlsx = () => downloadXlsx(`planning-${entity.code}-${from}.xlsx`, [{ name: 'Affectations', rows: [['Collaborateur', 'Mission', 'Client', 'Début', 'Fin', 'Charge', 'Rôle'], ...cal.rows.flatMap((r) => r.assignments.map((a) => [`${r.employee.firstName} ${r.employee.lastName}`, `${a.engagement.code} ${a.engagement.name}`, state.customers.find((c) => c.id === a.engagement.customerId)?.name ?? '', a.assignment.start, a.assignment.end, a.assignment.load, a.assignment.role ?? '']))] }, { name: 'Charge par semaine', rows: [['Collaborateur', ...cal.weeks.map(weekLabel)], ...cal.rows.map((r) => [`${r.employee.firstName} ${r.employee.lastName}`, ...r.weeks.map((w) => Math.round(w.load * 100))])] }], toast);
+  // [bumex-one] the workbook's sheets and headers in the person's language (2026-11-29: French only)
+  const exportXlsx = () => downloadXlsx(`planning-${entity.code}-${from}.xlsx`, [{ name: say('Affectations', 'Assignments'), rows: [[say('Collaborateur', 'Employee'), 'Mission', 'Client', say('Début', 'Start'), say('Fin', 'End'), say('Charge', 'Load'), say('Rôle', 'Role')], ...cal.rows.flatMap((r) => r.assignments.map((a) => [`${r.employee.firstName} ${r.employee.lastName}`, `${a.engagement.code} ${a.engagement.name}`, state.customers.find((c) => c.id === a.engagement.customerId)?.name ?? '', a.assignment.start, a.assignment.end, a.assignment.load, a.assignment.role ?? '']))] }, { name: say('Charge par semaine', 'Load per week'), rows: [[say('Collaborateur', 'Employee'), ...cal.weeks.map((w) => `${say('S', 'W')} ${weekLabel(w)}`)], ...cal.rows.map((r) => [`${r.employee.firstName} ${r.employee.lastName}`, ...r.weeks.map((w) => Math.round(w.load * 100))])] }], toast);
   const todayCol = cal.weeks.findIndex((w) => w <= state.today && addDays(w, 6) >= state.today);
   const cols = `220px repeat(${cal.weeks.length}, minmax(64px, 1fr))`;
   return (
@@ -50,7 +53,7 @@ export function PlanningView({ entityId }: { entityId: Id }) {
               <div className="head" style={{ borderLeft: 0 }}>{say('Collaborateur · charge actuelle', 'Employee · current load')}</div>
               {cal.weeks.map((w, i) => <div key={w} className={`head ${i === todayCol ? 'today' : ''}`}>{say('S', 'W')} {weekLabel(w)}</div>)}
               {rows.map((r) => (
-                <RowCells key={r.employee.id} row={r} todayCol={todayCol} onPick={(a) => { setSel(a); setNewFor(null); }} onNew={() => { setNewFor(r.employee.id); setSel(null); }} selected={sel?.id ?? null} />
+                <RowCells key={r.employee.id} row={r} todayCol={todayCol} onPick={(a) => { setSel(a); setNewFor(null); if (isPhone()) window.setTimeout(() => document.querySelector('.cols > .side')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); /* [bumex-one] */ }} onNew={() => { setNewFor(r.employee.id); setSel(null); }} selected={sel?.id ?? null} />
               ))}
               {rows.length === 0 && <div className="name" style={{ gridColumn: `1 / span ${cal.weeks.length + 1}` }}><span className="muted small">{say('Aucun collaborateur dans ce filtre', 'No employees match this filter')}</span></div>}
             </div>
@@ -65,7 +68,7 @@ export function PlanningView({ entityId }: { entityId: Id }) {
         <div className="card flush">
           <table>
             <thead><tr><th>{say('Missions en cours', 'Ongoing missions')}</th><th>Client</th><th>{say('Étape', 'Stage')}</th><th>{say('Échéance', 'Deadline')}</th><th className="num">Budget</th><th className="num">{say('Affectés', 'Assigned')}</th><th></th></tr></thead>
-            <tbody>{cal.engagements.map((e) => <tr key={e.engagement.id}><td><b>{e.engagement.name}</b><div className="small muted mono">{e.engagement.code}</div></td><td>{state.customers.find((c) => c.id === e.engagement.customerId)?.name}</td><td>{e.engagement.stage}/5</td><td><D iso={e.engagement.deadline} /></td><td className="num">{e.engagement.budgetHours} h</td><td className="num">{e.assigned ? <Chip kind="good">{e.assigned}</Chip> : <Chip kind="warn">0</Chip>}</td><td><button className="btn sm" onClick={() => setUi({ focusEngagementId: e.engagement.id })}>{say('Voir', 'View')}</button></td></tr>)}</tbody>
+            <tbody>{cal.engagements.map((e) => <tr key={e.engagement.id}><td><b>{e.engagement.name}</b><div className="small muted mono">{e.engagement.code}</div></td><td>{state.customers.find((c) => c.id === e.engagement.customerId)?.name}</td><td>{e.engagement.stage}/5</td><td><D iso={e.engagement.deadline} /></td><td className="num">{e.engagement.budgetHours} h</td><td className="num">{e.assigned ? <Chip kind="good">{e.assigned}</Chip> : <Chip kind="warn">0</Chip>}</td><td><button className="btn sm" onClick={() => openRoom('missions', `mission:${(e.engagement as { projectId?: string }).projectId ?? e.engagement.id}`)}>{say('Voir', 'View')}</button></td>{/* [bumex-one] the mission's page (2026-11-29: it set a focus nothing read) */}</tr>)}</tbody>
           </table>
         </div>
       </div>
@@ -78,6 +81,8 @@ export function PlanningView({ entityId }: { entityId: Id }) {
 
 function RowCells({ row, todayCol, onPick, onNew, selected }: { row: ReturnType<typeof planningCalendar>['rows'][number]; todayCol: number; onPick: (a: Assignment) => void; onNew: () => void; selected: Id | null }) {
   const say = useSay();
+  // [bumex-one] a bar is a button for the keyboard too: Tab reaches it, Enter or Space opens it (2026-11-29)
+  const key = (a: Assignment) => (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(a); } };
   return (
     <>
       <div className="name" style={{ borderLeft: 0 }}>
@@ -88,7 +93,8 @@ function RowCells({ row, todayCol, onPick, onNew, selected }: { row: ReturnType<
       {row.weeks.map((w, i) => (
         <div key={w.weekStart} className={`cell ${i === todayCol ? 'today' : ''}`}>
           {w.assignments.map((x, k) => (
-            <div key={x.assignment.id} className={`bar ${w.overlap ? 'conflict' : x.assignment.load >= 1 ? 'full' : 'light'} ${selected === x.assignment.id ? 'sel' : ''}`} style={{ top: 3 + k * 12, height: w.assignments.length > 1 ? 11 : 22, lineHeight: w.assignments.length > 1 ? '11px' : '22px', fontSize: w.assignments.length > 1 ? 9 : 11 }} title={`${x.engagement.code} · ${x.engagement.name} · ${x.assignment.start} → ${x.assignment.end} · ${Math.round(x.assignment.load * 100)} %`} onClick={() => onPick(x.assignment)}>
+            <div key={x.assignment.id} className={`bar ${w.overlap ? 'conflict' : x.assignment.load >= 1 ? 'full' : 'light'} ${selected === x.assignment.id ? 'sel' : ''}`} style={{ top: 3 + k * 12, height: w.assignments.length > 1 ? 11 : 22, lineHeight: w.assignments.length > 1 ? '11px' : '22px', fontSize: w.assignments.length > 1 ? 9 : 11 }} title={`${x.engagement.code} · ${x.engagement.name} · ${x.assignment.start} → ${x.assignment.end} · ${Math.round(x.assignment.load * 100)} %`} onClick={() => onPick(x.assignment)}
+              role="button" tabIndex={0} onKeyDown={key(x.assignment)} aria-label={`${row.employee.initials} · ${x.engagement.code} · ${x.engagement.name} · ${Math.round(x.assignment.load * 100)} %`} aria-pressed={selected === x.assignment.id}>{/* [bumex-one] */}
               {x.engagement.code}
             </div>
           ))}
@@ -114,6 +120,8 @@ function NewAssignment({ entityId, employeeId, from, onDone, apply }: { entityId
   const avail = useMemo(() => availability(state, entityId, start, end), [state, entityId, start, end]);
   const mine = avail.find((a) => a.employee.id === emp);
   const save = () => { if (apply((s) => assign(s, { entityId, engagementId: eng, employeeId: emp, start, end, load: (Number(load) || 100) / 100, role: role || undefined }), say('Affectation enregistrée', 'Assignment saved'))) onDone(); };
+  // [bumex-one] the form for who may assign (the engine refuses the others): the rest read the planning
+  if (![...PARTNER_ROLES, 'manager'].includes(state.session.role)) return <div className="card"><h2>{say('Affectations', 'Assignments')}</h2><div className="small muted">{say('Les associés, le RAF, l’administrateur et les managers affectent les collaborateurs aux missions ; le planning se lit ici.', 'Partners, the finance manager, the administrator and managers assign people to missions; the planning is read here.')}</div></div>;
   return (
     <div className="card">
       <h2>{say('Nouvelle affectation', 'New assignment')}</h2>
@@ -156,10 +164,12 @@ function EditAssignment({ a, onClose }: { a: Assignment; onClose: () => void }) 
       </div>
       <div className="actions" style={{ marginTop: 10 }}>
         <button className="btn" onClick={onClose}>{say('Fermer', 'Close')}</button>
-        <button className="btn danger" onClick={() => { if (apply((s) => removeAssignment(s, a.id), say('Affectation retirée', 'Assignment removed'))) onClose(); }}>{say('Retirer', 'Remove')}</button>
+        {/* [bumex-one] asks first: the assignment is deleted (2026-11-29) */}
+        <button className="btn danger" onClick={() => { void confirmAsk({ title: say(`Retirer l'affectation de ${emp?.initials ?? ''} à ${eng?.code ?? ''} ?`, `Remove ${emp?.initials ?? ''}'s assignment to ${eng?.code ?? ''}?`), message: say(`${a.start} → ${a.end} · ${Math.round(a.load * 100)} %. L'affectation est supprimée du planning.`, `${a.start} → ${a.end} · ${Math.round(a.load * 100)} %. The assignment is deleted from the planning.`), confirm: say('Retirer', 'Remove'), danger: true }).then((ok) => { if (ok && apply((s) => removeAssignment(s, a.id), say('Affectation retirée', 'Assignment removed'))) onClose(); }); }}>{say('Retirer', 'Remove')}</button>
         <button className="btn primary" onClick={() => { if (apply((s) => updateAssignment(s, a.id, { start, end, load: (Number(load) || 100) / 100, role: role || undefined }), say('Affectation modifiée', 'Assignment updated'))) onClose(); }}>{say('Enregistrer', 'Save')}</button>
       </div>
-      {eng && <div className="small muted" style={{ marginTop: 8 }}>Budget {eng.budgetHours} h · {say('réalisé', 'actual')} {eng.actualHours} h · {say('échéance', 'deadline')} {eng.deadline.startsWith('9999') ? '—' : eng.deadline}</div>}
+      {/* [bumex-one] the deadline as people read it (dd/mm/yyyy) */}
+      {eng && <div className="small muted" style={{ marginTop: 8 }}>Budget {eng.budgetHours} h · {say('réalisé', 'actual')} {eng.actualHours} h · {say('échéance', 'deadline')} {eng.deadline.startsWith('9999') ? '—' : eng.deadline.split('-').reverse().join('/')}</div>}
     </div>
   );
 }

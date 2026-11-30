@@ -13,7 +13,7 @@ Each person is given floors (one or more entities, or all of them) and, on each,
 
 - A module not open to you is **greyed out** in the navigation; hovering over it says *access not authorised*.
 - A floor not open to you is marked *not authorised* in the list of floors.
-- **Engagements** and **Tasks** are open on every floor you see.
+- **Missions** and **Tasks** are open on every floor you see.
 - **Overview**, **My day**, **My work**, **Time**, **Notifications**, **Settings** and **Documentation** are for everyone.
 - In **Human resources**, the **People** tab is open to whoever sees the floor; the other tabs need the module.
 - **Holding · consolidated** is kept for the partners, the finance and administration lead and the administrator who have that module.

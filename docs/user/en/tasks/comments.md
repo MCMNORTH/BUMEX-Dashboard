@@ -20,12 +20,12 @@ A comment has at least 3 characters. **Edit** and **Delete** show on yours; an e
 
 The tabs filter: **All**, **Comments**, **History**, **Work log**; **Newest** / **Oldest** changes the order.
 
-- The **history** writes each change: the status (with the reason for a move back), the assignee, the priority, the due date, the estimate, the labels, the title, the description, the engagement, the links and the sub-tasks. A line with no person reads *System*.
+- The **history** writes each change: the status (with the reason for a move back), the assignee, the priority, the due date, the estimate, the labels, the title, the description, the mission, the links and the sub-tasks. A line with no person reads *System*.
 - The **work log** lists the time logged on the ticket: hours, day and note.
 
 ## A ticket that came from an e-mail
 
-An e-mail forwarded to your linked mailbox (Settings › My account › E-mails → tickets) becomes a ticket on one of your engagements. Its page keeps the **source e-mail**: the sender, the date, the mailbox, the subject and the text, and **Open in Outlook** for the person whose mailbox it is. Attachments too large or not supported are listed. The history says *created the ticket from an e-mail*, and a reply by e-mail arrives as a comment *replied by e-mail*.
+An e-mail forwarded to your linked mailbox (Settings › My account › E-mails → tickets) becomes a ticket on one of your missions. Its page keeps the **source e-mail**: the sender, the date, the mailbox, the subject and the text, and **Open in Outlook** for the person whose mailbox it is. Attachments too large or not supported are listed. The history says *created the ticket from an e-mail*, and a reply by e-mail arrives as a comment *replied by e-mail*.
 
 ![A ticket's source e-mail](shot:tasks-email)
 

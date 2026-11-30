@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/config";
 import type { AppRole } from "@/types/auth";
 
 export type ReportType =
@@ -48,6 +49,8 @@ export type ReportBuilderFilters = {
   userId: string;
   projectId: string;
   clientId: string;
+  /** The browser's time zone: the report's days and its "generated" time are the person's. */
+  timeZone?: string;
 };
 
 export type ReportBuilderData = {
@@ -65,4 +68,9 @@ export type ReportContext = {
   clientId?: string;
   startDate: string;
   endDate: string;
+  /** The report's language (the person's), and their time zone. */
+  locale?: Locale;
+  timeZone?: string;
+  /** The person reported on, by name (the scope said "User <uuid>"). */
+  targetName?: string;
 };

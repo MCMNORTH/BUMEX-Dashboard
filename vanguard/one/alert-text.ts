@@ -17,7 +17,7 @@ export function alertText(a: Pick<Alert, 'code' | 'text' | 'count' | 'kind'>, sa
     case 'unmatched': return say(a.text, `${n} bank line${s(n)} to reconcile`);
     case 'drafts': return say(a.text, `${n} draft entr${n > 1 ? 'ies' : 'y'}`);
     case 'approvals': return say(a.text, `${n} supplier invoice${s(n)} to approve`);
-    case 'late': return say(a.text, `${n} late engagement${s(n)}`);
+    case 'late': return say(a.text, `${n} late mission${s(n)}`);
     case 'soft': return say(a.text, `${n} soft-closed period${s(n)} to lock`);
     case 'tasks': return say(a.text, `${n} overdue task${s(n)}`);
     case 'archive': return say(a.text, `${n} completed file${s(n)} to archive`);

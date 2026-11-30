@@ -4,9 +4,11 @@ import { archiveNoteAction, createNoteAction, togglePinnedNoteAction, updateNote
 import type { AppRole } from '@/types/auth';
 import type { CommentEntityType, CommentRecord } from '@/types/comment';
 import { canCreateNoteByRole, getAllowedNoteVisibilities, type InternalNoteEntityType, type InternalNoteRecord, type NoteVisibility } from '@/types/note';
+import { NOTE_BODY_MIN, NOTE_TITLE_MIN, noteIsComplete } from '@/lib/notes/rules';
 import { Chip, Field } from '../ui/common';
 import { Select } from '../ui/Select';
 import { confirmAsk } from './ask';
+import { when } from './moment';
 
 // The conversation that travels with a ticket, a mission, a client or a contract, as BUMEX One had it: comments
 // (mentions with @Full Name, which BUMEX One notifies; internal ones hidden from shareholders) and internal notes
@@ -16,7 +18,8 @@ export type Say = (fr: string, en: string) => string;
 export type Result = { error?: string };
 export type Run = (work: () => Promise<Result | void>, done?: string) => Promise<boolean>;
 
-export const when = (iso: string) => iso.slice(0, 16).replace('T', ' ');
+// a moment in the person's own time, not the database's UTC (one/moment.ts); the pages beside this one import it here
+export { when };
 
 const form = (fields: Record<string, string>) => {
   const data = new FormData();
@@ -135,11 +138,13 @@ export function Notes({ entityType, entityId, notes, role, me, busy, run, say }:
             <Field label={say('Titre', 'Title')} style={{ gridColumn: 'span 2' }}><input className="in" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></Field>
             <Field label={say('Visibilité', 'Visibility')}><Select className="in" value={draft.visibility} onChange={(e) => setDraft({ ...draft, visibility: e.target.value as NoteVisibility })}>{allowed.map((v) => <option key={v} value={v}>{say(...VISIBILITY[v])}</option>)}</Select></Field>
           </div>
-          <textarea className="in" style={{ height: 90, padding: 8 }} value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
+          <textarea className="in" style={{ height: 90, padding: 8 }} value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} aria-label={say('Texte de la note', 'Note text')} />
+          {/* the server's rule said beside the form (lib/notes/rules.ts): « Enregistrer » waits for it */}
+          <span className="small muted">{say(`Titre : ${NOTE_TITLE_MIN} caractères au moins · texte : ${NOTE_BODY_MIN} caractères au moins`, `Title: ${NOTE_TITLE_MIN} characters at least · text: ${NOTE_BODY_MIN} characters at least`)}</span>
           <div className="actions">
             <label className="small" style={{ marginRight: 'auto' }}><input type="checkbox" checked={draft.pinned} onChange={(e) => setDraft({ ...draft, pinned: e.target.checked })} /> {say('épinglée', 'pinned')}</label>
             <button className="btn sm" onClick={() => setDraft(null)}>{say('Annuler', 'Cancel')}</button>
-            <button className="btn sm primary" disabled={busy || !draft.title.trim() || !draft.body.trim()} onClick={save}>{say('Enregistrer', 'Save')}</button>
+            <button className="btn sm primary" disabled={busy || !noteIsComplete(draft.title, draft.body)} onClick={save}>{say('Enregistrer', 'Save')}</button>
           </div>
         </div>
       )}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { activityReportAction, activityReportOptionsAction, defaultReportRangeAction } from '@/lib/erp/vanguard/report-actions';
-import { frenchReportTypeLabels, reportTypeLabels } from '@/components/reports/report-type-selector';
+import { activityReportAction, activityReportOptionsAction } from '@/lib/erp/vanguard/report-actions';
+import { defaultRange, localToday, MISSION_REPORTS, PERSON_REPORTS, reportProblem, reportTitle } from '@/lib/reports/words';
 import type { ReportBuilderData, ReportDocument, ReportType } from '@/types/report';
 import { useStore } from '../store';
 import { Field } from '../ui/common';
@@ -16,7 +16,7 @@ import { POLICY } from './policies';
 type Options = ReportBuilderData & { me: string; canChoosePerson: boolean };
 
 export function ActivityReports() {
-  const { ui, toast } = useStore();
+  const { toast } = useStore();
   const say = useSay();
   // the templates, people, missions and clients offered, kept between visits (one/policies.ts)
   const offered = useCached<Options>(['report-options'], () => activityReportOptionsAction(), POLICY.reportOptions);
@@ -30,8 +30,15 @@ export function ActivityReports() {
   const [report, setReport] = useState<ReportDocument | null>(null);
   const [busy, setBusy] = useState(false);
   const [seeded, setSeeded] = useState(false);
-  const [rangeOf, setRangeOf] = useState<ReportType | ''>('');
-  const label = (t: ReportType) => (ui.lang === 'fr' ? frenchReportTypeLabels[t] : reportTypeLabels[t]);
+  const label = (t: ReportType) => reportTitle(t, say);
+  // each template has its own natural period (a day, a week, two weeks), put in the dates when the template changes (a
+  // date typed afterwards stays); on the person's own calendar, not the server's UTC (2026-11-30)
+  const pick = (next: ReportType) => {
+    setType(next);
+    const range = defaultRange(next, localToday());
+    setStart(range.startDate);
+    setEnd(range.endDate);
+  };
 
   // the form starts on the person, the first mission, client and template, once the choices are read
   if (options && !seeded) {
@@ -39,24 +46,22 @@ export function ActivityReports() {
     setUserId(options.me);
     setProjectId(options.projects[0]?.id ?? '');
     setClientId(options.clients[0]?.id ?? '');
-    if (options.allowedTypes[0]) setType(options.allowedTypes[0]);
-  }
-  // each template has its own natural period (a day, a week, a month), put in the dates when the template changes (a
-  // date typed afterwards stays: a later read of the same period does not put it back)
-  const range = useCached(type ? ['report-range', type] : null, () => defaultReportRangeAction(type as ReportType), POLICY.reportOptions);
-  if (type && range.data && rangeOf !== type) {
-    setRangeOf(type);
-    setStart(range.data.startDate);
-    setEnd(range.data.endDate);
+    if (options.allowedTypes[0]) pick(options.allowedTypes[0]);
   }
 
+  // [2026-11-30] a failed read says so, with « Réessayer » (the skeleton stayed for ever)
+  if (!options && offered.error && !offered.loading) return <div className="banner warn" role="alert">{say('Les modèles de rapport n’ont pas pu être lus.', 'The report templates could not be read.')} <button className="btn sm" onClick={() => void offered.refresh()}>{say('Réessayer', 'Try again')}</button></div>;
   if (!options) return <Loading><div className="card sk-card"><SkForm fields={4} cols={2} /></div></Loading>;
+  if (!options.allowedTypes.length) return <div className="banner info">{say('Aucun rapport d’activité n’est ouvert à votre accès.', 'No activity report is open to your access.')}</div>;
+  // what is missing before « Générer » (a mission, a client, dates in order), said under the form, the button off
+  const problem = reportProblem({ type, startDate: start, endDate: end, projectId, clientId }, say);
   // generated on the button only (the press asks for it now), so read each time and not kept
   const generate = async () => {
-    if (!type) return;
+    if (!type || problem) return;
     setBusy(true);
     try {
-      const result = await activityReportAction({ type, startDate: start, endDate: end, userId, projectId, clientId });
+      const timeZone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } })();
+      const result = await activityReportAction({ type, startDate: start, endDate: end, userId, projectId, clientId, timeZone });
       if ('error' in result) toast('error', result.error);
       else setReport(result);
     } catch {
@@ -69,16 +74,17 @@ export function ActivityReports() {
     if (!report) return;
     try { await navigator.clipboard.writeText(report.text); toast('ok', say('Rapport copié', 'Report copied')); } catch { toast('info', say('Copie impossible dans ce navigateur', 'Copy unavailable in this browser')); }
   };
-  const needsProject = type === 'project_progress' || type === 'project_status';
+  const needsProject = type !== '' && MISSION_REPORTS.includes(type);
+  const choosesPerson = options.canChoosePerson && type !== '' && PERSON_REPORTS.includes(type); // only the templates about one person
 
   return (
     <>
       <div className="card">
         <div className="grid4">
-          <Field label={say('Modèle', 'Template')} style={{ gridColumn: 'span 2' }}><Select className="in" value={type} onChange={(e) => { setType(e.target.value as ReportType); setReport(null); }}>{options.allowedTypes.map((t) => <option key={t} value={t}>{label(t)}</option>)}</Select></Field>
-          <Field label={say('Du', 'From')}><input className="in mono" type="date" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
-          <Field label={say('Au', 'To')}><input className="in mono" type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
-          {options.canChoosePerson && !needsProject && type !== 'client_relationship' && (
+          <Field label={say('Modèle', 'Template')} style={{ gridColumn: 'span 2' }}><Select className="in" value={type} onChange={(e) => { pick(e.target.value as ReportType); setReport(null); }}>{options.allowedTypes.map((t) => <option key={t} value={t}>{label(t)}</option>)}</Select></Field>
+          <Field label={say('Du', 'From')}><input className="in mono" type="date" value={start} max={end || undefined} onChange={(e) => setStart(e.target.value)} /></Field>
+          <Field label={say('Au', 'To')}><input className="in mono" type="date" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} /></Field>
+          {choosesPerson && (
             <Field label={say('Personne', 'Person')} style={{ gridColumn: 'span 2' }}><Select recent="people" className="in" value={userId} onChange={(e) => setUserId(e.target.value)}>{options.users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</Select></Field>
           )}
           {needsProject && (
@@ -89,8 +95,9 @@ export function ActivityReports() {
           )}
         </div>
         <div className="actions" style={{ marginTop: 10 }}>
+          {problem && <span className="small muted" role="status" style={{ marginRight: 'auto' }}>{problem}</span>}
           {report && <button className="btn sm" onClick={copy}>{say('Copier le texte', 'Copy the text')}</button>}
-          <button className="btn sm primary" disabled={busy || !type} onClick={generate}>{busy ? say('Génération…', 'Generating…') : say('Générer', 'Generate')}</button>
+          <button className="btn sm primary" disabled={busy || !!problem} onClick={generate}>{busy ? say('Génération…', 'Generating…') : say('Générer', 'Generate')}</button>
         </div>
       </div>
       {report && (

@@ -1,21 +1,10 @@
 import type { ReportType } from "@/types/report";
 import { ModernSelect } from "@/components/ui/modern-select";
+import { REPORT_TITLES } from "@/lib/reports/words";
 
-const labels: Record<ReportType, string> = {
-  daily_individual: "Daily individual report",
-  weekly_individual: "Weekly individual report",
-  weekly_team: "Weekly team report",
-  project_progress: "Project progress report",
-  project_status: "Project status report",
-  finance_summary: "Finance summary report",
-  team_workload: "Team workload report",
-  client_relationship: "Client relationship report",
-  shareholder_executive: "Shareholder executive report",
-  shareholder_monthly: "Monthly shareholder summary",
-  shareholder_portfolio: "Project portfolio report",
-  shareholder_finance: "Financial summary report",
-  shareholder_risk: "Roadmap and risks report",
-};
+// The templates' names, FR / EN, are the reports' own titles (lib/reports/words.ts): « mission », never "project".
+const labels = Object.fromEntries(Object.entries(REPORT_TITLES).map(([type, [, en]]) => [type, en])) as Record<ReportType, string>;
+const frenchLabels = Object.fromEntries(Object.entries(REPORT_TITLES).map(([type, [fr]]) => [type, fr])) as Record<ReportType, string>;
 
 export function ReportTypeSelector({
   allowedTypes,
@@ -42,22 +31,4 @@ export function ReportTypeSelector({
   );
 }
 
-export { labels as reportTypeLabels };
-
-const frenchLabels: Record<ReportType, string> = {
-  daily_individual: "Rapport individuel quotidien",
-  weekly_individual: "Rapport individuel hebdomadaire",
-  weekly_team: "Rapport d’équipe hebdomadaire",
-  project_progress: "Rapport de progression du projet",
-  project_status: "Rapport de statut du projet",
-  finance_summary: "Rapport de synthèse financière",
-  team_workload: "Rapport de charge de l’équipe",
-  client_relationship: "Rapport de relation client",
-  shareholder_executive: "Rapport exécutif actionnaires",
-  shareholder_monthly: "Synthèse mensuelle actionnaires",
-  shareholder_portfolio: "Rapport du portefeuille projets",
-  shareholder_finance: "Rapport de synthèse financière",
-  shareholder_risk: "Rapport roadmap et risques",
-};
-
-export { frenchLabels as frenchReportTypeLabels };
+export { labels as reportTypeLabels, frenchLabels as frenchReportTypeLabels };

@@ -13,11 +13,13 @@ import { confirmAsk } from './ask';
 import { Loading, SkTable } from './skeleton';
 import { invalidate, useCached } from './cache';
 import { POLICY } from './policies';
+import { useScreen } from './screen'; // [mobile] the chart is hidden on a phone (responsive.css): its controls too
 
 // The Missions room's "Jalons" tab: BUMEX One's Roadmap page (redrawn on 2026-10-28: the missions' names were cut).
 // Each mission as a lane over 3, 6 or 12 months, its full name beside it, with its milestones; then the milestones
 // themselves by mission, the next ones first (added, edited, completed, deleted by the people who lead the mission;
-// BUMEX One's milestone actions check it).
+// BUMEX One's milestone actions check it, and each lane says whether the person may: roadmapAction's canManage, so a
+// manager is offered only their own missions' milestones, 2026-11-29).
 
 export const MILESTONE_STATUS: Record<MilestoneStatus, [string, string, Tone]> = {
   planned: ['Prévu', 'Planned', 'todo'],
@@ -51,6 +53,7 @@ export function MilestonesView({ entityId }: { entityId: Id }) {
   const [show, setShow] = useState<'next' | 'all'>('next');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
+  const { phone } = useScreen();
 
   const floorProjects = useMemo(() => new Set(state.engagements.filter((e) => e.entityId === entityId).map((e) => (e as { projectId?: string }).projectId).filter(Boolean) as string[]), [state.engagements, entityId]);
   if (!data) return <Loading><SkTable rows={5} cols={5} /></Loading>;
@@ -91,8 +94,11 @@ export function MilestonesView({ entityId }: { entityId: Id }) {
     for (const [k, v] of Object.entries({ milestone_id: draft.id, project_id: draft.projectId, title: draft.title, description: draft.description, status: draft.status, due_date: draft.dueDate, owner_id: draft.ownerId })) form.set(k, v);
     if (await run(() => saveMilestoneAction(form), draft.id ? say('Jalon mis à jour', 'Milestone updated') : say('Jalon ajouté', 'Milestone added'))) setDraft(null);
   };
-  const blank = (projectId = lanes[0]?.id ?? ''): Draft => ({ id: '', projectId, title: '', description: '', status: 'planned', dueDate: today, ownerId: data.me });
-  const edit = (l: RoadmapLane, m: RoadmapLane['milestones'][number]) => data.canManage && setDraft({ id: m.id, projectId: l.id, title: m.title, description: m.description ?? '', status: m.status, dueDate: m.dueDate, ownerId: m.ownerId ?? '' });
+  // the missions whose milestones the person manages (an administrator: all; a manager: those they lead)
+  const manageable = lanes.filter((l) => l.canManage);
+  const choices = data.lanes.filter((l) => l.canManage && l.status !== 'cancelled');
+  const blank = (projectId = manageable[0]?.id ?? ''): Draft => ({ id: '', projectId, title: '', description: '', status: 'planned', dueDate: today, ownerId: data.me });
+  const edit = (l: RoadmapLane, m: RoadmapLane['milestones'][number]) => l.canManage && setDraft({ id: m.id, projectId: l.id, title: m.title, description: m.description ?? '', status: m.status, dueDate: m.dueDate, ownerId: m.ownerId ?? '' });
   const groups = lanes
     .map((l) => ({ l, items: l.milestones.filter((m) => show === 'all' || !settled(m.status)).sort((a, b) => a.dueDate.localeCompare(b.dueDate)) }))
     .filter((g) => g.items.length);
@@ -102,21 +108,21 @@ export function MilestonesView({ entityId }: { entityId: Id }) {
   return (
     <div className="rm">
       <div className="ms-toolbar">
-        <div className="rm-nav">
+        {!phone && <div className="rm-nav">
           <button className="btn sm" onClick={() => setFrom(shiftMonth(from, -Math.max(1, months / 3)))} aria-label={say('Plus tôt', 'Earlier')}>‹</button>
           <b className="rm-range">{monthName(from, 'short', true)} – {monthName(shiftMonth(to, -1), 'short', true)}</b>
           <button className="btn sm" onClick={() => setFrom(shiftMonth(from, Math.max(1, months / 3)))} aria-label={say('Plus tard', 'Later')}>›</button>
           <button className="btn sm" onClick={() => setFrom(shiftMonth(`${today.slice(0, 7)}-01`, -1))}>{say("Aujourd'hui", 'Today')}</button>
-        </div>
-        <div className="seg-mini" aria-label={say('Période', 'Period')}>
+        </div>}
+        {!phone && <div className="seg-mini" aria-label={say('Période', 'Period')}>
           {SPANS.map((n) => <button key={n} className={months === n ? 'on' : ''} onClick={() => setMonths(n)}>{n} {say('mois', 'months')}</button>)}
-        </div>
+        </div>}
         <div className="ms-toolbar-r">
           <Select className="in ms-filter" value={scope} onChange={(e) => setScope(e.target.value as 'floor' | 'all')} aria-label={say('Périmètre', 'Scope')}>
             <option value="floor">{say('Cet étage', 'This floor')}</option>
             <option value="all">{say('Tout le groupe', 'The whole group')}</option>
           </Select>
-          {data.canManage && lanes.length > 0 && <button className="btn sm primary" onClick={() => setDraft(blank())}><Icon name="plus" size={13} /> {say('Nouveau jalon', 'New milestone')}</button>}
+          {manageable.length > 0 && <button className="btn sm primary" onClick={() => setDraft(blank())}><Icon name="plus" size={13} /> {say('Nouveau jalon', 'New milestone')}</button>}
         </div>
       </div>
 
@@ -155,14 +161,14 @@ export function MilestonesView({ entityId }: { entityId: Id }) {
             <div className="rm-group-h">
               <button className="linkish" onClick={() => openRoom('missions', `mission:${l.id}`)}><b>{l.name}</b></button>
               <span className="small muted">{l.clientName ?? say('Interne', 'Internal')} · {doneCount}/{l.milestones.length} {say('atteints', 'reached')}</span>
-              {data.canManage && <button className="btn sm ghost rm-group-add" onClick={() => setDraft(blank(l.id))}><Icon name="plus" size={13} /> {say('Jalon', 'Milestone')}</button>}
+              {l.canManage && <button className="btn sm ghost rm-group-add" onClick={() => setDraft(blank(l.id))}><Icon name="plus" size={13} /> {say('Jalon', 'Milestone')}</button>}
             </div>
             {items.map((m) => {
               const s = MILESTONE_STATUS[m.status];
               const due = settled(m.status) ? null : dueIn(m.dueDate, today, say);
               return (
                 <div key={m.id} className={`rm-item ${m.status}`}>
-                  <button className={`rm-check ${m.status === 'completed' ? 'on' : ''}`} disabled={!data.canManage || busy || settled(m.status)} title={m.status === 'completed' ? say('Atteint', 'Reached') : say('Marquer comme atteint', 'Mark as reached')}
+                  <button className={`rm-check ${m.status === 'completed' ? 'on' : ''}`} disabled={!l.canManage || busy || settled(m.status)} title={m.status === 'completed' ? say('Atteint', 'Reached') : say('Marquer comme atteint', 'Mark as reached')}
                     onClick={() => run(() => changeMilestoneAction(m.id, l.id, 'complete'), say('Jalon atteint', 'Milestone reached'))} aria-label={say('Marquer comme atteint', 'Mark as reached')}>
                     <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" /></svg>
                   </button>
@@ -173,7 +179,7 @@ export function MilestonesView({ entityId }: { entityId: Id }) {
                   <span className="rm-item-due"><span className="mono">{dmy(m.dueDate)}</span>{due && <span className={`small ${due.late ? 'ms-late' : due.soon ? 'ms-soon' : 'muted'}`}>{due.text}</span>}</span>
                   <span className="rm-item-owner small">{m.ownerName ? <><Avatar name={m.ownerName} size={20} /> {m.ownerName}</> : <span className="muted">—</span>}</span>
                   <Lozenge tone={s[2]}>{say(s[0], s[1])}</Lozenge>
-                  {data.canManage && (
+                  {l.canManage && (
                     <span className="rm-item-acts">
                       <button className="btn sm ghost" onClick={() => edit(l, m)}>{say('Modifier', 'Edit')}</button>
                       <button className="btn sm ghost" disabled={busy} aria-label={say('Supprimer', 'Delete')} title={say('Supprimer', 'Delete')}
@@ -186,12 +192,12 @@ export function MilestonesView({ entityId }: { entityId: Id }) {
           </section>
         );
       })}
-      {!groups.length && <div className="ms-empty"><b>{show === 'next' ? say('Aucun jalon à venir.', 'No upcoming milestone.') : say('Aucun jalon.', 'No milestone.')}</b>{data.canManage && lanes.length > 0 && <button className="btn sm primary" onClick={() => setDraft(blank())}><Icon name="plus" size={13} /> {say('Nouveau jalon', 'New milestone')}</button>}</div>}
+      {!groups.length && <div className="ms-empty"><b>{show === 'next' ? say('Aucun jalon à venir.', 'No upcoming milestone.') : say('Aucun jalon.', 'No milestone.')}</b>{manageable.length > 0 && <button className="btn sm primary" onClick={() => setDraft(blank())}><Icon name="plus" size={13} /> {say('Nouveau jalon', 'New milestone')}</button>}</div>}
 
       {draft && (
         <Dialog title={draft.id ? say('Modifier le jalon', 'Edit the milestone') : say('Nouveau jalon', 'New milestone')} onClose={() => setDraft(null)} wide>
           <div className="ms-form">
-            <Field label={say('Mission', 'Mission')}><Select className="in" value={draft.projectId} disabled={Boolean(draft.id)} onChange={(e) => setDraft({ ...draft, projectId: e.target.value })}>{data.lanes.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select></Field>
+            <Field label={say('Mission', 'Mission')}><Select className="in" value={draft.projectId} disabled={Boolean(draft.id)} onChange={(e) => setDraft({ ...draft, projectId: e.target.value })}>{(draft.id ? data.lanes : choices).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select></Field>
             <Field label={say('Titre', 'Title')}><input className="in" autoFocus value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder={say('Remise du rapport', 'Report delivered')} /></Field>
             <div className="ms-form-grid">
               <Field label={say('Échéance', 'Due')}><input className="in mono" type="date" value={draft.dueDate} onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })} /></Field>
@@ -227,10 +233,14 @@ function Lane({ lane, at, from, to, today, monthStarts, onOpen, onEdit }: {
         {monthStarts.map((m) => <span key={m} className="rm-grid" style={{ left: `${at(m)}%` }} />)}
         {visible && <span className={`rm-bar ${tone}`} style={{ left: `${start}%`, width: `${Math.max(0.8, end - start)}%` }} title={`${lane.name} · ${lane.start ? dmy(lane.start) : '…'} → ${lane.end ? dmy(lane.end) : '…'}`} />}
         {today >= from && today < to && <span className="rm-today" style={{ left: `${at(today)}%` }} />}
-        {lane.milestones.filter((m) => m.dueDate >= from && m.dueDate < to).map((m) => (
-          <button key={m.id} className={`rm-dia ${m.status} ${!settled(m.status) && m.dueDate < today ? 'overdue' : ''}`} style={{ left: `${at(m.dueDate)}%` }}
-            title={`${m.title} · ${dmy(m.dueDate)} · ${say(MILESTONE_STATUS[m.status][0], MILESTONE_STATUS[m.status][1])}`} aria-label={`${m.title} · ${dmy(m.dueDate)}`} onClick={() => onEdit(m)} />
-        ))}
+        {lane.milestones.filter((m) => m.dueDate >= from && m.dueDate < to).map((m) => {
+          const cls = `rm-dia ${m.status} ${!settled(m.status) && m.dueDate < today ? 'overdue' : ''}`;
+          const title = `${m.title} · ${dmy(m.dueDate)} · ${say(MILESTONE_STATUS[m.status][0], MILESTONE_STATUS[m.status][1])}`;
+          // a diamond edits its milestone for whoever manages the mission's; for others it only says what it is
+          return lane.canManage
+            ? <button key={m.id} className={cls} style={{ left: `${at(m.dueDate)}%` }} title={title} aria-label={`${say('Modifier', 'Edit')} · ${m.title} · ${dmy(m.dueDate)}`} onClick={() => onEdit(m)} />
+            : <span key={m.id} className={`${cls} ro`} style={{ left: `${at(m.dueDate)}%` }} title={title} role="img" aria-label={title} />;
+        })}
       </div>
     </div>
   );

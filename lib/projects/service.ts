@@ -195,12 +195,20 @@ export async function createProject(values: ProjectFormValues, actorUserId: stri
   return created.id;
 }
 
-type PreviousProject = Pick<ProjectRecord, "name" | "description" | "project_kind" | "client_id" | "owner_id" | "status" | "start_date" | "end_date">;
+type PreviousProject = Pick<ProjectRecord, "name" | "description" | "project_kind" | "client_id" | "owner_id" | "status" | "start_date" | "end_date"> & {
+  owner_name?: string | null;
+};
 
 export async function updateProject(id: string, values: ProjectFormValues, actorUserId: string) {
   const payload = parseProjectPayload(values);
   const previousProject = await asPerson(async (tx) => {
-    const previous = await selectOne<PreviousProject>(tx, `select ${PROJECT_COLUMNS} from erp.engagement e where e.id = $1::uuid`, [id]);
+    // the lead's name beside their id: the mission's history says who took it over (vanguard/one/labels.ts)
+    const previous = await selectOne<PreviousProject>(
+      tx,
+      `select ${PROJECT_COLUMNS}, (select coalesce(nullif(trim(p.full_name), ''), p.email) from work.person p where p.id = e.owner_id) as owner_name
+         from erp.engagement e where e.id = $1::uuid`,
+      [id],
+    );
     const updated = await tx.run(
       `update erp.engagement
           set name = $1, description = $2, client_id = $3::uuid, owner_id = $4, status = (case when $5 = 'draft' then 'planned' else $5 end)::erp.engagement_status,
@@ -209,7 +217,10 @@ export async function updateProject(id: string, values: ProjectFormValues, actor
       [...payloadParams(payload), id],
     );
     if (!updated) throw new Error("You cannot edit this project.");
-    return previous;
+    const owner = previous && previous.owner_id !== payload.owner_id
+      ? await selectOne<{ name: string }>(tx, "select coalesce(nullif(trim(full_name), ''), email) as name from work.person where id = $1", [payload.owner_id])
+      : null;
+    return previous ? { ...previous, ownerName: owner?.name ?? null } : null;
   });
 
   const activityTasks: Promise<unknown>[] = [];
@@ -237,8 +248,9 @@ export async function updateProject(id: string, values: ProjectFormValues, actor
 
     for (const [field, from, to, action] of changes) {
       if (from !== to) {
+        const names = field === "owner_id" ? { from_name: previousProject.owner_name ?? null, to_name: previousProject.ownerName } : {};
         activityTasks.push(
-          logActivity({ userId: actorUserId, action, entityType: "project", entityId: id, metadata: { kind: "update", field, from, to } }),
+          logActivity({ userId: actorUserId, action, entityType: "project", entityId: id, metadata: { kind: "update", field, from, to, ...names } }),
         );
       }
     }

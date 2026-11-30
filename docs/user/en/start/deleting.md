@@ -6,9 +6,9 @@ Everything that matters goes through the same deletion window: you give a reason
 
 ## What is deleted this way
 
-A customer or supplier record, an employee, a fixed asset, an engagement, a loan, an account, a user, a task, an archive, an assignment, a **draft** invoice, a statement line imported by mistake, an empty fiscal year.
+A customer or supplier record, an employee, a fixed asset, a mission, a loan, an account, a user, a task, an archive, an assignment, a **draft** invoice, a statement line imported by mistake, an empty fiscal year.
 
-What is still in use is refused, with the reason: a customer with invoices or engagements is deactivated rather than deleted, for instance.
+What is still in use is refused, with the reason: a customer with invoices or missions is deactivated rather than deleted, for instance.
 
 ## Deleting
 
@@ -26,9 +26,11 @@ Requests arrive in **Settings › Deletion requests**, and in the overview's **A
 
 ![The deletion requests](shot:start-deleting-requests)
 
-1. Read the item, who asked and the reason.
+1. Read the request's date, the item (with its kind and entity), who asked and the reason.
 2. Add a **note** if needed.
-3. Click **Approve** (the deletion is made) or **Reject** (nothing is deleted).
+3. **Reject**: nothing is deleted. **Approve** asks for confirmation; **Approve and delete** makes the deletion.
+
+Processed requests (the latest 30) stay below, with the decision, who made it, the request's date and the note.
 
 > [!warn] Careful
 > - Nobody decides their own request.

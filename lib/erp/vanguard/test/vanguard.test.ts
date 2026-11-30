@@ -671,6 +671,11 @@ describe("the modules", () => {
     expect(state.payrollRuns.every((r) => r.lines.length === 0)).toBe(true);
     expect(state.auditLog.some((r) => r.table === "sales_invoice" || r.table === "employee")).toBe(false);
     expect(full.state.auditLog.some((r) => r.table === "sales_invoice")).toBe(true);
+    // a line takes its entry's or invoice's floor: the history's « Entité courante » keeps it there, not on every floor
+    const lines = full.state.auditLog.filter((r) => r.table === "journal_line" || r.table === "sales_invoice_line");
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.every((r) => !!r.entityId)).toBe(true);
+    expect(state.auditLog.some((r) => r.table === "sales_invoice_line")).toBe(false);
     // the accountant has the reports: every module but pay
     const accountant = (await load("aicha")).state;
     expect(accountant.salesInvoices.length).toBe(full.state.salesInvoices.length);
@@ -738,6 +743,9 @@ describe("the modules", () => {
     expect(archived.state.archives[0]).toMatchObject({ engagementId: engagement, status: "archived", boxCount: 2 });
     expect(archived.state.archives[0].reference).toMatch(/^ARC-\d{4}-0001$/);
     expect(archived.state.engagements.find((e) => e.id === engagement)!.archiveId).toBe(archived.state.archives[0].id);
+    // the day it was completed, kept by the database (0028): the billing tab's « Terminé le »
+    const today = (await db.query<{ d: string }>("select current_date::text as d")).rows[0].d;
+    expect(archived.state.engagements.find((e) => e.id === engagement)!.completedAt).toBe(today);
   });
 
   it("tasks are the tickets of the missions the person sees, by BUMEX One's rules", async () => {
@@ -807,11 +815,11 @@ describe("the modules", () => {
   it("the permissions page's choices are stored as the usual modules and the entities that differ", () => {
     const all = ["bumex_holding", "bumex_audit", "bumex_it"] as BumexEntityCode[];
     const std = resolveErpModules("accountant", null);
-    const base = { role: "accountant" as ErpRole, allEntities: false, consolidation: false, managesAccess: false, view3d: false };
+    const base = { role: "accountant" as ErpRole, allEntities: false, consolidation: false, managesAccess: false };
     expect(storedAccess({ ...base, parts: { bumex_audit: std, bumex_it: [...std].reverse() }, managesAccess: true }, all))
       .toEqual({ role: "accountant", entityCodes: ["bumex_audit", "bumex_it"], modules: null, entityModules: null, managesAccess: false, view3d: false, testFloor: false });
-    // the building in 3D is anyone's option, apart from their parts
-    expect(storedAccess({ ...base, parts: { bumex_audit: std }, view3d: true }, all)).toMatchObject({ modules: null, entityModules: null, view3d: true });
+    // the building in 3D retired (2026-11-28): a save never gives it, even asked by an old page
+    expect(storedAccess({ ...base, parts: { bumex_audit: std }, view3d: true } as Parameters<typeof storedAccess>[0], all)).toMatchObject({ modules: null, entityModules: null, view3d: false });
     expect(storedAccess({ ...base, parts: { bumex_audit: std, bumex_it: ["archives"] } }, all))
       .toMatchObject({ modules: null, entityModules: { bumex_it: ["archives"] } });
     // what most entities have becomes the usual modules
@@ -819,9 +827,9 @@ describe("the modules", () => {
       .toMatchObject({ entityCodes: null, modules: ["reports"], entityModules: { bumex_it: std } });
     // an administrator without the group's consolidation, who manages access
     const every = resolveErpModules("admin", null).filter((m) => m !== "consolidation");
-    expect(storedAccess({ role: "admin", allEntities: true, parts: {}, consolidation: false, managesAccess: true, view3d: false }, all))
+    expect(storedAccess({ role: "admin", allEntities: true, parts: {}, consolidation: false, managesAccess: true }, all))
       .toEqual({ role: "admin", entityCodes: null, modules: every, entityModules: null, managesAccess: true, view3d: false, testFloor: false });
-    expect(storedAccess({ role: "admin", allEntities: true, parts: {}, consolidation: true, managesAccess: false, view3d: false }, all)).toMatchObject({ modules: null });
+    expect(storedAccess({ role: "admin", allEntities: true, parts: {}, consolidation: true, managesAccess: false }, all)).toMatchObject({ modules: null });
     expect(storedAccess({ ...base, parts: {} }, all)).toBe("no_entity");
     expect(storedAccess({ ...base, parts: { bumex_audit: ["missions" as ErpModuleKey] } }, all)).toBe("invalid");
     expect(storedAccess({ ...base, parts: { bumex_audit: ["consolidation"] } }, all)).toBe("invalid");

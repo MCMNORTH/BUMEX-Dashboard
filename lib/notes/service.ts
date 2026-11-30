@@ -1,43 +1,28 @@
 import "server-only";
 
 import { logActivity } from "@/lib/activity/service";
+import type { Locale } from "@/lib/i18n/config";
+import { Refusal } from "@/lib/i18n/refusal";
+import { noteRefusals } from "@/lib/notes/rules";
 import { asPerson, select, selectOne } from "@/lib/work/db";
 import type { AppRole } from "@/types/auth";
 import {
   canCreateNoteByRole,
   canManageNote,
   getAllowedNoteVisibilities,
-  type InternalNoteActionState,
   type InternalNoteEntityType,
   type InternalNoteFormValues,
   type InternalNoteRecord,
 } from "@/types/note";
+
+// (a note's title and text, checked in the person's language: lib/notes/rules.ts)
+export { validateNoteValues } from "@/lib/notes/rules";
 
 // Notes: work.note (0008), seen by whoever may see their subject and their visibility (an archived note by nobody).
 const NOTE_COLUMNS = "n.id, n.subject_type as entity_type, n.subject_id as entity_id, n.author_id, n.title, n.body, n.visibility, n.pinned, n.created_at, n.updated_at, n.archived_at";
 
 function toActivityEntityType(entityType: InternalNoteEntityType) {
   return entityType;
-}
-
-export function validateNoteValues(title: string, body: string): InternalNoteActionState | null {
-  if (!title.trim()) {
-    return { error: "Note title is required." };
-  }
-
-  if (title.trim().length < 3) {
-    return { error: "Note title is too short." };
-  }
-
-  if (!body.trim()) {
-    return { error: "Note body is required." };
-  }
-
-  if (body.trim().length < 10) {
-    return { error: "Note body is too short." };
-  }
-
-  return null;
 }
 
 export async function getNotesForEntity(entityType: InternalNoteEntityType, entityId: string) {
@@ -65,19 +50,20 @@ async function getNoteById(noteId: string) {
   );
 }
 
-// A note changed by the person; the rules skip a note they may not change, which is said so.
+// A note changed by the person; the rules skip a note they may not change, which is said so (in their language: every
+// refusal here is a Refusal the actions show as it is; locale is the person's, from the action).
 async function writeNote(noteId: string, set: string, params: unknown[], refusal: string) {
   const written = await asPerson((tx) => tx.run(`update work.note set ${set} where id = $1::uuid`, [noteId, ...params]));
-  if (!written) throw new Error(refusal);
+  if (!written) throw new Refusal(refusal);
 }
 
-export async function createNote(values: InternalNoteFormValues, actor: { id: string; role: AppRole }) {
+export async function createNote(values: InternalNoteFormValues, actor: { id: string; role: AppRole }, locale: Locale = "en") {
   if (!canCreateNoteByRole(actor.role, values.entity_type)) {
-    throw new Error("You do not have permission to create notes on this entity.");
+    throw new Refusal(noteRefusals.cannotCreate(locale));
   }
 
   if (!getAllowedNoteVisibilities(actor.role).includes(values.visibility)) {
-    throw new Error("You do not have permission to use this visibility level.");
+    throw new Refusal(noteRefusals.visibility(locale));
   }
 
   const payload = {
@@ -114,26 +100,26 @@ export async function createNote(values: InternalNoteFormValues, actor: { id: st
   });
 }
 
-export async function updateNote(noteId: string, values: InternalNoteFormValues, actor: { id: string; role: AppRole }) {
+export async function updateNote(noteId: string, values: InternalNoteFormValues, actor: { id: string; role: AppRole }, locale: Locale = "en") {
   const existing = await getNoteById(noteId);
 
   if (!existing) {
-    throw new Error("Note not found.");
+    throw new Refusal(noteRefusals.notFound(locale));
   }
 
   if (existing.archived_at) {
-    throw new Error("Archived notes cannot be edited.");
+    throw new Refusal(noteRefusals.archivedEdit(locale));
   }
 
   if (!canManageNote(existing, actor.role, actor.id)) {
-    throw new Error("You do not have permission to update this note.");
+    throw new Refusal(noteRefusals.cannotUpdate(locale));
   }
 
   if (!getAllowedNoteVisibilities(actor.role).includes(values.visibility)) {
-    throw new Error("You do not have permission to use this visibility level.");
+    throw new Refusal(noteRefusals.visibility(locale));
   }
 
-  await writeNote(noteId, "title = $2, body = $3, visibility = $4, pinned = $5", [values.title.trim(), values.body.trim(), values.visibility, values.pinned], "Unable to update this note.");
+  await writeNote(noteId, "title = $2, body = $3, visibility = $4, pinned = $5", [values.title.trim(), values.body.trim(), values.visibility, values.pinned], noteRefusals.cannotUpdate(locale));
 
   await logActivity({
     userId: actor.id,
@@ -151,22 +137,22 @@ export async function updateNote(noteId: string, values: InternalNoteFormValues,
   });
 }
 
-export async function togglePinnedNote(noteId: string, pinned: boolean, actor: { id: string; role: AppRole }) {
+export async function togglePinnedNote(noteId: string, pinned: boolean, actor: { id: string; role: AppRole }, locale: Locale = "en") {
   const existing = await getNoteById(noteId);
 
   if (!existing) {
-    throw new Error("Note not found.");
+    throw new Refusal(noteRefusals.notFound(locale));
   }
 
   if (existing.archived_at) {
-    throw new Error("Archived notes cannot be pinned.");
+    throw new Refusal(noteRefusals.archivedPin(locale));
   }
 
   if (!canManageNote(existing, actor.role, actor.id)) {
-    throw new Error("You do not have permission to pin this note.");
+    throw new Refusal(noteRefusals.cannotPin(locale));
   }
 
-  await writeNote(noteId, "pinned = $2", [pinned], "Unable to pin this note.");
+  await writeNote(noteId, "pinned = $2", [pinned], noteRefusals.cannotPin(locale));
 
   await logActivity({
     userId: actor.id,
@@ -182,18 +168,18 @@ export async function togglePinnedNote(noteId: string, pinned: boolean, actor: {
   });
 }
 
-export async function archiveNote(noteId: string, actor: { id: string; role: AppRole }) {
+export async function archiveNote(noteId: string, actor: { id: string; role: AppRole }, locale: Locale = "en") {
   const existing = await getNoteById(noteId);
 
   if (!existing) {
-    throw new Error("Note not found.");
+    throw new Refusal(noteRefusals.notFound(locale));
   }
 
   if (!canManageNote(existing, actor.role, actor.id)) {
-    throw new Error("You do not have permission to archive this note.");
+    throw new Refusal(noteRefusals.cannotArchive(locale));
   }
 
-  await writeNote(noteId, "archived_at = now()", [], "Unable to archive this note.");
+  await writeNote(noteId, "archived_at = now()", [], noteRefusals.cannotArchive(locale));
 
   await logActivity({
     userId: actor.id,

@@ -5,6 +5,7 @@ import { usePermissions } from '@/hooks/use-permissions';
 import { myTimeAction, reviewTicketsAction, teamTimeAction, type MyTime, type RecentTicket, type ReviewTicket, type TeamTime } from '@/lib/erp/vanguard/time-actions';
 import { TicketPanel } from './Ticket';
 import { useBackLayer } from './back';
+import { rememberTab, useShowTab } from './room-tab';
 import { modalOpen, useModal } from './modal';
 import { floorCode } from '@/lib/erp/vanguard/floors';
 import { addDays } from '@/lib/timesheet/validation';
@@ -122,6 +123,9 @@ export function TimeRoom({ initialTab }: { initialTab?: string | null }) {
     setTab(asked?.view ?? 'mine');
     if (asked?.view === 'team') setTeamWeek({ week: asked.week, person: asked.person, n: teamWeek.n + 1 });
   }
+  // a tab picked is the room's (ui.tab: the address, Back, the header's "?"; one/room-tab.ts, 2026-11-30); the week shown stays
+  const pick = (next: TimeView) => { if (next === tab) return; setSeen(next); setTab(next); rememberTab(next); };
+  useShowTab('time', tab);
   // the administrator and managers review their people's weeks (BUMEX One's rule; the server checks it again)
   const { role } = usePermissions();
   // on the test floor (test mode, 0013), the person's test lines alone: no week to send, no review
@@ -131,11 +135,11 @@ export function TimeRoom({ initialTab }: { initialTab?: string | null }) {
     <>
       <div className="sheet-head">
         <h1>{say('Temps', 'Time')}</h1>
-        <Tabs tabs={[{ id: 'mine' as const, label: say('Ma feuille', 'My timesheet') }, ...(canReview ? [{ id: 'team' as const, label: role === 'admin' ? say("Toute l'entreprise", 'The whole company') : say('Mon équipe', 'My team') }, { id: 'calendar' as const, label: say('Calendrier', 'Calendar') }] : [])]} value={tab} onChange={setTab} />
+        <Tabs tabs={[{ id: 'mine' as const, label: say('Ma feuille', 'My timesheet') }, ...(canReview ? [{ id: 'team' as const, label: role === 'admin' ? say("Toute l'entreprise", 'The whole company') : say('Mon équipe', 'My team') }, { id: 'calendar' as const, label: say('Calendrier', 'Calendar') }] : [])]} value={tab} onChange={pick} />
         <PageRefresh />
       </div>
       <div className="sheet-body">
-        {tab === 'team' && canReview ? <TeamSheet key={`${teamWeek.week ?? ''}:${teamWeek.person ?? ''}:${teamWeek.n}`} initialWeek={teamWeek.week} initialPerson={teamWeek.person} /> : tab === 'calendar' && canReview ? <TeamCalendar onWeek={(w) => { setTeamWeek({ week: w, person: null, n: teamWeek.n + 1 }); setTab('team'); }} /> : <MySheet key={`${initialTab ?? ''}:${test}`} log={logOf(initialTab)} initialWeek={asked?.view === 'mine' ? asked.week : null} test={test} />}
+        {tab === 'team' && canReview ? <TeamSheet key={`${teamWeek.week ?? ''}:${teamWeek.person ?? ''}:${teamWeek.n}`} initialWeek={teamWeek.week} initialPerson={teamWeek.person} /> : tab === 'calendar' && canReview ? <TeamCalendar onWeek={(w) => { const weekTab = timeTab('team', w); setTeamWeek({ week: w, person: null, n: teamWeek.n + 1 }); setSeen(weekTab); setTab('team'); rememberTab(weekTab); }} /> : <MySheet key={`${initialTab ?? ''}:${test}`} log={logOf(initialTab)} initialWeek={asked?.view === 'mine' ? asked.week : null} test={test} />}
       </div>
     </>
   );

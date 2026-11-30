@@ -15,9 +15,9 @@
 
 ## Filtering and display (2)
 
-- **Search**: title, key, engagement or label.
+- **Search**: title, key, mission or label.
 - **Filter**: no estimate, due date (late, this week, no date), status, priority, type, labels; **Clear filters** removes them. The browser keeps the filters, not the search.
-- **All my missions** narrows to one engagement; **Group** arranges by priority or by engagement.
+- **All my missions** narrows to one mission; **Group** arranges by priority or by mission.
 - **Board** or **List**, at the top: the board (3) has one board per floor, with the columns of its [ticket board](doc:tasks/board); cards move the same way there.
 
 ![My work as a list](shot:day-mywork-list)
@@ -30,10 +30,10 @@ In the list, a click on a column header sorts it; **Recently done** unfolds your
 
 - **To sign off**: the tickets you reported that are in review; **Sign off** moves them to the completed stage.
 - **Mentions and comments**: the comments that mention you and those left on your tickets (e-mail replies included); a click opens the ticket and marks the line read, **×** marks it read without opening it, **Mark all read** clears them.
-- **On my missions**: for the engagements you lead, the tickets without an assignee, without an estimate, or late.
+- **On my missions**: for the missions you lead, the tickets without an assignee, without an estimate, or late.
 - **My sub-tasks**: the sub-tasks given to you; tick one when it is done.
 - **Reported by me**: the tickets you asked someone else for, still open.
-- **My missions**: the engagements you are part of, with their open tickets; **mine** narrows the list to your tickets on that engagement.
+- **My missions**: the missions you are part of, with their open tickets; **mine** narrows the list to your tickets on that mission.
 
 > [!tip] Good to know
 > A card moved shows in its new column at once; if the move is refused, it goes back with the reason.

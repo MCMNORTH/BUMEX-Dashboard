@@ -6,6 +6,8 @@
 // state, a receipt, a statement to reconcile, a supplier invoice to approve, a draft entry. Nothing here is real.
 
 import { seedWork } from "./work.mjs";
+import { seedRelations } from "./relations.mjs";
+import { seedAdmin } from "./admin.mjs";
 
 const ME = "mohamed.cheikh"; // an administrator: every module, every floor
 export const ADMIN_NAME = "El Havedh Mohamed Saleh"; // how the pictures show them
@@ -47,6 +49,10 @@ export async function seedOffice({ act, db, today = "2026-11-28" }) {
   // the administrator opens on this floor; the smoke's clients get names nobody owns
   // the pictures' administrator bears the name asked for (2026-11-28)
   await q("update work.person set full_name = $1 where email = 'mohamed.cheikh@bumex.mr'", [ADMIN_NAME]);
+  // the smoke's placeholder names read as people in the pictures (Settings › Permissions, the people lists: 2026-11-30)
+  await q("update work.person set full_name = 'Fatimetou Mint Brahim' where email = 'fatimetou.admin@bumex.mr'");
+  await q("update work.person set full_name = 'Aïcha Ould Ahmed' where email like 'nouvelle%'");
+  await q("update work.person set full_name = 'Sidi Mohamed Ould Abdallahi' where email = 'sidi.associe@bumex.mr'"); // the shareholder (Reports only)
   // the administrator and the shareholder open on this floor; the administrator also sees the test floor (0.9); Mariem
   // (a manager: she may ask for a deletion, not decide it) works here too, to ask for one the administrator decides (0.8)
   await q("update work.person set default_entity_code = $1 where email in ('mohamed.cheikh@bumex.mr', 'sidi.associe@bumex.mr')", [OFFICE.code]);
@@ -309,7 +315,7 @@ export async function seedOffice({ act, db, today = "2026-11-28" }) {
   // ---- accounting (part 10): EUR rates and more USD ones; a non-resident customer invoiced in USD and paid in part
   // into the USD account (something to revalue at the year end); an entry posted then reversed; 2027 created; January
   // to September locked, October soft-closed. Last: locking needs every posting of those months done. ----
-  for (const [day, from, rate] of [["2026-10-01", "USD", 39.6], ["2026-10-10", "USD", 39.5], ["2026-11-02", "USD", 39.7], ["2026-11-27", "EUR", 43.1], [today, "EUR", 43.05]]) {
+  for (const [day, from, rate] of [["2026-10-01", "USD", 39.6], ["2026-10-10", "USD", 39.5], ["2026-11-02", "USD", 39.7], ["2026-11-27", "EUR", 43.1], [today, "EUR", 43.05], ["2026-11-27", "MAD", 4.02]]) { // MAD: BUMEX Maroc converted on the holding (15.4)
     await change("setFxRate", { date: day, from, to: "MRU", rate, source: "BCM" });
   }
   await change("addCustomer", { entityId: E, name: "Sahel Energy Consulting Ltd", regime: "non_resident", country: "XX", defaultCurrency: "USD", paymentTermsDays: 30, email: "accounts@sahel-energy.example" });
@@ -338,12 +344,17 @@ export async function seedOffice({ act, db, today = "2026-11-28" }) {
 
   // ---- parts 1–3: the administrator's own tickets, hours and weeks (work.mjs) ----
   await seedWork({ q, act, ME, E, office: OFFICE, adminEmail: "mohamed.cheikh@bumex.mr" });
+  // ---- parts 4, 5 and 14: missions in every state, assignments, milestones, contracts, notes, documents, the rack ----
+  await seedRelations({ q, act, ME, E, office: OFFICE, change, adminEmail: "mohamed.cheikh@bumex.mr" });
+  // ---- parts 15 and 16: the finance archive, the holding, the mailbox, an invitation, the test floor ----
+  await seedAdmin({ q, act, ME, E, office: OFFICE, change, adminEmail: "mohamed.cheikh@bumex.mr" });
 
   // the pictures' administrator, with their own address (the People list shows the e-mail)
   // (the address is locked by a trigger: in this throwaway database, the superuser sets it with the triggers off)
   await q("begin");
   await q("set local session_replication_role = replica");
   await q("update work.person set email = 'el.havedh@bumex.mr' where email = 'mohamed.cheikh@bumex.mr'");
+  await q("update work.mail_connection set ms_email = 'el.havedh@bumex.mr' where ms_email = 'mohamed.cheikh@bumex.mr'"); // his linked mailbox (16.3)
   await q("commit");
 
   return { entityId: E, bankId: bank };

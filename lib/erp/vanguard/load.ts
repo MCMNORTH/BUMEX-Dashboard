@@ -74,20 +74,39 @@ async function records<T>(tx: ErpTransaction, sql: string, params: unknown[] = [
   return list;
 }
 
+// The audit log keeps the entity of a row that has one; an entity's own row is its floor's; a line (an entry's, an
+// invoice's), a statement line, a disposal or a reconciliation takes its parent's (2026-11-30, the documentation's batch 8: they showed on every floor,
+// the test floor's too). A parent the person cannot see (row-level security) or deleted since leaves it out.
+const parentOf = (table: string, key: string) => `(select p.entity_id from erp.${table} p where p.id = (a0.r ->> '${key}')::uuid)`;
+const PARENT_ENTITY = `case a0.table_name
+  when 'entity' then (a0.r ->> 'id')::uuid
+  when 'journal_line' then ${parentOf("journal_entry", "entry_id")}
+  when 'sales_invoice_line' then ${parentOf("sales_invoice", "invoice_id")}
+  when 'supplier_invoice_line' then ${parentOf("supplier_invoice", "invoice_id")}
+  when 'bank_transaction' then ${parentOf("bank_account", "bank_account_id")}
+  when 'asset_disposal' then ${parentOf("asset", "asset_id")}
+  when 'reconciliation_match' then (select b.entity_id from erp.bank_transaction t join erp.bank_account b on b.id = t.bank_account_id where t.id = (a0.r ->> 'bank_transaction_id')::uuid)
+end`;
+const CHILD_TABLES = ["entity", "journal_line", "sales_invoice_line", "supplier_invoice_line", "bank_transaction", "asset_disposal", "reconciliation_match"];
+// the rows of the log the person sees, from $2 on ($1: an administrator; $3: CHILD_TABLES): readAuditLog, and where its
+// 500 rows start (loadVanguardWork), the same rows
+const VISIBLE_AUDIT = `from (select a.*, coalesce(a.after_row, a.before_row) as r from erp.audit_log a where a.id > $2) a0
+        cross join lateral (select coalesce(a0.entity_id, ${PARENT_ENTITY}) as entity_id) e
+        where ((e.entity_id is null and a0.table_name <> all ($3) and $1) or erp.can_see_entity(e.entity_id))`;
+
 // the history of the entities the person sees (the audit log has no row-level security of its own), latest first;
 // rows of no entity (access grants, rates) for the access administrator only
 // after: only the rows since this one (a change's, loadVanguardWork), oldest first like the others
+// summary: the row's label, description, name or code; none, nothing (never its id: 2026-11-30)
 async function readAuditLog(tx: ErpTransaction, access: ErpAccess, names: Map<string, string>, after = 0): Promise<AuditRow[]> {
   return (
     await records<Omit<AuditRow, "summary"> & { label?: string }>(
       tx,
-      `select a.id::float8 as "logId", a.at, a.actor_id as "actorId", a.actor_role as role, a.table_name as "table", a.row_id as "rowId", a.entity_id as "entityId", a.action,
-              coalesce(a.after_row, a.before_row) ->> coalesce((select k from unnest(array['label', 'description', 'name', 'name_fr', 'code']) k
-                                                                 where coalesce(a.after_row, a.before_row) ? k limit 1), 'id') as label
-         from erp.audit_log a
-        where ((a.entity_id is null and $1) or erp.can_see_entity(a.entity_id)) and a.id > $2
-        order by a.id desc limit 500`,
-      [access.role === "admin", after],
+      `select a0.id::float8 as "logId", a0.at, a0.actor_id as "actorId", a0.actor_role as role, a0.table_name as "table", a0.row_id as "rowId", e.entity_id as "entityId", a0.action,
+              a0.r ->> coalesce((select k from unnest(array['label', 'description', 'name', 'name_fr', 'code']) k where a0.r ? k limit 1), '') as label
+         ${VISIBLE_AUDIT}
+        order by a0.id desc limit 500`,
+      [access.role === "admin", after, CHILD_TABLES],
     )
   )
     .reverse()
@@ -117,9 +136,8 @@ export async function loadVanguardWork(tx: ErpTransaction, access: ErpAccess, pe
   const auditLogAdded = visibleAuditLog(await readAuditLog(tx, access, names, since.audit), access, (entityId) => codeById.get(entityId));
   // where the history's 500 rows now start (readAuditLog): older rows leave it
   const [{ from }] = await tx.query<{ from: number | null }>(
-    `select min(id)::float8 as "from" from (select a.id from erp.audit_log a
-      where (a.entity_id is null and $1) or erp.can_see_entity(a.entity_id) order by a.id desc limit 500) w`,
-    [access.role === "admin"],
+    `select min(id)::float8 as "from" from (select a0.id ${VISIBLE_AUDIT} order by a0.id desc limit 500) w`,
+    [access.role === "admin", 0, CHILD_TABLES],
   );
   return { taskIds, tasks, engagements, auditLogAdded, auditFrom: from ?? 0 };
 }
@@ -276,6 +294,7 @@ export async function loadVanguardState(
     counters[c.key] = c.last;
   }
 
+  // who decided too, by their name, for Settings › Deletion requests (vanguard/one/deletions.ts; never an id, 2026-11-30)
   const deletionRequests = (
     await records<Omit<DeletionRequest, "requestedByName">>(
       tx,
@@ -283,7 +302,7 @@ export async function loadVanguardState(
               requested_at as "requestedAt", status, decided_by as "decidedBy", decided_at as "decidedAt", decision_note as "decisionNote"
          from erp.deletion_request order by requested_at`,
     )
-  ).map((r) => ({ ...r, requestedByName: names.get(r.requestedBy) ?? r.requestedBy }));
+  ).map((r) => ({ ...r, requestedByName: names.get(r.requestedBy) ?? r.requestedBy, decidedByName: (r.decidedBy && names.get(r.decidedBy)) || undefined }));
 
   // the history of the entities the person sees (the audit log has no row-level security of its own), latest first;
   // rows of no entity (access grants, rates) for the access administrator only

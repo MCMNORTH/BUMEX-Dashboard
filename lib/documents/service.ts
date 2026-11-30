@@ -23,6 +23,9 @@ import type {
   DocumentUploader,
 } from "@/types/document";
 import { documentFileProblem } from "@/lib/documents/file-rules";
+import { documentRelatedLabel } from "@/lib/documents/labels";
+import { defaultLocale, type Locale } from "@/lib/i18n/config";
+import { getCurrentLocale } from "@/lib/i18n/server";
 
 export { MAX_DOCUMENT_FILE_SIZE } from "@/lib/documents/file-rules";
 
@@ -102,52 +105,16 @@ type DocumentReadRow = DocumentRow & {
   transfer: DocumentTransferPreview | null;
 };
 
-function getDocumentRelatedLabel(
-  row: DocumentRow,
-  client: DocumentClientPreview | null,
-  project: DocumentProjectPreview | null,
-  contract: DocumentContractPreview | null,
-  ticket: DocumentTicketPreview | null,
-  invoice: DocumentInvoicePreview | null,
-  payment: DocumentPaymentPreview | null,
-  transfer: DocumentTransferPreview | null,
-) {
-  if (row.related_type === "archive") {
-    return "General company archive";
+// the person's language, for what a document is linked to (lib/documents/labels.ts); English outside a request
+async function requestLocale(): Promise<Locale> {
+  try {
+    return await getCurrentLocale();
+  } catch {
+    return defaultLocale;
   }
-
-  if (row.related_type === "client") {
-    return client?.name ?? "Client link";
-  }
-
-  if (row.related_type === "project") {
-    return project?.name ?? "Project link";
-  }
-
-  if (row.related_type === "contract") {
-    return contract?.title ?? "Contract link";
-  }
-
-  if (row.related_type === "invoice") {
-    return invoice?.invoice_number ?? "Invoice link";
-  }
-
-  if (row.related_type === "task") {
-    return ticket?.title ?? "Ticket link";
-  }
-
-  if (row.related_type === "payment") {
-    return payment?.reference?.trim() || (payment ? `Payment ${payment.currency} ${payment.amount}` : "Payment link");
-  }
-
-  if (row.related_type === "transfer") {
-    return transfer?.transfer_reference ?? "Transfer link";
-  }
-
-  return "General archive";
 }
 
-function mapDocument(row: DocumentReadRow, role: AppRole, activities: Map<string, ActivityLogRecord[]>): DocumentRecord {
+function mapDocument(row: DocumentReadRow, role: AppRole, activities: Map<string, ActivityLogRecord[]>, locale: Locale): DocumentRecord {
   const { uploadedBy, client, project, contract, ticket, invoice, payment, transfer, ...document } = row;
   return {
     ...document,
@@ -158,7 +125,7 @@ function mapDocument(row: DocumentReadRow, role: AppRole, activities: Map<string
     ticket,
     recentActivity: (activities.get(row.id) ?? []).slice(0, 8),
     categoryLabel: getCategoryLabel(row.document_type),
-    relatedLabel: getDocumentRelatedLabel(row, client, project, contract, ticket, invoice, payment, transfer),
+    relatedLabel: documentRelatedLabel(row.related_type, { client, project, contract, ticket, invoice, payment, transfer }, locale),
     viewMode: role === "shareholder" ? "summary" : "full",
   };
 }
@@ -209,9 +176,9 @@ export async function getDocuments(role: AppRole, filters: DocumentFilters = {})
   );
   const terms = filters.search ? searchTerms(filters.search) : [];
   const found = rows.filter((row) => matchesSearchTerms(terms, [row.title, row.description, row.file_name]));
-  const activities = await getSubjectsActivity("document", found.map((row) => row.id), 8);
+  const [activities, locale] = await Promise.all([getSubjectsActivity("document", found.map((row) => row.id), 8), requestLocale()]);
 
-  return filterMappedDocuments(found.map((row) => mapDocument(row, role, activities)), filters);
+  return filterMappedDocuments(found.map((row) => mapDocument(row, role, activities, locale)), filters);
 }
 
 export async function getDocumentById(id: string, role: AppRole) {
@@ -221,7 +188,7 @@ export async function getDocumentById(id: string, role: AppRole) {
     return null;
   }
 
-  return mapDocument(row, role, await getSubjectsActivity("document", [id], 8));
+  return mapDocument(row, role, await getSubjectsActivity("document", [id], 8), await requestLocale());
 }
 
 export async function getDocumentsFilterData(): Promise<DocumentFiltersData> {
@@ -407,6 +374,9 @@ export async function updateDocument(id: string, values: DocumentFormValues, act
   return id;
 }
 
+/** What deleteDocument says when nothing was deleted (app/(app)/documents/actions.ts says it in the person's language). */
+export const DOCUMENT_NOT_DELETED = "You cannot delete this document.";
+
 export async function setDocumentArchiveState(id: string, isArchived: boolean, actorUserId: string) {
   const updated = await asPerson((tx) => tx.run("update work.document set is_archived = $2 where id = $1::uuid", [id, isArchived]));
 
@@ -432,8 +402,10 @@ export async function deleteDocument(id: string, actorUserId: string) {
   // the row first (the rules decide), then its file
   const deleted = await asPerson((tx) => select<{ file_url: string }>(tx, "delete from work.document where id = $1::uuid returning file_url", [id]));
 
+  // nothing deleted: the rules refused it (row-level security deletes no row, without an error), or it was gone already;
+  // never a success (audit 2026-11-29, defect 51)
   if (!deleted.length) {
-    return;
+    throw new Error(DOCUMENT_NOT_DELETED);
   }
 
   const { error: removeError } = await storage.from("documents").remove([deleted[0].file_url]);

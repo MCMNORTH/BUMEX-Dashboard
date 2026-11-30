@@ -2,9 +2,12 @@
 
 import { redirect } from "next/navigation";
 
-import { requireRouteAccess } from "@/lib/auth/server";
+import { requireAuthenticatedUser, requireRouteAccess } from "@/lib/auth/server";
 import { getClientById } from "@/lib/clients/service";
+import { canEditContracts, contractRefusals, contractSaveFailure, validateContract } from "@/lib/contracts/rules";
 import { archiveContract, createContract, getContractById, updateContract } from "@/lib/contracts/service";
+import { Refusal } from "@/lib/i18n/refusal";
+import { getCurrentLocale } from "@/lib/i18n/server";
 import { getProjectById } from "@/lib/projects/service";
 import type { AppRole } from "@/types/auth";
 import type { ContractFormValues, ContractStatus, ContractType } from "@/types/contract";
@@ -38,25 +41,7 @@ function parseContractFormData(formData: FormData): ContractFormValues {
   };
 }
 
-function validate(values: ContractFormValues) {
-  if (!values.title || !values.client_id || !values.status || !values.contract_type || !values.currency) {
-    return "Title, client, status, contract type, and currency are required.";
-  }
-
-  if (values.amount && (Number.isNaN(Number(values.amount)) || Number(values.amount) < 0)) {
-    return "Amount must be a valid positive number.";
-  }
-
-  if (values.start_date && values.end_date && values.end_date < values.start_date) {
-    return "End date must be after start date.";
-  }
-
-  if (values.signed_date && values.start_date && values.signed_date > values.start_date) {
-    return "Signed date should not be after the start date.";
-  }
-
-  return null;
-}
+// (the form's checks, in the person's language: lib/contracts/rules.ts validateContract)
 
 async function canManageScope(
   role: AppRole,
@@ -102,7 +87,7 @@ export async function updateContractAction(
   const contractId = getString(formData, "contract_id");
 
   if (!contractId) {
-    return { error: "Missing contract identifier." };
+    return { error: contractRefusals.missingId(await getCurrentLocale()) };
   }
 
   const result = await saveContract(formData);
@@ -117,66 +102,69 @@ export async function saveContractAction(formData: FormData): Promise<ContractAc
   return saveContract(formData);
 }
 
+// Who writes contracts: the administrators and the managers (lib/contracts/rules.ts); which ones a manager may, the
+// database judges (work.contract's policy "manage": their clients' and their missions'), and its refusal is said in
+// the person's language like every other (a duplicate title too), never as "server unreachable" nor by a jump to My day.
 async function saveContract(formData: FormData): Promise<ContractActionState & { success?: boolean }> {
-  const auth = await requireRouteAccess("contracts");
+  const auth = await requireAuthenticatedUser();
+  const locale = await getCurrentLocale();
   const contractId = getString(formData, "contract_id");
 
-  if (auth.role === "shareholder" || auth.role === "supervisor") {
-    return { error: contractId ? "You do not have permission to edit contracts." : "You do not have permission to create contracts." };
+  if (!canEditContracts(auth.role)) {
+    return { error: contractId ? contractRefusals.cannotEdit(locale) : contractRefusals.cannotCreate(locale) };
   }
 
   const values = parseContractFormData(formData);
-  const validationError = validate(values);
+  const validationError = validateContract(values, locale);
 
   if (validationError) {
     return { error: validationError };
   }
 
-  if (!contractId) {
-    if (!(await canManageScope(auth.role, auth.profile.id, values.client_id, values.project_id || null))) {
-      return { error: "Managers and employees can only create contracts for assigned clients or managed projects." };
+  try {
+    if (!contractId) {
+      await createContract(values, auth.profile.id, locale);
+      return { success: true };
     }
 
-    await createContract(values, auth.profile.id);
-    return { success: true };
+    const existingContract = await getContractById(contractId, auth.role);
+
+    if (!existingContract) {
+      return { error: contractRefusals.notFound(locale) };
+    }
+
+    await updateContract(contractId, values, auth.profile.id, locale);
+  } catch (error) {
+    return { error: contractSaveFailure(error, locale, values.title) };
   }
 
-  const existingContract = await getContractById(contractId, auth.role);
-
-  if (!existingContract) {
-    return { error: "Contract not found." };
-  }
-
-  if (!(await canManageScope(
-    auth.role,
-    auth.profile.id,
-    values.client_id,
-    values.project_id || null,
-    existingContract.responsible_user_id,
-  ))) {
-    return { error: "Managers and employees can only update contracts for assigned clients or managed projects." };
-  }
-
-  await updateContract(contractId, values, auth.profile.id);
   return { success: true };
 }
 
 /** Archiving a contract from BUMEX Vanguard: the same rules as archiveContractAction, an answer instead of a redirect. */
 export async function shelveContractAction(contractId: string): Promise<ContractActionState & { success?: boolean }> {
-  const auth = await requireRouteAccess("contracts");
-  const refused = { error: "You do not have permission to archive this contract." };
+  const auth = await requireAuthenticatedUser();
+  const locale = await getCurrentLocale();
+  const refused = { error: contractRefusals.cannotArchive(locale) };
 
-  if (!contractId || auth.role === "shareholder" || auth.role === "supervisor") {
+  if (!contractId || !canEditContracts(auth.role)) {
     return refused;
   }
 
-  const contract = await getContractById(String(contractId), auth.role);
+  try {
+    const contract = await getContractById(String(contractId), auth.role);
 
-  if (!contract || !(await canManageScope(auth.role, auth.profile.id, contract.client_id, contract.project_id, contract.responsible_user_id))) {
-    return refused;
+    if (!contract) {
+      return { error: contractRefusals.notFound(locale) };
+    }
+
+    await archiveContract(contract.id, auth.profile.id, locale);
+  } catch (error) {
+    if (error instanceof Refusal) return { error: error.message };
+    console.error("[contracts]", error instanceof Error ? error.message : error);
+    return { error: contractRefusals.notArchived(locale) };
   }
 
-  await archiveContract(contract.id, auth.profile.id);
   return { success: true };
 }
 

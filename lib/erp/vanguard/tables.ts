@@ -318,6 +318,7 @@ export const moduleTables: TableSpec[] = [
         write: false,
       },
       { field: "archiveId", read: "(select r.id from erp.archive_record r where r.engagement_id = t.id and r.status <> 'destroyed' limit 1)", write: false },
+      date("completedAt", { write: false }), // the day it became « Terminée » (0028: the database keeps it)
       // beyond the engine's record: the mission's own id for the Missions room's screens (vanguard/one)
       { field: "projectId", read: "t.id::text", write: false },
       // and what its list shows (vanguard/one/MissionList.tsx, 2026-10-28): lead, priority, kind, progress, team

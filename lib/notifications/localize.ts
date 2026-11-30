@@ -34,10 +34,11 @@ const TITLES: Record<string, string> = {
 // a week's Monday as the French write it (2026-11-23 → 23/11/2026)
 const frDay = (text: string) => (/^\d{4}-\d{2}-\d{2}$/.test(text) ? text.split("-").reverse().join("/") : text);
 
-// stages and statuses as the services write them into a sentence ("in progress", "on hold")
+// stages and statuses as the services write them into a sentence ("in progress", "on hold"); a mission's as its form
+// names them (vanguard/one/Missions.tsx: 'draft' is « Planifiée », 'active' « En cours »)
 const STATES: Record<string, string> = {
   backlog: "Backlog", todo: "À faire", "to do": "À faire", "in progress": "En cours", review: "En revue", blocked: "Bloqué", done: "Terminé", archived: "Archivé",
-  draft: "Brouillon", active: "Active", "on hold": "En pause", completed: "Terminée", cancelled: "Annulée",
+  draft: "Planifiée", planned: "Planifiée", active: "En cours", "on hold": "En pause", completed: "Terminée", cancelled: "Annulée",
 };
 const state = (text: string) => STATES[text.trim().toLowerCase()] ?? text;
 
@@ -74,7 +75,10 @@ const BODIES: Rule[] = [
   [/^(.+), from (.+)\.$/, (m) => `${m[1]}, de ${m[2]}.`],
 ];
 
-const ENGLISH_STATES: Record<string, string> = { "in progress": "In progress", "on hold": "On hold", todo: "To do", review: "In review" };
+const ENGLISH_STATES: Record<string, string> = {
+  "in progress": "In progress", "on hold": "On hold", todo: "To do", review: "In review",
+  draft: "Planned", planned: "Planned", active: "Active", completed: "Completed", cancelled: "Cancelled",
+};
 
 /** A notification's title and text in the person's language. */
 export function localizeNotification(notification: { title: string; body: string }, locale: Locale): { title: string; body: string } {

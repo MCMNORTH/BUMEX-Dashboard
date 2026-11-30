@@ -1,10 +1,12 @@
 "use server";
 
+import type { Engagement } from "@/lib/erp/engine";
 import { requireErpAccess } from "@/lib/erp/server";
 import { loadVanguard, type VanguardResult } from "@/lib/erp/vanguard/run";
+import { moduleTables, readTable } from "@/lib/erp/vanguard/tables";
 import { getCurrentLocale } from "@/lib/i18n/server";
 import { validateProjectValues } from "@/lib/projects/form";
-import { addProjectMember, removeProjectMember } from "@/lib/projects/members";
+import { TeamRefusal, addProjectMember, removeProjectMember } from "@/lib/projects/members";
 import { createProject, setMissionTerms, updateProject } from "@/lib/projects/service";
 import { asPerson, select, selectOne } from "@/lib/work/db";
 import type { BumexEntityCode } from "@/types/entity";
@@ -39,15 +41,33 @@ export async function resolveMissionId(id: string): Promise<string | null> {
 }
 
 // Who may create and edit missions, by ERP role: partners, the finance lead and the administrator any mission of
-// the entities they see; managers the missions they lead (before and after the change).
+// the entities they see; managers the missions they lead (before and after the change). A refusal says which rule
+// stopped the person (2026-11-29: a manager who handed their mission to someone else was told only "your role").
 async function missionAccess(input: MissionInput) {
   const { auth, access } = await requireErpAccess();
   const fr = (await getCurrentLocale()) === "fr";
-  let allowed = ["admin", "partner", "raf"].includes(access.role);
-  if (!allowed && access.role === "manager" && input.owner_id === auth.profile.id) {
-    allowed = !input.project_id || (await missionDetailsAction(input.project_id))?.owner_id === auth.profile.id;
+  const say = (f: string, e: string) => (fr ? f : e);
+  let refusal: string | null = null;
+  if (["admin", "partner", "raf"].includes(access.role)) refusal = null;
+  else if (access.role !== "manager") {
+    refusal = say(
+      "Votre rôle ERP ne permet pas de créer ou modifier une mission : c’est le travail des associés, du RAF, de l’administrateur et des managers.",
+      "Your ERP role cannot create or edit missions: partners, the finance manager, the administrator and managers do.",
+    );
+  } else if (input.project_id && (await missionDetailsAction(input.project_id))?.owner_id !== auth.profile.id) {
+    refusal = say("En tant que manager, vous ne modifiez que les missions dont vous êtes le responsable.", "As a manager, you edit only the missions you lead.");
+  } else if (input.owner_id !== auth.profile.id) {
+    refusal = input.project_id
+      ? say(
+          "En tant que manager, vous ne pouvez pas confier votre mission à quelqu’un d’autre : gardez-vous comme responsable, ou demandez à un associé, au RAF ou à l’administrateur de changer le responsable.",
+          "As a manager, you cannot hand your mission to someone else: keep yourself as the lead, or ask a partner, the finance manager or the administrator to change the lead.",
+        )
+      : say(
+          "En tant que manager, vous créez les missions dont vous êtes le responsable : choisissez-vous comme responsable (un associé, le RAF ou l’administrateur pourra ensuite la confier à quelqu’un d’autre).",
+          "As a manager, you create the missions you lead: choose yourself as the lead (a partner, the finance manager or the administrator can hand it to someone else afterwards).",
+        );
   }
-  return { auth, access, fr, allowed };
+  return { auth, access, fr, refusal };
 }
 
 // on a floor, its kind of clients: a test mission takes the test floor's, a real one the real ones (0011)
@@ -109,11 +129,9 @@ export async function missionDetailsAction(projectId: string): Promise<Omit<Miss
 }
 
 export async function saveMissionAction(input: MissionInput): Promise<VanguardResult & { projectId?: string }> {
-  const { auth, access, fr, allowed } = await missionAccess(input);
+  const { auth, access, fr, refusal } = await missionAccess(input);
   const refuse = (error: string) => ({ ok: false as const, error });
-  if (!allowed) {
-    return refuse(fr ? "Votre rôle ERP ne permet pas de créer ou modifier cette mission." : "Your ERP role cannot create or edit this mission.");
-  }
+  if (refusal) return refuse(refusal);
   // the floor's entity, among those the person sees
   const entity = await asPerson((tx) =>
     selectOne<{ code: BumexEntityCode }>(tx, "select code from erp.entity where id = $1::uuid and erp.can_see_entity(id)", [input.entity_id]),
@@ -150,9 +168,36 @@ export async function saveMissionAction(input: MissionInput): Promise<VanguardRe
     for (const person of before) if (!after.has(person)) await removeProjectMember(id, person, auth.profile.id);
     await asPerson((tx) => setMissionTerms(tx, id, input.fee_type, hours));
   } catch (error) {
+    // the team's refusals say why (a shareholder, someone inactive: lib/projects/members.ts)
+    if (error instanceof TeamRefusal) return refuse(fr ? error.fr : error.en);
     console.error("[erp:missions] save", error instanceof Error ? error.message : error);
     return refuse(fr ? "La mission n'a pas pu être enregistrée." : "The mission could not be saved.");
   }
 
   return { ok: true, projectId, ...(await loadVanguard(auth.profile, access)) };
+}
+
+/** A cancelled mission as the Missions room lists it: the state's record of a mission (lib/erp/vanguard/tables.ts). */
+export type CancelledMission = Omit<Engagement, "status"> & { status: "cancelled" } & Record<string, unknown>;
+
+// The floor's cancelled missions. The state leaves them out (tables.ts: the books, the planning and the alerts know
+// only live missions); the Missions room lists them apart, under « Annulées », where they are reactivated (2026-11-29:
+// a cancelled mission was listed nowhere and could never come back).
+export async function cancelledMissionsAction(entityId: string): Promise<CancelledMission[]> {
+  await requireErpAccess();
+  const spec = moduleTables.find((s) => s.collection === "engagements")!;
+  const rows = await asPerson((tx) => readTable<CancelledMission>(tx, { ...spec, where: "t.status = 'cancelled' and erp.can_see_entity(t.entity_id)" }));
+  return rows.filter((m) => m.entityId === entityId);
+}
+
+// A cancelled mission back to « En cours », through the form's own save: the same rules, history and notifications.
+export async function reactivateMissionAction(projectId: string): Promise<VanguardResult & { projectId?: string }> {
+  const fr = (await getCurrentLocale()) === "fr";
+  const details = await missionDetailsAction(projectId);
+  const row = details?.project_id
+    ? await asPerson((tx) => selectOne<{ entity_id: string; status: string }>(tx, "select entity_id, status::text as status from erp.engagement where id = $1::uuid", [details.project_id]))
+    : null;
+  if (!details || !row) return { ok: false, error: fr ? "Cette mission n'existe plus ou ne vous est pas accessible." : "This mission no longer exists or is not open to you." };
+  if (row.status !== "cancelled") return { ok: false, error: fr ? "Cette mission n’est pas annulée." : "This mission is not cancelled." };
+  return saveMissionAction({ ...details, status: "active", entity_id: row.entity_id });
 }

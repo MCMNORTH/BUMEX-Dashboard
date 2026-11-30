@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react'; // [bumex-one] the tab: one/room-tab.ts useRoomTab (2026-11-30)
 import {
   createDraft, updateDraft, deleteDraft, postEntry, reverseEntry, checkPostable, verifyChain, journalEntries, generalLedger, trialBalance, setPeriodStatus, setFiscalYearClosed, createFiscalYear, addAccount, updateAccount, periodFor,
   CHART_TEMPLATES, CHART_COLUMNS, ACCOUNT_KIND_FR, applyChartTemplate, exportChartRows, validateChartImport, applyChartImport, accountBalance, findAccountByCode, chartView, JOURNAL_KINDS, addJournal, updateJournal, deleteJournal, journalUsage,
@@ -15,6 +15,7 @@ import { WideNote } from '../../one/WideNote'; // [mobile]
 import { useSay } from '../../one/say';
 import { englishMessage } from '../../one/engine-messages';
 import { PageRefresh } from '../../one/PageRefresh'; // [bumex-one] ↻ at the right of the header (2026-11-22)
+import { useRoomTab } from '../../one/room-tab'; // [bumex-one] an unknown tab opens the default one (one/tabs.ts, 2026-11-29); a tab picked is the room's, ui.tab (2026-11-30)
 // [bumex-one] bilingual: every text follows the person's language, say('français', 'English') (vanguard/one/say.ts, 2026-11-21)
 
 // the engine's labels are French (ACCOUNT_KIND_FR, JOURNAL_KINDS, CHART_TEMPLATES): their English, at render time only
@@ -23,6 +24,7 @@ const JOURNAL_KIND_EN: Record<JournalKind, string> = { sales: 'Sales', purchases
 const TEMPLATE_EN: Record<CoaTemplate, string> = { PCM: 'Mauritanian chart of accounts (ONEC)', CGNC: 'General accounting standards code (Morocco)', SYSCOHADA: 'Revised SYSCOHADA (OHADA zone)' };
 
 type Tab = 'entry' | 'journals' | 'gl' | 'tb' | 'closing' | 'coa' | 'setup' | 'integrity';
+const TABS: readonly Tab[] = ['entry', 'journals', 'gl', 'tb', 'closing', 'coa', 'setup', 'integrity']; // [bumex-one] the tabs a link may ask for (2026-11-29)
 
 // [bumex-one] dim: the customer, supplier or engagement the account requires; keep: a draft's other dimensions (tax code,
 // bank, asset, employee), carried through an edit unchanged (2026-11-28: editing a draft dropped them)
@@ -45,8 +47,7 @@ export function AccountingPanel({ entityId, initialTab }: { entityId: Id; initia
   const say = useSay();
   // [bumex-one] an entity whose chart is not set up yet has no journal to post in: it opens on its chart
   const ready = state.journals.some((j) => j.entityId === entityId);
-  const [tab, setTab] = useState<Tab>((initialTab as Tab) || (ready ? 'entry' : 'coa'));
-  useEffect(() => { if (initialTab) setTab(initialTab as Tab); }, [initialTab]);
+  const [tab, setTab] = useRoomTab<Tab>('accounting', initialTab, TABS, ready ? 'entry' : 'coa'); // [bumex-one] an unknown tab: the default one; a tab picked is the room's (ui.tab, 2026-11-30)
   const tabs = [
     { id: 'entry' as Tab, label: t('tab_entry') },
     { id: 'journals' as Tab, label: <>{t('tab_journals')} <Chip kind="dim">{state.entries.filter((e) => e.entityId === entityId && e.status === 'draft').length} {t('draft').toLowerCase()}</Chip></> },
@@ -164,15 +165,16 @@ function EntryForm({ entityId, editing, onDone }: { entityId: Id; editing: Id | 
   };
   const post = () => {
     const input = buildInput();
+    let said = '';
     const ok = apply((s) => {
       let s1: State;
       let id: Id;
       if (editing) { s1 = updateDraft(s, editing, input); id = editing; } else { const [s2, e] = createDraft(s, input); s1 = s2; id = e.id; }
       const [s3, posted] = postEntry(s1, id);
       const jc = journals.find((j) => j.id === journalId)?.code;
-      toast('ok', say(`Comptabilisée · ${jc} ${posted.entryNo}`, `Posted · ${jc} ${posted.entryNo}`));
+      said = say(`Comptabilisée · ${jc} ${posted.entryNo}`, `Posted · ${jc} ${posted.entryNo}`);
       return s3;
-    });
+    }, () => said); // [bumex-one] said once the server accepts (store.ts, 2026-11-29)
     if (ok) resetForm();
   };
   const balanceLine = (i: number) => {
@@ -221,7 +223,7 @@ function EntryForm({ entityId, editing, onDone }: { entityId: Id; editing: Id | 
                     <tr key={i} onFocus={() => (focused.current = i)}>
                       <td className="mono">{i + 1}</td>
                       <td><Suggest className="in mono" recent="account-codes" options={accounts.map((a) => ({ value: a.code, label: `${a.code} ${a.nameFr}` }))} value={l.code} onChange={(e) => setLine(i, { code: e.target.value })} aria-label={say(`Compte ligne ${i + 1}`, `Account, line ${i + 1}`)} placeholder={say('code ou nom', 'code or name')} /></td>
-                      <td className="muted small">{a ? a.nameFr + (a.requiresCustomer ? say(' · client requis', ' · customer required') : a.requiresSupplier ? say(' · fournisseur requis', ' · supplier required') : a.requiresEngagement ? say(' · mission requise', ' · engagement required') : '') : l.code ? say('compte inconnu', 'unknown account') : ''}</td>
+                      <td className="muted small">{a ? a.nameFr + (a.requiresCustomer ? say(' · client requis', ' · customer required') : a.requiresSupplier ? say(' · fournisseur requis', ' · supplier required') : a.requiresEngagement ? say(' · mission requise', ' · mission required') : '') : l.code ? say('compte inconnu', 'unknown account') : ''}</td>
                       <td><input className="in" value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} aria-label={say(`Libellé ligne ${i + 1}`, `Description, line ${i + 1}`)} /></td>
                       <td>
                         {a?.requiresCustomer ? (
@@ -229,7 +231,7 @@ function EntryForm({ entityId, editing, onDone }: { entityId: Id; editing: Id | 
                         ) : a?.requiresSupplier ? (
                           <Select recent="suppliers" className="in" value={l.dim} onChange={(e) => setLine(i, { dim: e.target.value })} aria-label={say(`Fournisseur ligne ${i + 1}`, `Supplier, line ${i + 1}`)}><option value="">{say('— fournisseur —', '— supplier —')}</option>{suppliers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
                         ) : a?.requiresEngagement ? ( // [bumex-one] an account that requires an engagement (2026-11-28)
-                          <Select recent="engagements" className="in" value={l.dim} onChange={(e) => setLine(i, { dim: e.target.value })} aria-label={say(`Mission ligne ${i + 1}`, `Engagement, line ${i + 1}`)}><option value="">{say('— mission —', '— engagement —')}</option>{engagements.map((g) => <option key={g.id} value={g.id}>{g.code} · {g.name}</option>)}</Select>
+                          <Select recent="engagements" className="in" value={l.dim} onChange={(e) => setLine(i, { dim: e.target.value })} aria-label={say(`Mission ligne ${i + 1}`, `Mission, line ${i + 1}`)}><option value="">{say('— mission —', '— mission —')}</option>{engagements.map((g) => <option key={g.id} value={g.id}>{g.code} · {g.name}</option>)}</Select>
                         ) : (
                           <span className="muted small">—</span>
                         )}

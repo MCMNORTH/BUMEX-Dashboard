@@ -21,7 +21,7 @@ The search field in the title bar finds what you are looking for by its name, nu
 | Customer (accounting record) | name | Clients |
 | Invoice | number | Clients › Invoices |
 | Account | number or name (open floor) | Accounting › General ledger |
-| Engagement | name or code | Engagements |
+| Mission | name or code | Missions |
 | Archive | reference or label | Archives |
 | Ticket | title or key (e.g. `ADV-12`) | Tasks |
 | Client (relationship), contract, document, person | name or title | their page |

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react'; // [bumex-one] the tab: one/room-tab.ts useRoomTab (2026-11-30)
 import {
   createSupplierInvoice, approveSupplierInvoice, rejectSupplierInvoice, paySupplierInvoice, supplierPayables, addSupplier, updateSupplier, fxRate, mapped, approvalThresholds, nextThirdPartyCode, collectiveFor, accountBalance,
   fmt, r2, parseAmount, type Id, type Currency, type CounterpartyRegime, type SupplierInvoice,
@@ -12,17 +12,18 @@ import { Select } from '../Select';
 import { useSay, sayNow } from '../../one/say';
 import { englishMessage } from '../../one/engine-messages'; // [bumex-one]
 import { PageRefresh } from '../../one/PageRefresh'; // [bumex-one] ↻ at the right of the header (2026-11-22)
+import { useRoomTab } from '../../one/room-tab'; // [bumex-one] an unknown tab opens the default one (one/tabs.ts, 2026-11-29); a tab picked is the room's, ui.tab (2026-11-30)
 // [bumex-one] bilingual: every text follows the person's language, say('français', 'English') (vanguard/one/say.ts, 2026-11-21)
 
 type Say = ReturnType<typeof useSay>;
 type Tab = 'invoices' | 'new' | 'payments' | 'payables' | 'suppliers';
+const TABS: readonly Tab[] = ['invoices', 'new', 'payments', 'payables', 'suppliers']; // [bumex-one] the tabs a link may ask for (2026-11-29)
 const REGIMES: [CounterpartyRegime, string, string][] = [['standard', 'Standard', 'Standard'], ['gta', 'GTA · sous-traitant enregistré', 'GTA · registered subcontractor'], ['exempt', 'Exonéré', 'Exempt'], ['non_resident', 'Non-résident', 'Non-resident'], ['public', 'Organisme public', 'Public body']];
 
 export function SuppliersPanel({ entityId, initialTab }: { entityId: Id; initialTab?: string | null }) {
   const { state, t } = useStore();
   const say = useSay();
-  const [tab, setTab] = useState<Tab>((initialTab as Tab) || 'invoices');
-  useEffect(() => { if (initialTab) setTab(initialTab as Tab); }, [initialTab]);
+  const [tab, setTab] = useRoomTab<Tab>('suppliers', initialTab, TABS, 'invoices'); // [bumex-one] an unknown tab: the default one; a tab picked is the room's (ui.tab, 2026-11-30)
   const [payFor, setPayFor] = useState<Id | null>(null);
   const pending = state.supplierInvoices.filter((s) => s.entityId === entityId && s.status === 'pending_approval').length;
   const pay = supplierPayables(state, entityId);

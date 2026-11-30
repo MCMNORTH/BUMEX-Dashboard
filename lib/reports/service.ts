@@ -8,14 +8,7 @@ import {
   getClients,
 } from "@/lib/clients/service";
 import { getContractsDueForRenewal } from "@/lib/contracts/service";
-import {
-  getFinanceOverview,
-  getInvoices,
-  getOverdueFinanceItems,
-  getPayments,
-  getShareholderFinanceSummary,
-  getTransfers,
-} from "@/lib/finance/service";
+import type { Locale } from "@/lib/i18n/config";
 import { SHAREHOLDER_NOTES_ENTITY_ID } from "@/lib/notes/constants";
 import { getNotesForEntity } from "@/lib/notes/service";
 import { getProjects, getProjectById } from "@/lib/projects/service";
@@ -28,85 +21,27 @@ import {
   getTeamWorkload,
   getUserPerformance,
 } from "@/lib/team/service";
+import { formatDay, healthLabel, inPeriod, ReportRefusal, reportTitle, safeTimeZone, sayIn, textReport } from "@/lib/reports/words";
 import { getTickets } from "@/lib/tickets/service";
 import type { AppRole } from "@/types/auth";
-import type { ReportBuilderData, ReportContext, ReportDocument, ReportSection, ReportType } from "@/types/report";
+import type { ReportBuilderData, ReportContext, ReportDocument, ReportType } from "@/types/report";
 import type { TicketRecord } from "@/types/ticket";
-
-function startOfToday() {
-  const value = new Date();
-  value.setHours(0, 0, 0, 0);
-  return value;
-}
-
-function getDefaultDateRange(type: ReportType) {
-  const today = startOfToday();
-  const start = new Date(today);
-
-  if (type === "daily_individual") {
-    return {
-      startDate: today.toISOString().slice(0, 10),
-      endDate: today.toISOString().slice(0, 10),
-    };
-  }
-
-  if (
-    type === "weekly_individual"
-    || type === "weekly_team"
-    || type === "project_status"
-    || type === "finance_summary"
-    || type === "team_workload"
-    || type === "client_relationship"
-    || type === "shareholder_executive"
-    || type === "shareholder_monthly"
-    || type === "shareholder_portfolio"
-    || type === "shareholder_finance"
-    || type === "shareholder_risk"
-  ) {
-    start.setDate(today.getDate() - 6);
-  } else {
-    start.setDate(today.getDate() - 13);
-  }
-
-  return {
-    startDate: start.toISOString().slice(0, 10),
-    endDate: today.toISOString().slice(0, 10),
-  };
-}
+import { activityText, valueLabel } from "@/vanguard/one/labels";
 
 function getAllowedReportTypes(role: AppRole): ReportType[] {
-  if (role === "admin") {
+  // the finance templates read BUMEX One's frozen finance records: left out (the ERP has its own reports)
+  if (role === "admin" || role === "manager") {
     return [
       "daily_individual",
       "weekly_individual",
       "weekly_team",
       "project_progress",
       "project_status",
-      "finance_summary",
       "team_workload",
       "client_relationship",
       "shareholder_executive",
       "shareholder_monthly",
       "shareholder_portfolio",
-      "shareholder_finance",
-      "shareholder_risk",
-    ];
-  }
-
-  if (role === "manager") {
-    return [
-      "daily_individual",
-      "weekly_individual",
-      "weekly_team",
-      "project_progress",
-      "project_status",
-      "finance_summary",
-      "team_workload",
-      "client_relationship",
-      "shareholder_executive",
-      "shareholder_monthly",
-      "shareholder_portfolio",
-      "shareholder_finance",
       "shareholder_risk",
     ];
   }
@@ -126,101 +61,81 @@ function getAllowedReportTypes(role: AppRole): ReportType[] {
     return ["daily_individual", "weekly_individual", "weekly_team", "team_workload"];
   }
 
-  return ["shareholder_executive", "shareholder_monthly", "shareholder_portfolio", "shareholder_finance", "shareholder_risk"];
+  return ["shareholder_executive", "shareholder_monthly", "shareholder_portfolio", "shareholder_risk"];
 }
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(value));
-}
+// A report's words in the person's language (2026-11-30, the documentation's findings): dates as they read them, in
+// their time zone, the codes as their labels, « mission » for a project.
+type Words = ReturnType<typeof wordsFor>;
 
-function inRange(dateValue: string | null | undefined, startDate: string, endDate: string) {
-  if (!dateValue) {
-    return false;
-  }
-
-  const value = new Date(dateValue).getTime();
-  const start = new Date(startDate).getTime();
-  const end = new Date(endDate).getTime() + 86399999;
-  return value >= start && value <= end;
+function wordsFor(context: ReportContext) {
+  const locale: Locale = context.locale ?? "fr";
+  const timeZone = safeTimeZone(context.timeZone);
+  const say = sayIn(locale);
+  const day = (value: string | null | undefined) => formatDay(value, locale, timeZone);
+  /** "3 tickets terminés" / "3 tickets completed": French is singular up to 1, English at 1 only. */
+  const count = (n: number, fr: [string, string], en: [string, string]) => `${n} ${locale === "fr" ? fr[n <= 1 ? 0 : 1] : en[n === 1 ? 0 : 1]}`;
+  return {
+    locale,
+    timeZone,
+    say,
+    day,
+    count,
+    /** A count in a French sentence: « 1 ticket terminé », « 3 tickets terminés ». */
+    fr: (n: number, one: string, many: string) => `${n} ${n <= 1 ? one : many}`,
+    /** A count in an English sentence: "1 ticket completed", "3 tickets completed". */
+    en: (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`,
+    within: (value: string | null | undefined) => inPeriod(value, context.startDate, context.endDate, timeZone),
+    period: say(`Du ${day(context.startDate)} au ${day(context.endDate)}`, `${day(context.startDate)} to ${day(context.endDate)}`),
+    noMission: say("Sans mission", "No mission"),
+    due: (value: string | null | undefined) => (value ? say(`échéance ${day(value)}`, `due ${day(value)}`) : say("sans échéance", "no due date")),
+    unassigned: say("Non attribué", "Unassigned"),
+  };
 }
 
 function isOpen(ticket: TicketRecord) {
   return ticket.status !== "done" && ticket.status !== "archived";
 }
 
-function createTextReport(document: Omit<ReportDocument, "text">) {
-  const lines: string[] = [
-    document.title,
-    document.subtitle,
-    `Scope: ${document.scopeLabel}`,
-    `Generated: ${document.generatedAt}`,
-    "",
-    document.summary,
-    "",
-  ];
-
-  for (const section of document.sections) {
-    lines.push(section.title);
-    if (section.items.length) {
-      lines.push(...section.items.map((item) => `- ${item}`));
-    } else {
-      lines.push("- No notable items in this section.");
-    }
-    lines.push("");
-  }
-
-  return lines.join("\n").trim();
-}
-
-function buildReport(params: Omit<ReportDocument, "text">): ReportDocument {
+function buildReport(params: Omit<ReportDocument, "text">, w: Words): ReportDocument {
   return {
     ...params,
-    text: createTextReport(params),
+    text: textReport(params, w.locale, w.timeZone),
   };
 }
 
-function formatTicketLine(ticket: TicketRecord) {
-  const project = ticket.project?.name ?? "No project";
-  const due = ticket.due_date ? formatDate(ticket.due_date) : "No due date";
-  return `${ticket.title} / ${project} / ${ticket.priority} priority / due ${due}`;
+function priorityText(priority: string, w: Words) {
+  const label = valueLabel("priority", priority, w.say).toLowerCase();
+  return w.say(`priorité ${label}`, `${label} priority`);
 }
 
-function formatProjectLine(project: Awaited<ReturnType<typeof getProjects>>[number]) {
-  return `${project.name} / ${project.progress}% progress / ${project.health.replaceAll("_", " ")} / ${project.totalTasks} visible tickets`;
+function formatTicketLine(ticket: TicketRecord, w: Words) {
+  return `${ticket.title} / ${ticket.project?.name ?? w.noMission} / ${priorityText(ticket.priority, w)} / ${w.due(ticket.due_date)}`;
 }
 
-function buildNotesSection(type: ReportType) {
-  return {
-    key: "notes",
-    title: "Notes",
-    items: [
-      "Generated from existing tickets, projects, planning, and activity history using deterministic templates.",
-      type.startsWith("shareholder_")
-        ? "Future AI-assisted reporting can be layered here later, but is intentionally not enabled."
-        : "Future AI-assisted reporting is reserved as a later enhancement and is intentionally not enabled here.",
-    ],
-  } satisfies ReportSection;
+function formatPreviewLine(ticket: { title: string; project_name?: string | null; due_date: string | null }, w: Words) {
+  return `${ticket.title} / ${ticket.project_name ?? w.noMission} / ${w.due(ticket.due_date)}`;
 }
 
-function formatCurrency(value: number) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-  }).format(value);
+function formatProjectLine(project: Awaited<ReturnType<typeof getProjects>>[number], w: Words) {
+  const tickets = w.count(project.totalTasks, ["ticket visible", "tickets visibles"], ["visible ticket", "visible tickets"]);
+  return w.say(
+    `${project.name} / avancement ${project.progress} % / ${healthLabel(project.health, w.say)} / ${tickets}`,
+    `${project.name} / ${project.progress}% progress / ${healthLabel(project.health, w.say)} / ${tickets}`,
+  );
 }
 
-async function getShareholderReportData(context: ReportContext) {
-  const [projects, roadmapProjects, financeOverview, financeSummary, financeRisks, clients, renewalContracts, notes] = await Promise.all([
+function scopeOfPerson(context: ReportContext, w: Words) {
+  return context.targetName ?? w.say("La personne choisie", "The chosen person");
+}
+
+async function getShareholderReportData(w: Words) {
+  // BUMEX One's finance records are a frozen archive since the ERP keeps the books (2026-10-24): their figures are no
+  // longer shown as current here (the documentation's findings, 2026-11-30); the missions, the roadmap, the clients,
+  // the renewals and the notes are live
+  const [projects, roadmapProjects, clients, renewalContracts, notes] = await Promise.all([
     getProjects(),
     getRoadmapProjects(),
-    getFinanceOverview("shareholder"),
-    getShareholderFinanceSummary(),
-    getOverdueFinanceItems("shareholder"),
     getClients("shareholder"),
     getContractsDueForRenewal("shareholder"),
     getNotesForEntity("shareholder", SHAREHOLDER_NOTES_ENTITY_ID),
@@ -232,7 +147,7 @@ async function getShareholderReportData(context: ReportContext) {
     .flatMap((project) =>
       project.milestones
         .filter((milestone) => milestone.status !== "completed" && milestone.status !== "cancelled")
-        .map((milestone) => `${milestone.title} / ${project.name} / due ${formatDate(milestone.due_date)}`),
+        .map((milestone) => `${milestone.title} / ${project.name} / ${w.due(milestone.due_date)}`),
     )
     .slice(0, 8);
   const strategicClients = clients.filter((client) => client.status === "active" && client.activeProjectsCount >= 2);
@@ -241,19 +156,38 @@ async function getShareholderReportData(context: ReportContext) {
     .filter((note) => !note.archived_at)
     .slice(0, 5)
     .map((note) => `${note.title} / ${note.body}`);
+  const renewals = (limit: number) =>
+    renewalContracts.slice(0, limit).map((contract) => {
+      const days = contract.daysUntilRenewal;
+      const when = days === null || days === undefined
+        ? w.say("renouvellement non planifié", "renewal not scheduled")
+        : w.say(`renouvellement dans ${w.count(days, ["jour", "jours"], ["day", "days"])}`, `renewal in ${w.count(days, ["jour", "jours"], ["day", "days"])}`);
+      return `${contract.title} / ${contract.client?.name ?? w.say("Sans client", "No client")} / ${when}`;
+    });
 
   return {
     projects,
     activeProjects,
     atRiskProjects,
-    financeOverview,
-    financeSummary,
-    financeRisks,
     strategicClients,
     renewalContracts,
+    renewals,
     upcomingMilestones,
-    shareholderNotes,
-    scopeLabel: `${formatDate(context.startDate)} to ${formatDate(context.endDate)}`,
+    notesSection: {
+      key: "notes" as const,
+      title: w.say("Notes de direction visibles des actionnaires", "Management notes visible to shareholders"),
+      items: shareholderNotes.length ? shareholderNotes : [w.say("Aucune note de direction visible des actionnaires sur la période.", "No shareholder-visible management notes in the period.")],
+    },
+    financeSection: {
+      key: "blockers" as const,
+      title: w.say("Chiffres financiers", "Financial figures"),
+      items: [
+        w.say(
+          "Les chiffres financiers à jour sont dans Rapports › Pilotage et sur la vue Holding · consolidé : la comptabilité se tient dans l’ERP.",
+          "Current financial figures are in Reports › Management and on the Holding · consolidated view: the books are kept in the ERP.",
+        ),
+      ],
+    },
   };
 }
 
@@ -276,74 +210,98 @@ export async function getReportBuilderData(role: AppRole, currentUserId: string)
   };
 }
 
+function ticketSections(
+  w: Words,
+  lists: { completed: TicketRecord[]; ongoing: string[]; blockers: TicketRecord[]; upcoming: string[]; overdue: TicketRecord[] },
+) {
+  return [
+    { key: "completed_work" as const, title: w.say("Travail terminé", "Completed work"), items: lists.completed.map((ticket) => formatTicketLine(ticket, w)) },
+    { key: "ongoing_work" as const, title: w.say("Travail en cours", "Ongoing work"), items: lists.ongoing },
+    { key: "blockers" as const, title: w.say("Blocages", "Blockers"), items: lists.blockers.map((ticket) => formatTicketLine(ticket, w)) },
+    { key: "upcoming_priorities" as const, title: w.say("Priorités à venir", "Upcoming priorities"), items: lists.upcoming },
+    { key: "risks" as const, title: w.say("Risques", "Risks"), items: lists.overdue.map((ticket) => formatTicketLine(ticket, w)) },
+  ];
+}
+
 export async function generateDailyUserReport(context: ReportContext): Promise<ReportDocument> {
+  const w = wordsFor(context);
   const userId = context.targetUserId ?? context.currentUserId;
   const [performance, tickets] = await Promise.all([
     getUserPerformance(userId, context.role),
     getTickets(context.role, { assigneeId: userId }),
   ]);
 
-  const completedToday = tickets.filter((ticket) => ticket.status === "done" && inRange(ticket.updated_at, context.startDate, context.endDate));
-  const updatedToday = tickets.filter((ticket) => inRange(ticket.updated_at, context.startDate, context.endDate) && ticket.status !== "done");
+  const completedToday = tickets.filter((ticket) => ticket.status === "done" && w.within(ticket.updated_at));
+  const updatedToday = tickets.filter((ticket) => w.within(ticket.updated_at) && ticket.status !== "done");
   const blockers = tickets.filter((ticket) => ticket.status === "blocked");
   const overdue = tickets.filter((ticket) => ticket.due_date && isOpen(ticket) && ticket.due_date < context.endDate);
   const upcoming = performance?.upcomingDeadlines ?? [];
 
   return buildReport({
     type: "daily_individual",
-    title: "Daily individual report",
-    subtitle: `Delivery summary for ${formatDate(context.startDate)}`,
-    scopeLabel: `User ${userId}`,
+    title: reportTitle("daily_individual", w.say),
+    subtitle: w.say(`Travail du ${w.day(context.startDate)}`, `Delivery summary for ${w.day(context.startDate)}`),
+    scopeLabel: scopeOfPerson(context, w),
     generatedAt: new Date().toISOString(),
-    summary: `${completedToday.length} ticket(s) completed, ${updatedToday.length} active update(s), ${blockers.length} blocker(s), and ${upcoming.length} upcoming priority item(s).`,
-    sections: [
-      { key: "completed_work", title: "Completed work", items: completedToday.map(formatTicketLine) },
-      { key: "ongoing_work", title: "Ongoing work", items: updatedToday.slice(0, 8).map(formatTicketLine) },
-      { key: "blockers", title: "Blockers", items: blockers.slice(0, 6).map(formatTicketLine) },
-      { key: "upcoming_priorities", title: "Upcoming priorities", items: upcoming.slice(0, 6).map((ticket) => `${ticket.title} / ${ticket.project_name ?? "No project"} / due ${ticket.due_date ? formatDate(ticket.due_date) : "Not scheduled"}`) },
-      { key: "risks", title: "Risks", items: overdue.slice(0, 6).map(formatTicketLine) },
-      buildNotesSection("daily_individual"),
-    ],
-  });
+    summary: w.say(
+      `${w.fr(completedToday.length, "ticket terminé", "tickets terminés")}, ${w.fr(updatedToday.length, "mise à jour", "mises à jour")}, ${w.fr(blockers.length, "blocage", "blocages")} et ${w.fr(upcoming.length, "priorité à venir", "priorités à venir")}.`,
+      `${w.en(completedToday.length, "ticket completed", "tickets completed")}, ${w.en(updatedToday.length, "active update", "active updates")}, ${w.en(blockers.length, "blocker", "blockers")} and ${w.en(upcoming.length, "upcoming priority item", "upcoming priority items")}.`,
+    ),
+    sections: ticketSections(w, {
+      completed: completedToday,
+      ongoing: updatedToday.slice(0, 8).map((ticket) => formatTicketLine(ticket, w)),
+      blockers: blockers.slice(0, 6),
+      upcoming: upcoming.slice(0, 6).map((ticket) => formatPreviewLine(ticket, w)),
+      overdue: overdue.slice(0, 6),
+    }),
+  }, w);
 }
 
 export async function generateWeeklyUserReport(context: ReportContext): Promise<ReportDocument> {
+  const w = wordsFor(context);
   const userId = context.targetUserId ?? context.currentUserId;
   const [performance, tickets] = await Promise.all([
     getUserPerformance(userId, context.role),
     getTickets(context.role, { assigneeId: userId }),
   ]);
 
-  const completed = tickets.filter((ticket) => ticket.status === "done" && inRange(ticket.updated_at, context.startDate, context.endDate));
-  const ongoing = tickets.filter((ticket) => isOpen(ticket) && (!ticket.updated_at || inRange(ticket.updated_at, context.startDate, context.endDate)));
+  const completed = tickets.filter((ticket) => ticket.status === "done" && w.within(ticket.updated_at));
+  const ongoing = tickets.filter((ticket) => isOpen(ticket) && (!ticket.updated_at || w.within(ticket.updated_at)));
   const blockers = tickets.filter((ticket) => ticket.status === "blocked");
   const overdue = tickets.filter((ticket) => ticket.due_date && isOpen(ticket) && ticket.due_date < context.endDate);
+  const onTime = performance?.onTimeCompletionRate ?? 0;
+  const focus = performance?.currentFocus
+    ? performance.currentFocus.slice(0, 8).map((ticket) => `${ticket.title} / ${ticket.project_name ?? w.noMission} / ${valueLabel("ticket", ticket.status, w.say)}`)
+    : ongoing.slice(0, 8).map((ticket) => formatTicketLine(ticket, w));
 
   return buildReport({
     type: "weekly_individual",
-    title: "Weekly individual report",
-    subtitle: `${formatDate(context.startDate)} to ${formatDate(context.endDate)}`,
-    scopeLabel: `User ${userId}`,
+    title: reportTitle("weekly_individual", w.say),
+    subtitle: w.period,
+    scopeLabel: scopeOfPerson(context, w),
     generatedAt: new Date().toISOString(),
-    summary: `${completed.length} ticket(s) completed this period, ${performance?.onTimeCompletionRate ?? 0}% on-time completion, and ${blockers.length} visible blocker(s).`,
-    sections: [
-      { key: "completed_work", title: "Completed work", items: completed.map(formatTicketLine) },
-      { key: "ongoing_work", title: "Ongoing work", items: (performance?.currentFocus ?? ongoing.map((ticket) => ({ ...ticket, project_name: ticket.project?.name ?? null }))).slice(0, 8).map((ticket) => "project_name" in ticket ? `${ticket.title} / ${ticket.project_name ?? "No project"} / ${ticket.status}` : formatTicketLine(ticket)) },
-      { key: "blockers", title: "Blockers", items: blockers.slice(0, 6).map(formatTicketLine) },
-      { key: "upcoming_priorities", title: "Upcoming priorities", items: (performance?.upcomingDeadlines ?? []).slice(0, 6).map((ticket) => `${ticket.title} / ${ticket.project_name ?? "No project"} / due ${ticket.due_date ? formatDate(ticket.due_date) : "Not scheduled"}`) },
-      { key: "risks", title: "Risks", items: overdue.slice(0, 6).map(formatTicketLine) },
-      buildNotesSection("weekly_individual"),
-    ],
-  });
+    summary: w.say(
+      `${w.fr(completed.length, "ticket terminé", "tickets terminés")} sur la période, ${onTime} % terminés à temps et ${w.fr(blockers.length, "blocage visible", "blocages visibles")}.`,
+      `${w.en(completed.length, "ticket completed", "tickets completed")} this period, ${onTime}% on-time completion and ${w.en(blockers.length, "visible blocker", "visible blockers")}.`,
+    ),
+    sections: ticketSections(w, {
+      completed,
+      ongoing: focus,
+      blockers: blockers.slice(0, 6),
+      upcoming: (performance?.upcomingDeadlines ?? []).slice(0, 6).map((ticket) => formatPreviewLine(ticket, w)),
+      overdue: overdue.slice(0, 6),
+    }),
+  }, w);
 }
 
 export async function generateTeamReport(context: ReportContext): Promise<ReportDocument> {
+  const w = wordsFor(context);
   const [performance, tickets] = await Promise.all([
     getTeamPerformance(context.role, context.currentUserId),
     getTickets(context.role),
   ]);
 
-  const completed = tickets.filter((ticket) => ticket.status === "done" && inRange(ticket.updated_at, context.startDate, context.endDate));
+  const completed = tickets.filter((ticket) => ticket.status === "done" && w.within(ticket.updated_at));
   const blockers = tickets.filter((ticket) => ticket.status === "blocked");
   const overdue = tickets.filter((ticket) => ticket.due_date && isOpen(ticket) && ticket.due_date < context.endDate);
   const upcoming = tickets
@@ -353,27 +311,50 @@ export async function generateTeamReport(context: ReportContext): Promise<Report
 
   return buildReport({
     type: "weekly_team",
-    title: "Weekly team report",
-    subtitle: `${formatDate(context.startDate)} to ${formatDate(context.endDate)}`,
-    scopeLabel: "Visible team scope",
+    title: reportTitle("weekly_team", w.say),
+    subtitle: w.period,
+    scopeLabel: w.say("L’équipe visible", "Visible team scope"),
     generatedAt: new Date().toISOString(),
-    summary: `${performance.completedThisWeek} completed item(s), ${performance.onTimeCompletionRate}% on-time completion, ${performance.blockedTickets} blocker(s), and ${performance.activeWorkload} active work item(s).`,
+    summary: w.say(
+      `${w.fr(performance.completedThisWeek, "élément terminé", "éléments terminés")}, ${performance.onTimeCompletionRate} % terminés à temps, ${w.fr(performance.blockedTickets, "blocage", "blocages")} et ${w.fr(performance.activeWorkload, "élément en cours", "éléments en cours")}.`,
+      `${w.en(performance.completedThisWeek, "completed item", "completed items")}, ${performance.onTimeCompletionRate}% on-time completion, ${w.en(performance.blockedTickets, "blocker", "blockers")} and ${w.en(performance.activeWorkload, "active work item", "active work items")}.`,
+    ),
     sections: [
-      { key: "summary", title: "Summary", items: [`Average completion time: ${performance.averageCompletionDays} days`, `Overdue work items: ${performance.overdueTickets}`, `Completed this month: ${performance.completedThisMonth}`] },
-      { key: "completed_work", title: "Completed work", items: completed.slice(0, 10).map(formatTicketLine) },
-      { key: "ongoing_work", title: "Ongoing work", items: tickets.filter(isOpen).slice(0, 10).map(formatTicketLine) },
-      { key: "blockers", title: "Blockers", items: blockers.slice(0, 8).map(formatTicketLine) },
-      { key: "upcoming_priorities", title: "Upcoming priorities", items: upcoming.map(formatTicketLine) },
-      { key: "risks", title: "Risks", items: overdue.slice(0, 8).map(formatTicketLine) },
-      buildNotesSection("weekly_team"),
+      {
+        key: "summary",
+        title: w.say("Synthèse", "Summary"),
+        items: [
+          w.say(`Délai moyen de réalisation : ${performance.averageCompletionDays} j`, `Average completion time: ${performance.averageCompletionDays} days`),
+          w.say(`Éléments en retard : ${performance.overdueTickets}`, `Overdue work items: ${performance.overdueTickets}`),
+          w.say(`Terminés ce mois-ci : ${performance.completedThisMonth}`, `Completed this month: ${performance.completedThisMonth}`),
+        ],
+      },
+      ...ticketSections(w, {
+        completed: completed.slice(0, 10),
+        ongoing: tickets.filter(isOpen).slice(0, 10).map((ticket) => formatTicketLine(ticket, w)),
+        blockers: blockers.slice(0, 8),
+        upcoming: upcoming.map((ticket) => formatTicketLine(ticket, w)),
+        overdue: overdue.slice(0, 8),
+      }),
     ],
-  });
+  }, w);
+}
+
+function missionMissing(w: Words): never {
+  throw new ReportRefusal(w.say("Choisissez une mission.", "Choose a mission."));
+}
+
+function missionSummary(project: NonNullable<Awaited<ReturnType<typeof getProjectById>>>, w: Words) {
+  return [
+    formatProjectLine(project, w),
+    w.say(`Client : ${project.client?.name ?? "aucun"}`, `Client: ${project.client?.name ?? "none"}`),
+    w.say(`Responsable : ${project.owner?.full_name ?? w.unassigned}`, `Lead: ${project.owner?.full_name ?? w.unassigned}`),
+  ];
 }
 
 export async function generateProjectReport(context: ReportContext): Promise<ReportDocument> {
-  if (!context.projectId) {
-    throw new Error("Project identifier is required.");
-  }
+  const w = wordsFor(context);
+  if (!context.projectId) missionMissing(w);
 
   const [project, tickets] = await Promise.all([
     getProjectById(context.projectId),
@@ -381,37 +362,41 @@ export async function generateProjectReport(context: ReportContext): Promise<Rep
   ]);
 
   if (!project) {
-    throw new Error("Project not found.");
+    throw new ReportRefusal(w.say("Cette mission est introuvable.", "This mission could not be found."));
   }
 
-  const completed = tickets.filter((ticket) => ticket.status === "done" && inRange(ticket.updated_at, context.startDate, context.endDate));
+  const completed = tickets.filter((ticket) => ticket.status === "done" && w.within(ticket.updated_at));
   const ongoing = tickets.filter(isOpen);
   const blockers = tickets.filter((ticket) => ticket.status === "blocked");
   const overdue = tickets.filter((ticket) => ticket.due_date && isOpen(ticket) && ticket.due_date < context.endDate);
+  const health = healthLabel(project.health, w.say).toLowerCase();
 
   return buildReport({
     type: "project_progress",
-    title: "Project progress report",
-    subtitle: `${project.name} / ${formatDate(context.startDate)} to ${formatDate(context.endDate)}`,
+    title: reportTitle("project_progress", w.say),
+    subtitle: `${project.name} / ${w.period}`,
     scopeLabel: project.name,
     generatedAt: new Date().toISOString(),
-    summary: `${project.progress}% project progress, ${project.health.replaceAll("_", " ")} health, ${completed.length} completed ticket(s), and ${blockers.length} blocker(s) in scope.`,
+    summary: w.say(
+      `Mission avancée à ${project.progress} %, santé : ${health}, ${w.fr(completed.length, "ticket terminé", "tickets terminés")} et ${w.fr(blockers.length, "blocage", "blocages")}.`,
+      `${project.progress}% mission progress, ${health} health, ${w.en(completed.length, "completed ticket", "completed tickets")} and ${w.en(blockers.length, "blocker", "blockers")}.`,
+    ),
     sections: [
-      { key: "summary", title: "Summary", items: [formatProjectLine(project), `Client: ${project.client?.name ?? "No client"}`, `Owner: ${project.owner?.full_name ?? "Unassigned"}`] },
-      { key: "completed_work", title: "Completed work", items: completed.map(formatTicketLine) },
-      { key: "ongoing_work", title: "Ongoing work", items: ongoing.slice(0, 10).map(formatTicketLine) },
-      { key: "blockers", title: "Blockers", items: blockers.slice(0, 8).map(formatTicketLine) },
-      { key: "upcoming_priorities", title: "Upcoming priorities", items: project.upcomingDeadlines.slice(0, 8).map((ticket) => `${ticket.title} / due ${ticket.due_date ? formatDate(ticket.due_date) : "Not scheduled"}`) },
-      { key: "risks", title: "Risks", items: overdue.slice(0, 8).map(formatTicketLine) },
-      buildNotesSection("project_progress"),
+      { key: "summary", title: w.say("Synthèse", "Summary"), items: missionSummary(project, w) },
+      ...ticketSections(w, {
+        completed,
+        ongoing: ongoing.slice(0, 10).map((ticket) => formatTicketLine(ticket, w)),
+        blockers: blockers.slice(0, 8),
+        upcoming: project.upcomingDeadlines.slice(0, 8).map((ticket) => `${ticket.title} / ${w.due(ticket.due_date)}`),
+        overdue: overdue.slice(0, 8),
+      }),
     ],
-  });
+  }, w);
 }
 
 export async function generateProjectStatusReport(context: ReportContext): Promise<ReportDocument> {
-  if (!context.projectId) {
-    throw new Error("Project identifier is required.");
-  }
+  const w = wordsFor(context);
+  if (!context.projectId) missionMissing(w);
 
   const [project, tickets, roadmapProjects] = await Promise.all([
     getProjectById(context.projectId),
@@ -420,7 +405,7 @@ export async function generateProjectStatusReport(context: ReportContext): Promi
   ]);
 
   if (!project) {
-    throw new Error("Project not found.");
+    throw new ReportRefusal(w.say("Cette mission est introuvable.", "This mission could not be found."));
   }
 
   const projectRoadmap = roadmapProjects.find((item) => item.id === context.projectId);
@@ -430,90 +415,64 @@ export async function generateProjectStatusReport(context: ReportContext): Promi
   const milestones = (projectRoadmap?.milestones ?? [])
     .filter((milestone) => milestone.status !== "completed" && milestone.status !== "cancelled")
     .slice(0, 6)
-    .map((milestone) => `${milestone.title} / due ${formatDate(milestone.due_date)} / ${milestone.status.replaceAll("_", " ")}`);
-  const recentActivity = project.recentActivity.slice(0, 6).map((activity) => `${activity.action} / ${formatDate(activity.created_at)}`);
+    .map((milestone) => `${milestone.title} / ${w.due(milestone.due_date)} / ${valueLabel("milestone", milestone.status, w.say)}`);
+  const recentActivity = project.recentActivity.slice(0, 6).map((activity) => `${activityText(activity.action, w.say)} / ${w.day(activity.created_at)}`);
 
   return buildReport({
     type: "project_status",
-    title: "Project status report",
-    subtitle: `${project.name} / ${formatDate(context.startDate)} to ${formatDate(context.endDate)}`,
+    title: reportTitle("project_status", w.say),
+    subtitle: `${project.name} / ${w.period}`,
     scopeLabel: project.name,
     generatedAt: new Date().toISOString(),
-    summary: `${project.progress}% progress, ${openTickets.length} open ticket(s), ${completedTickets.length} completed ticket(s), and ${overdueTickets.length} overdue item(s) in the visible project scope.`,
+    summary: w.say(
+      `Avancement ${project.progress} %, ${w.fr(openTickets.length, "ticket ouvert", "tickets ouverts")}, ${w.fr(completedTickets.length, "ticket terminé", "tickets terminés")} et ${w.fr(overdueTickets.length, "élément en retard", "éléments en retard")} sur la mission.`,
+      `${project.progress}% progress, ${w.en(openTickets.length, "open ticket", "open tickets")}, ${w.en(completedTickets.length, "completed ticket", "completed tickets")} and ${w.en(overdueTickets.length, "overdue item", "overdue items")} on the mission.`,
+    ),
     sections: [
-      { key: "summary", title: "Project overview", items: [formatProjectLine(project), `Client: ${project.client?.name ?? "No client"}`, `Owner: ${project.owner?.full_name ?? "Unassigned"}`] },
-      { key: "ongoing_work", title: "Open tickets", items: openTickets.slice(0, 10).map(formatTicketLine) },
-      { key: "completed_work", title: "Completed tickets", items: completedTickets.slice(0, 10).map(formatTicketLine) },
-      { key: "risks", title: "Overdue tickets", items: overdueTickets.slice(0, 8).map(formatTicketLine) },
-      { key: "upcoming_priorities", title: "Upcoming milestones", items: milestones },
-      { key: "blockers", title: "Recent activity", items: recentActivity },
-      buildNotesSection("project_status"),
+      { key: "summary", title: w.say("Vue d’ensemble de la mission", "Mission overview"), items: missionSummary(project, w) },
+      { key: "ongoing_work", title: w.say("Tickets ouverts", "Open tickets"), items: openTickets.slice(0, 10).map((ticket) => formatTicketLine(ticket, w)) },
+      { key: "completed_work", title: w.say("Tickets terminés", "Completed tickets"), items: completedTickets.slice(0, 10).map((ticket) => formatTicketLine(ticket, w)) },
+      { key: "risks", title: w.say("Tickets en retard", "Overdue tickets"), items: overdueTickets.slice(0, 8).map((ticket) => formatTicketLine(ticket, w)) },
+      { key: "upcoming_priorities", title: w.say("Jalons à venir", "Upcoming milestones"), items: milestones },
+      { key: "blockers", title: w.say("Activité récente", "Recent activity"), items: recentActivity },
     ],
-  });
-}
-
-export async function generateFinanceSummaryReport(context: ReportContext): Promise<ReportDocument> {
-  const [overview, invoices, payments, transfers, risks] = await Promise.all([
-    getFinanceOverview(context.role),
-    getInvoices(context.role),
-    getPayments(context.role),
-    getTransfers(context.role),
-    getOverdueFinanceItems(context.role),
-  ]);
-
-  const overduePayments = payments.filter((payment) => payment.status === "late");
-  const expectedPayments = payments.filter((payment) => payment.status === "expected");
-  const receivedPayments = payments.filter((payment) => payment.status === "received" || payment.status === "reconciled");
-  const pendingTransfers = transfers.filter((transfer) => transfer.status === "planned" || transfer.status === "pending");
-
-  return buildReport({
-    type: "finance_summary",
-    title: "Finance summary report",
-    subtitle: `${formatDate(context.startDate)} to ${formatDate(context.endDate)}`,
-    scopeLabel: "Visible finance scope",
-    generatedAt: new Date().toISOString(),
-    summary: `${formatCurrency(overview.totalReceivedThisMonth)} received this month, ${formatCurrency(overview.totalExpectedThisMonth)} expected, ${formatCurrency(overview.totalOverdue)} overdue, and ${formatCurrency(overview.totalOutgoingThisMonth)} outgoing.`,
-    sections: [
-      { key: "summary", title: "Invoices summary", items: [`Pending invoices: ${overview.pendingInvoices}`, `Paid invoices: ${overview.paidInvoices}`, `Unpaid invoices: ${overview.unpaidInvoices}`] },
-      { key: "completed_work", title: "Payments received", items: receivedPayments.slice(0, 8).map((payment) => `${payment.client?.name ?? "Client"} / ${formatCurrency(payment.amount)} / ${payment.payment_date ? formatDate(payment.payment_date) : "Undated"}`) },
-      { key: "ongoing_work", title: "Expected payments", items: expectedPayments.slice(0, 8).map((payment) => `${payment.client?.name ?? "Client"} / ${formatCurrency(payment.amount)} / due ${payment.due_date ? formatDate(payment.due_date) : "Unscheduled"}`) },
-      { key: "risks", title: "Overdue payments", items: overduePayments.slice(0, 8).map((payment) => `${payment.client?.name ?? "Client"} / ${formatCurrency(payment.amount)} / due ${payment.due_date ? formatDate(payment.due_date) : "Unscheduled"}`) },
-      { key: "upcoming_priorities", title: "Outgoing transfers summary", items: pendingTransfers.slice(0, 8).map((transfer) => `${transfer.category.replaceAll("_", " ")} / ${formatCurrency(transfer.amount)} / ${transfer.transfer_date ? formatDate(transfer.transfer_date) : "Unscheduled"}`) },
-      { key: "blockers", title: "Finance risks", items: risks.slice(0, 8).map((risk) => `${risk.title} / ${risk.description}`) },
-      buildNotesSection("finance_summary"),
-    ],
-  });
+  }, w);
 }
 
 export async function generateTeamWorkloadReport(context: ReportContext): Promise<ReportDocument> {
+  const w = wordsFor(context);
   const [workload, performance, availableMembers, overloadedMembers] = await Promise.all([
     getTeamWorkload(context.role, context.currentUserId),
     getTeamPerformance(context.role, context.currentUserId),
     getAvailableTeamMembers(context.role, context.currentUserId),
     getOverloadedTeamMembers(context.role, context.currentUserId),
   ]);
+  const load = (n: number) => w.say(`charge ${n} %`, `${n}% utilization`);
 
   return buildReport({
     type: "team_workload",
-    title: "Team workload report",
-    subtitle: `${formatDate(context.startDate)} to ${formatDate(context.endDate)}`,
-    scopeLabel: "Visible team workload",
+    title: reportTitle("team_workload", w.say),
+    subtitle: w.period,
+    scopeLabel: w.say("La charge de l’équipe visible", "Visible team workload"),
     generatedAt: new Date().toISOString(),
-    summary: `${workload.length} visible team member(s), ${overloadedMembers.length} high-capacity signal(s), ${availableMembers.length} available capacity signal(s), and ${performance.blockedTickets} blocker(s) in the current scope.`,
+    summary: w.say(
+      `${w.fr(workload.length, "membre visible", "membres visibles")}, ${w.fr(overloadedMembers.length, "en surcharge", "en surcharge")}, ${w.fr(availableMembers.length, "disponible", "disponibles")} et ${w.fr(performance.blockedTickets, "blocage", "blocages")}.`,
+      `${w.en(workload.length, "visible team member", "visible team members")}, ${w.en(overloadedMembers.length, "overloaded", "overloaded")}, ${w.en(availableMembers.length, "available", "available")} and ${w.en(performance.blockedTickets, "blocker", "blockers")}.`,
+    ),
     sections: [
-      { key: "summary", title: "Workload overview", items: workload.slice(0, 10).map((member) => `${member.full_name} / ${member.active_work_items} active items / ${member.utilization_percentage}% utilization`) },
-      { key: "ongoing_work", title: "Overdue work", items: workload.filter((member) => member.overdue_items > 0).slice(0, 8).map((member) => `${member.full_name} / ${member.overdue_items} overdue item(s)`) },
-      { key: "upcoming_priorities", title: "Available capacity", items: availableMembers.slice(0, 8).map((member) => `${member.full_name} / ${member.utilization_percentage}% utilization / ${member.weekly_capacity_hours}h capacity`) },
-      { key: "blockers", title: "Blockers", items: performance.blockersSummary.slice(0, 8).map((item) => `${item.projectName} / ${item.count} blocker(s)`) },
-      { key: "risks", title: "Capacity risks", items: overloadedMembers.slice(0, 8).map((member) => `${member.full_name} / ${member.utilization_percentage}% utilization / ${member.overdue_items} overdue item(s)`) },
-      buildNotesSection("team_workload"),
+      { key: "summary", title: w.say("Vue d’ensemble de la charge", "Workload overview"), items: workload.slice(0, 10).map((member) => `${member.full_name} / ${w.count(member.active_work_items, ["élément actif", "éléments actifs"], ["active item", "active items"])} / ${load(member.utilization_percentage)}`) },
+      { key: "ongoing_work", title: w.say("Travail en retard", "Overdue work"), items: workload.filter((member) => member.overdue_items > 0).slice(0, 8).map((member) => `${member.full_name} / ${w.count(member.overdue_items, ["élément en retard", "éléments en retard"], ["overdue item", "overdue items"])}`) },
+      { key: "upcoming_priorities", title: w.say("Disponibilités", "Available capacity"), items: availableMembers.slice(0, 8).map((member) => `${member.full_name} / ${load(member.utilization_percentage)} / ${w.say(`capacité ${member.weekly_capacity_hours} h`, `${member.weekly_capacity_hours}h capacity`)}`) },
+      { key: "blockers", title: w.say("Blocages", "Blockers"), items: performance.blockersSummary.slice(0, 8).map((item) => `${item.projectName} / ${w.count(item.count, ["blocage", "blocages"], ["blocker", "blockers"])}`) },
+      { key: "risks", title: w.say("Risques de charge", "Capacity risks"), items: overloadedMembers.slice(0, 8).map((member) => `${member.full_name} / ${load(member.utilization_percentage)} / ${w.count(member.overdue_items, ["élément en retard", "éléments en retard"], ["overdue item", "overdue items"])}`) },
     ],
-  });
+  }, w);
 }
 
 export async function generateClientRelationshipReport(context: ReportContext): Promise<ReportDocument> {
+  const w = wordsFor(context);
   if (!context.clientId) {
-    throw new Error("Client identifier is required.");
+    throw new ReportRefusal(w.say("Choisissez un client.", "Choose a client."));
   }
 
   const [client, summary, contracts, documents] = await Promise.all([
@@ -524,188 +483,229 @@ export async function generateClientRelationshipReport(context: ReportContext): 
   ]);
 
   if (!client) {
-    throw new Error("Client not found.");
+    throw new ReportRefusal(w.say("Ce client est introuvable.", "This client could not be found."));
   }
 
   return buildReport({
     type: "client_relationship",
-    title: "Client relationship report",
-    subtitle: `${client.name} / ${formatDate(context.startDate)} to ${formatDate(context.endDate)}`,
+    title: reportTitle("client_relationship", w.say),
+    subtitle: `${client.name} / ${w.period}`,
     scopeLabel: client.name,
     generatedAt: new Date().toISOString(),
-    summary: `${summary.activeProjects} active project(s), ${summary.openTickets} open ticket(s), ${summary.activeContracts} active contract(s), and ${documents.length} visible document(s) in the client relationship scope.`,
+    summary: w.say(
+      `${w.fr(summary.activeProjects, "mission active", "missions actives")}, ${w.fr(summary.openTickets, "ticket ouvert", "tickets ouverts")}, ${w.fr(summary.activeContracts, "contrat actif", "contrats actifs")} et ${w.fr(documents.length, "document visible", "documents visibles")} pour ce client.`,
+      `${w.en(summary.activeProjects, "active mission", "active missions")}, ${w.en(summary.openTickets, "open ticket", "open tickets")}, ${w.en(summary.activeContracts, "active contract", "active contracts")} and ${w.en(documents.length, "visible document", "visible documents")} for this client.`,
+    ),
     sections: [
-      { key: "summary", title: "Client overview", items: [`Status: ${client.status}`, `Relationship health: ${summary.relationshipHealth.replaceAll("_", " ")}`, `Account manager: ${client.accountManager?.full_name ?? "Unassigned"}`] },
-      { key: "ongoing_work", title: "Active projects", items: client.linkedProjects.slice(0, 8).map((project) => `${project.name} / ${project.progress}% progress / ${project.health.replaceAll("_", " ")}`) },
-      { key: "completed_work", title: "Contracts summary", items: contracts.slice(0, 8).map((contract) => `${contract.title} / ${contract.status} / renewal ${contract.renewal_date ? formatDate(contract.renewal_date) : "Not scheduled"}`) },
-      { key: "blockers", title: "Recent activity", items: client.recentActivity.slice(0, 8).map((activity) => `${activity.action} / ${formatDate(activity.created_at)}`) },
-      { key: "upcoming_priorities", title: "Documents count", items: [`Visible documents: ${documents.length}`, `Archived documents: ${summary.archivedDocumentsCount}`, `Upcoming project deadline: ${summary.upcomingProjectDeadline?.name ?? "None"}`] },
-      { key: "risks", title: "Relationship risks", items: [`Overdue tickets: ${summary.overdueTickets}`, `Delayed projects: ${summary.delayedProjects}`, `Expired contracts: ${summary.expiredContracts}`] },
-      buildNotesSection("client_relationship"),
+      {
+        key: "summary",
+        title: w.say("Vue d’ensemble du client", "Client overview"),
+        items: [
+          w.say(`Statut : ${valueLabel("client", client.status, w.say)}`, `Status: ${valueLabel("client", client.status, w.say)}`),
+          w.say(`Santé de la relation : ${healthLabel(summary.relationshipHealth, w.say)}`, `Relationship health: ${healthLabel(summary.relationshipHealth, w.say)}`),
+          w.say(`Responsable du compte : ${client.accountManager?.full_name ?? w.unassigned}`, `Account manager: ${client.accountManager?.full_name ?? w.unassigned}`),
+        ],
+      },
+      {
+        key: "ongoing_work",
+        title: w.say("Missions actives", "Active missions"),
+        items: client.linkedProjects.slice(0, 8).map((project) => w.say(`${project.name} / avancement ${project.progress} % / ${healthLabel(project.health, w.say)}`, `${project.name} / ${project.progress}% progress / ${healthLabel(project.health, w.say)}`)),
+      },
+      {
+        key: "completed_work",
+        title: w.say("Contrats", "Contracts summary"),
+        items: contracts.slice(0, 8).map((contract) => `${contract.title} / ${valueLabel("contract", contract.status, w.say)} / ${contract.renewal_date ? w.say(`renouvellement ${w.day(contract.renewal_date)}`, `renewal ${w.day(contract.renewal_date)}`) : w.say("renouvellement non planifié", "renewal not scheduled")}`),
+      },
+      { key: "blockers", title: w.say("Activité récente", "Recent activity"), items: client.recentActivity.slice(0, 8).map((activity) => `${activityText(activity.action, w.say)} / ${w.day(activity.created_at)}`) },
+      {
+        key: "upcoming_priorities",
+        title: w.say("Documents et échéances", "Documents and deadlines"),
+        items: [
+          w.say(`Documents visibles : ${documents.length}`, `Visible documents: ${documents.length}`),
+          w.say(`Documents archivés : ${summary.archivedDocumentsCount}`, `Archived documents: ${summary.archivedDocumentsCount}`),
+          w.say(`Prochaine échéance de mission : ${summary.upcomingProjectDeadline?.name ?? "aucune"}`, `Upcoming mission deadline: ${summary.upcomingProjectDeadline?.name ?? "none"}`),
+        ],
+      },
+      {
+        key: "risks",
+        title: w.say("Risques de la relation", "Relationship risks"),
+        items: [
+          w.say(`Tickets en retard : ${summary.overdueTickets}`, `Overdue tickets: ${summary.overdueTickets}`),
+          w.say(`Missions en retard : ${summary.delayedProjects}`, `Delayed missions: ${summary.delayedProjects}`),
+          w.say(`Contrats expirés : ${summary.expiredContracts}`, `Expired contracts: ${summary.expiredContracts}`),
+        ],
+      },
     ],
-  });
+  }, w);
 }
 
 export async function generateShareholderExecutiveReport(context: ReportContext): Promise<ReportDocument> {
-  const data = await getShareholderReportData(context);
+  const w = wordsFor(context);
+  const data = await getShareholderReportData(w);
 
   return buildReport({
     type: "shareholder_executive",
-    title: "Shareholder executive report",
-    subtitle: `${formatDate(context.startDate)} to ${formatDate(context.endDate)}`,
-    scopeLabel: "Executive consolidated summary",
+    title: reportTitle("shareholder_executive", w.say),
+    subtitle: w.period,
+    scopeLabel: w.say("Synthèse exécutive", "Executive summary"),
     generatedAt: new Date().toISOString(),
-    summary: `${data.projects.length} portfolio project(s), ${formatCurrency(data.financeSummary.revenue)} received, ${data.upcomingMilestones.length} upcoming milestone(s), and ${data.financeRisks.length} visible risk signal(s) in the current executive window.`,
+    summary: w.say(
+      `${w.fr(data.projects.length, "mission au portefeuille", "missions au portefeuille")}, ${w.fr(data.upcomingMilestones.length, "jalon à venir", "jalons à venir")}, ${w.fr(data.atRiskProjects.length, "mission à risque ou en retard", "missions à risque ou en retard")} et ${w.fr(data.renewalContracts.length, "renouvellement à suivre", "renouvellements à suivre")}.`,
+      `${w.en(data.projects.length, "portfolio mission", "portfolio missions")}, ${w.en(data.upcomingMilestones.length, "upcoming milestone", "upcoming milestones")}, ${w.en(data.atRiskProjects.length, "mission at risk or delayed", "missions at risk or delayed")} and ${w.en(data.renewalContracts.length, "renewal to watch", "renewals to watch")}.`,
+    ),
     sections: [
-      { key: "summary", title: "Executive summary", items: [`Active projects: ${data.activeProjects.length}`, `Strategic clients: ${data.strategicClients.length}`, `Renewals to watch: ${data.renewalContracts.length}`] },
-      { key: "completed_work", title: "Project portfolio status", items: data.projects.slice(0, 8).map(formatProjectLine) },
-      { key: "ongoing_work", title: "Roadmap", items: data.upcomingMilestones.slice(0, 8) },
-      { key: "blockers", title: "High-level finance", items: [`Revenue: ${formatCurrency(data.financeSummary.revenue)}`, `Expected collections: ${formatCurrency(data.financeSummary.expectedCollections)}`, `Overdue exposure: ${formatCurrency(data.financeSummary.overdueExposure)}`] },
-      { key: "upcoming_priorities", title: "Upcoming priorities", items: data.renewalContracts.slice(0, 8).map((contract) => `${contract.title} / ${contract.client?.name ?? "Visible scope"} / ${contract.daysUntilRenewal ?? "No"} day renewal window`) },
-      { key: "risks", title: "Risks", items: data.financeRisks.slice(0, 8).map((risk) => `${risk.title} / ${risk.description}`) },
-      { key: "notes", title: "Management notes visible to shareholders", items: data.shareholderNotes.length ? data.shareholderNotes : ["No shareholder-visible management notes in the current window."] },
+      {
+        key: "summary",
+        title: w.say("Synthèse exécutive", "Executive summary"),
+        items: [
+          w.say(`Missions actives : ${data.activeProjects.length}`, `Active missions: ${data.activeProjects.length}`),
+          w.say(`Clients stratégiques : ${data.strategicClients.length}`, `Strategic clients: ${data.strategicClients.length}`),
+          w.say(`Renouvellements à suivre : ${data.renewalContracts.length}`, `Renewals to watch: ${data.renewalContracts.length}`),
+        ],
+      },
+      { key: "completed_work", title: w.say("État du portefeuille de missions", "Mission portfolio status"), items: data.projects.slice(0, 8).map((project) => formatProjectLine(project, w)) },
+      { key: "ongoing_work", title: w.say("Feuille de route", "Roadmap"), items: data.upcomingMilestones.slice(0, 8) },
+      data.financeSection,
+      { key: "upcoming_priorities", title: w.say("Priorités à venir", "Upcoming priorities"), items: data.renewals(8) },
+      { key: "risks", title: w.say("Risques", "Risks"), items: data.atRiskProjects.slice(0, 8).map((project) => formatProjectLine(project, w)) },
+      data.notesSection,
     ],
-  });
+  }, w);
 }
 
 export async function generateShareholderMonthlyReport(context: ReportContext): Promise<ReportDocument> {
-  const data = await getShareholderReportData(context);
+  const w = wordsFor(context);
+  const data = await getShareholderReportData(w);
 
   return buildReport({
     type: "shareholder_monthly",
-    title: "Monthly shareholder summary",
-    subtitle: `${formatDate(context.startDate)} to ${formatDate(context.endDate)}`,
-    scopeLabel: "Executive monthly summary",
+    title: reportTitle("shareholder_monthly", w.say),
+    subtitle: w.period,
+    scopeLabel: w.say("Synthèse mensuelle", "Monthly summary"),
     generatedAt: new Date().toISOString(),
-    summary: `${data.activeProjects.length} active project(s), ${data.atRiskProjects.length} project(s) needing attention, ${formatCurrency(data.financeSummary.revenue)} received, and ${formatCurrency(data.financeSummary.overdueExposure)} overdue exposure are visible in the current executive window.`,
+    summary: w.say(
+      `${w.fr(data.activeProjects.length, "mission active", "missions actives")} et ${w.fr(data.atRiskProjects.length, "mission demande", "missions demandent")} de l’attention.`,
+      `${w.en(data.activeProjects.length, "active mission", "active missions")} and ${w.en(data.atRiskProjects.length, "mission needing", "missions needing")} attention.`,
+    ),
     sections: [
-      { key: "summary", title: "Executive summary", items: [`Portfolio projects visible: ${data.projects.length}`, `Strategic clients in scope: ${data.strategicClients.length}`, `Upcoming finance deadlines: ${data.financeOverview.upcomingFinancialDeadlines.length}`] },
-      { key: "completed_work", title: "Project portfolio status", items: data.projects.slice(0, 8).map(formatProjectLine) },
-      { key: "ongoing_work", title: "Key milestones", items: data.upcomingMilestones },
-      { key: "blockers", title: "Financial high-level summary", items: [`Received: ${formatCurrency(data.financeSummary.revenue)}`, `Expected collections: ${formatCurrency(data.financeSummary.expectedCollections)}`, `Net estimate: ${formatCurrency(data.financeSummary.netEstimate)}`] },
-      { key: "upcoming_priorities", title: "Upcoming priorities", items: data.renewalContracts.slice(0, 6).map((contract) => `${contract.title} / ${contract.client?.name ?? "Unlinked client"} / renewal ${formatDate(contract.renewal_date ?? contract.end_date ?? context.endDate)}`) },
-      { key: "risks", title: "Risks", items: data.financeRisks.slice(0, 6).map((risk) => `${risk.title} / ${risk.description}`) },
-      { key: "notes", title: "Management notes visible to shareholders", items: data.shareholderNotes.length ? data.shareholderNotes : ["No shareholder-visible management notes in the current window."] },
+      {
+        key: "summary",
+        title: w.say("Synthèse exécutive", "Executive summary"),
+        items: [
+          w.say(`Missions au portefeuille : ${data.projects.length}`, `Portfolio missions: ${data.projects.length}`),
+          w.say(`Clients stratégiques : ${data.strategicClients.length}`, `Strategic clients: ${data.strategicClients.length}`),
+          w.say(`Renouvellements à suivre : ${data.renewalContracts.length}`, `Renewals to watch: ${data.renewalContracts.length}`),
+        ],
+      },
+      { key: "completed_work", title: w.say("État du portefeuille de missions", "Mission portfolio status"), items: data.projects.slice(0, 8).map((project) => formatProjectLine(project, w)) },
+      { key: "ongoing_work", title: w.say("Jalons clés", "Key milestones"), items: data.upcomingMilestones },
+      data.financeSection,
+      { key: "upcoming_priorities", title: w.say("Priorités à venir", "Upcoming priorities"), items: data.renewals(6) },
+      { key: "risks", title: w.say("Risques", "Risks"), items: data.atRiskProjects.slice(0, 6).map((project) => formatProjectLine(project, w)) },
+      data.notesSection,
     ],
-  });
+  }, w);
 }
 
 export async function generateShareholderPortfolioReport(context: ReportContext): Promise<ReportDocument> {
-  const data = await getShareholderReportData(context);
+  const w = wordsFor(context);
+  const data = await getShareholderReportData(w);
 
   return buildReport({
     type: "shareholder_portfolio",
-    title: "Project portfolio report",
-    subtitle: `${formatDate(context.startDate)} to ${formatDate(context.endDate)}`,
-    scopeLabel: "Executive portfolio view",
+    title: reportTitle("shareholder_portfolio", w.say),
+    subtitle: w.period,
+    scopeLabel: w.say("Vue du portefeuille", "Portfolio view"),
     generatedAt: new Date().toISOString(),
-    summary: `${data.projects.length} visible project(s), ${data.activeProjects.length} active, and ${data.atRiskProjects.length} currently flagged as at risk or delayed.`,
+    summary: w.say(
+      `${w.fr(data.projects.length, "mission visible", "missions visibles")}, dont ${data.activeProjects.length} active(s) et ${data.atRiskProjects.length} à risque ou en retard.`,
+      `${w.en(data.projects.length, "visible mission", "visible missions")}, ${data.activeProjects.length} active and ${data.atRiskProjects.length} at risk or delayed.`,
+    ),
     sections: [
-      { key: "summary", title: "Executive summary", items: [`Active projects: ${data.activeProjects.length}`, `Completed projects: ${data.projects.filter((project) => project.status === "completed").length}`, `Delayed projects: ${data.projects.filter((project) => project.health === "delayed").length}`] },
-      { key: "completed_work", title: "Project portfolio status", items: data.projects.slice(0, 10).map(formatProjectLine) },
-      { key: "ongoing_work", title: "Key milestones", items: data.upcomingMilestones },
-      { key: "blockers", title: "Financial high-level summary", items: [`Revenue visible: ${formatCurrency(data.financeSummary.revenue)}`, `Overdue exposure: ${formatCurrency(data.financeSummary.overdueExposure)}`] },
-      { key: "upcoming_priorities", title: "Upcoming priorities", items: data.activeProjects.flatMap((project) => project.upcomingDeadlines.slice(0, 1).map((ticket) => `${project.name} / upcoming work due ${ticket.due_date ? formatDate(ticket.due_date) : "Not scheduled"}`)).slice(0, 8) },
-      { key: "risks", title: "Risks", items: data.atRiskProjects.slice(0, 8).map(formatProjectLine) },
-      { key: "notes", title: "Management notes visible to shareholders", items: data.shareholderNotes.length ? data.shareholderNotes : ["No shareholder-visible management notes in the current window."] },
+      {
+        key: "summary",
+        title: w.say("Synthèse exécutive", "Executive summary"),
+        items: [
+          w.say(`Missions actives : ${data.activeProjects.length}`, `Active missions: ${data.activeProjects.length}`),
+          w.say(`Missions terminées : ${data.projects.filter((project) => project.status === "completed").length}`, `Completed missions: ${data.projects.filter((project) => project.status === "completed").length}`),
+          w.say(`Missions en retard : ${data.projects.filter((project) => project.health === "delayed").length}`, `Delayed missions: ${data.projects.filter((project) => project.health === "delayed").length}`),
+        ],
+      },
+      { key: "completed_work", title: w.say("État du portefeuille de missions", "Mission portfolio status"), items: data.projects.slice(0, 10).map((project) => formatProjectLine(project, w)) },
+      { key: "ongoing_work", title: w.say("Jalons clés", "Key milestones"), items: data.upcomingMilestones },
+      data.financeSection,
+      {
+        key: "upcoming_priorities",
+        title: w.say("Priorités à venir", "Upcoming priorities"),
+        items: data.activeProjects.flatMap((project) => project.upcomingDeadlines.slice(0, 1).map((ticket) => `${project.name} / ${ticket.title} / ${w.due(ticket.due_date)}`)).slice(0, 8),
+      },
+      { key: "risks", title: w.say("Risques", "Risks"), items: data.atRiskProjects.slice(0, 8).map((project) => formatProjectLine(project, w)) },
+      data.notesSection,
     ],
-  });
-}
-
-export async function generateShareholderFinanceReport(context: ReportContext): Promise<ReportDocument> {
-  const data = await getShareholderReportData(context);
-
-  return buildReport({
-    type: "shareholder_finance",
-    title: "Financial summary report",
-    subtitle: `${formatDate(context.startDate)} to ${formatDate(context.endDate)}`,
-    scopeLabel: "Executive finance summary",
-    generatedAt: new Date().toISOString(),
-    summary: `${formatCurrency(data.financeSummary.revenue)} received, ${formatCurrency(data.financeSummary.expectedCollections)} expected, ${formatCurrency(data.financeSummary.overdueExposure)} overdue, and ${formatCurrency(data.financeSummary.expenses)} outgoing in the current visible scope.`,
-    sections: [
-      { key: "summary", title: "Executive summary", items: [`Revenue: ${formatCurrency(data.financeSummary.revenue)}`, `Expected collections: ${formatCurrency(data.financeSummary.expectedCollections)}`, `Outgoing: ${formatCurrency(data.financeSummary.expenses)}`] },
-      { key: "completed_work", title: "Project portfolio status", items: data.projects.slice(0, 6).map(formatProjectLine) },
-      { key: "ongoing_work", title: "Key milestones", items: data.upcomingMilestones.slice(0, 6) },
-      { key: "blockers", title: "Financial high-level summary", items: data.financeOverview.upcomingFinancialDeadlines.slice(0, 8).map((deadline) => `${deadline.label} / ${deadline.clientName ?? "Visible scope"} / ${formatCurrency(deadline.amount)} / due ${formatDate(deadline.dueDate)}`) },
-      { key: "upcoming_priorities", title: "Upcoming priorities", items: data.renewalContracts.slice(0, 6).map((contract) => `${contract.title} / renewal ${formatDate(contract.renewal_date ?? contract.end_date ?? context.endDate)}`) },
-      { key: "risks", title: "Risks", items: data.financeRisks.slice(0, 8).map((risk) => `${risk.title} / ${risk.description}`) },
-      { key: "notes", title: "Management notes visible to shareholders", items: data.shareholderNotes.length ? data.shareholderNotes : ["No shareholder-visible management notes in the current window."] },
-    ],
-  });
+  }, w);
 }
 
 export async function generateShareholderRiskReport(context: ReportContext): Promise<ReportDocument> {
-  const data = await getShareholderReportData(context);
+  const w = wordsFor(context);
+  const data = await getShareholderReportData(w);
 
   return buildReport({
     type: "shareholder_risk",
-    title: "Roadmap and risks report",
-    subtitle: `${formatDate(context.startDate)} to ${formatDate(context.endDate)}`,
-    scopeLabel: "Executive roadmap and risk view",
+    title: reportTitle("shareholder_risk", w.say),
+    subtitle: w.period,
+    scopeLabel: w.say("Feuille de route et risques", "Roadmap and risk view"),
     generatedAt: new Date().toISOString(),
-    summary: `${data.upcomingMilestones.length} visible milestone(s), ${data.atRiskProjects.length} project risk signal(s), and ${data.financeRisks.length} finance or renewal signal(s) in the current executive scope.`,
+    summary: w.say(
+      `${w.fr(data.upcomingMilestones.length, "jalon visible", "jalons visibles")}, ${w.fr(data.atRiskProjects.length, "mission à risque", "missions à risque")} et ${w.fr(data.renewalContracts.length, "renouvellement à suivre", "renouvellements à suivre")}.`,
+      `${w.en(data.upcomingMilestones.length, "visible milestone", "visible milestones")}, ${w.en(data.atRiskProjects.length, "mission at risk", "missions at risk")} and ${w.en(data.renewalContracts.length, "renewal to watch", "renewals to watch")}.`,
+    ),
     sections: [
-      { key: "summary", title: "Executive summary", items: [`At-risk or delayed projects: ${data.atRiskProjects.length}`, `Renewals to watch: ${data.renewalContracts.length}`, `Visible finance risks: ${data.financeRisks.length}`] },
-      { key: "completed_work", title: "Project portfolio status", items: data.projects.slice(0, 8).map(formatProjectLine) },
-      { key: "ongoing_work", title: "Key milestones", items: data.upcomingMilestones },
-      { key: "blockers", title: "Financial high-level summary", items: [`Overdue exposure: ${formatCurrency(data.financeSummary.overdueExposure)}`, `Unpaid invoices: ${data.financeSummary.unpaidInvoices}`, `Confirmed transfers: ${data.financeSummary.confirmedTransfers}`] },
-      { key: "upcoming_priorities", title: "Upcoming priorities", items: data.renewalContracts.slice(0, 6).map((contract) => `${contract.title} / ${contract.client?.name ?? "Visible scope"} / ${contract.daysUntilRenewal ?? "No"} day renewal window`) },
-      { key: "risks", title: "Risks", items: [...data.atRiskProjects.slice(0, 4).map(formatProjectLine), ...data.financeRisks.slice(0, 4).map((risk) => `${risk.title} / ${risk.description}`)].slice(0, 8) },
-      { key: "notes", title: "Management notes visible to shareholders", items: data.shareholderNotes.length ? data.shareholderNotes : ["No shareholder-visible management notes in the current window."] },
+      {
+        key: "summary",
+        title: w.say("Synthèse exécutive", "Executive summary"),
+        items: [
+          w.say(`Missions à risque ou en retard : ${data.atRiskProjects.length}`, `Missions at risk or delayed: ${data.atRiskProjects.length}`),
+          w.say(`Renouvellements à suivre : ${data.renewalContracts.length}`, `Renewals to watch: ${data.renewalContracts.length}`),
+        ],
+      },
+      { key: "completed_work", title: w.say("État du portefeuille de missions", "Mission portfolio status"), items: data.projects.slice(0, 8).map((project) => formatProjectLine(project, w)) },
+      { key: "ongoing_work", title: w.say("Jalons clés", "Key milestones"), items: data.upcomingMilestones },
+      data.financeSection,
+      { key: "upcoming_priorities", title: w.say("Priorités à venir", "Upcoming priorities"), items: data.renewals(6) },
+      { key: "risks", title: w.say("Risques", "Risks"), items: data.atRiskProjects.slice(0, 8).map((project) => formatProjectLine(project, w)) },
+      data.notesSection,
     ],
-  });
+  }, w);
 }
 
 export async function generateReport(type: ReportType, context: ReportContext): Promise<ReportDocument> {
-  if (type === "daily_individual") {
-    return generateDailyUserReport(context);
+  switch (type) {
+    case "daily_individual":
+      return generateDailyUserReport(context);
+    case "weekly_individual":
+      return generateWeeklyUserReport(context);
+    case "weekly_team":
+      return generateTeamReport(context);
+    case "project_progress":
+      return generateProjectReport(context);
+    case "project_status":
+      return generateProjectStatusReport(context);
+    case "team_workload":
+      return generateTeamWorkloadReport(context);
+    case "client_relationship":
+      return generateClientRelationshipReport(context);
+    case "shareholder_executive":
+      return generateShareholderExecutiveReport(context);
+    case "shareholder_monthly":
+      return generateShareholderMonthlyReport(context);
+    case "shareholder_portfolio":
+      return generateShareholderPortfolioReport(context);
+    case "shareholder_risk":
+      return generateShareholderRiskReport(context);
+    default:
+      // finance_summary, shareholder_finance: BUMEX One's frozen finance records, no longer reported on
+      throw new ReportRefusal(sayIn(context.locale ?? "fr")("Ce rapport n’est pas disponible.", "This report is not available."));
   }
-
-  if (type === "weekly_individual") {
-    return generateWeeklyUserReport(context);
-  }
-
-  if (type === "weekly_team") {
-    return generateTeamReport(context);
-  }
-
-  if (type === "project_progress") {
-    return generateProjectReport(context);
-  }
-
-  if (type === "project_status") {
-    return generateProjectStatusReport(context);
-  }
-
-  if (type === "finance_summary") {
-    return generateFinanceSummaryReport(context);
-  }
-
-  if (type === "team_workload") {
-    return generateTeamWorkloadReport(context);
-  }
-
-  if (type === "client_relationship") {
-    return generateClientRelationshipReport(context);
-  }
-
-  if (type === "shareholder_executive") {
-    return generateShareholderExecutiveReport(context);
-  }
-
-  if (type === "shareholder_monthly") {
-    return generateShareholderMonthlyReport(context);
-  }
-
-  if (type === "shareholder_portfolio") {
-    return generateShareholderPortfolioReport(context);
-  }
-
-  if (type === "shareholder_finance") {
-    return generateShareholderFinanceReport(context);
-  }
-
-  return generateShareholderRiskReport(context);
 }
 
-export { getAllowedReportTypes, getDefaultDateRange };
+export { getAllowedReportTypes };

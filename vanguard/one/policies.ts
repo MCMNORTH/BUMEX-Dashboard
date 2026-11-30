@@ -56,6 +56,8 @@ export const POLICY = {
   // the lists a form offers (missions, people, clients)
   missionOptions: { fresh: 10 * MIN, on: ['person', 'engagement', 'customer', 'clients'] },
   missionDetails: { fresh: 2 * MIN, on: ['engagement', 'person'] },
+  // a floor's cancelled missions (the state leaves them out: MissionList.tsx lists them under « Annulées »)
+  cancelledMissions: { fresh: 5 * MIN, on: ['engagement', 'erp'] },
 } satisfies Record<string, Policy>;
 
 /** A policy that a change of this record also makes stale (ticket:<id>, project:<id>…). */

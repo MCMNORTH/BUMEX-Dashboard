@@ -16,8 +16,10 @@ import { POLICY, withTag } from './policies';
 // Their list is vanguard/one/MissionList.tsx, their page vanguard/one/Mission.tsx (BUMEX One's project page), their
 // board the Tasks room's "Tableau" tab (vanguard/one/Board.tsx).
 
-/** A mission as the state holds it (lib/erp/vanguard/tables.ts): the engine's engagement and what its list shows. */
-export type Mission = Engagement & {
+/** A mission as the state holds it (lib/erp/vanguard/tables.ts): the engine's engagement and what its list shows; a
+ *  cancelled one, read apart (mission-actions.ts cancelledMissionsAction), is the same record with its status. */
+export type Mission = Omit<Engagement, 'status'> & {
+  status: Engagement['status'] | 'cancelled';
   projectId?: string;
   ownerId?: string | null;
   ownerName?: string | null;
@@ -100,7 +102,7 @@ export function canEditMissions(role: string) {
 
 /** The mission's form, over the page: a new mission (projectId null) or this one. */
 export function MissionForm({ entityId, projectId, onClose }: { entityId: Id; projectId: string | null; onClose: (saved?: string) => void }) {
-  const { toast, hydrate } = useStore();
+  const { state, toast, hydrate } = useStore();
   const say = useSay();
   // the form's lists (people, clients) and the mission as saved, kept between forms (one/policies.ts)
   const options = useCached<MissionOptions>(['mission-options', entityId], () => missionOptionsAction(entityId), POLICY.missionOptions).data ?? null;
@@ -151,6 +153,10 @@ export function MissionForm({ entityId, projectId, onClose }: { entityId: Id; pr
           <Field label={say('Priorité', 'Priority')}><Select className="in" value={v.priority} onChange={(e) => set({ priority: e.target.value as MissionInput['priority'] })}>{PRIORITIES.map(([k, fr, en]) => <option key={k} value={k}>{say(fr, en)}</option>)}</Select></Field>
           <Field label={say('Avancement (%) sans tickets', 'Progress (%) without tickets')}><input className="in num" value={v.manual_progress} onChange={(e) => set({ manual_progress: e.target.value })} placeholder={say("sinon, d'après les tickets", 'else, from the tickets')} title={say("Compte seulement tant que la mission n'a aucun ticket : ensuite, l'avancement est la part de tickets terminés.", 'Counts only while the mission has no ticket: then the progress is the share of tickets done.')} /></Field>
         </div>
+        {/* a manager leads the missions they create and edit (mission-actions.ts): said before they save */}
+        {state.session.role === 'manager' && v.owner_id !== options.me && (
+          <div className="banner warn small ms-form-note">{say('En tant que manager, vous ne pouvez être que le responsable de vos missions : un associé, le RAF ou l’administrateur peut confier la mission à quelqu’un d’autre.', 'As a manager, you can only be the lead of your missions: a partner, the finance manager or the administrator can hand the mission to someone else.')}</div>
+        )}
         <h3 className="ms-form-h">{say('Dates et budget', 'Dates and budget')}</h3>
         <div className="ms-form-grid">
           <Field label={say('Début', 'Start')}><input className="in mono" type="date" value={v.start_date} onChange={(e) => set({ start_date: e.target.value })} /></Field>

@@ -1,8 +1,8 @@
 # Logging time
 
-The **Time** room keeps your timesheet for the week: the time spent on each ticket and engagement, day by day. Three ways to log: a click on a recent ticket, a sentence in the quick entry, or the week grid.
+The **Time** room keeps your timesheet for the week: the time spent on each ticket and mission, day by day. Three ways to log: a click on a recent ticket, a sentence in the quick entry, or the week grid.
 
-**Who:** everyone. Time is recorded in your floor (your profile's), on that floor's engagements and those you are part of.
+**Who:** everyone. Time is recorded in your floor (your profile's), on that floor's missions and those you are part of.
 
 ![My timesheet: the week (1), the recent tickets (2) and the quick entry (3)](shot:time-sheet)
 
@@ -16,26 +16,26 @@ Open **Time › My timesheet**. At the top: the week, **‹ ›** to change it, 
 
 ## The quick entry (3)
 
-It reads like a sentence: *I worked* [duration] *on* [ticket or engagement] [day] **Save**.
+It reads like a sentence: *I worked* [duration] *on* [ticket or mission] [day] **Save**.
 
 ![The quick entry filled in](shot:time-quick)
 
 1. The **duration**: 2, 1h30, 1:30, 1.5 or 45min (a number above 24 counts as minutes: 90 = 1 h 30); the 1 h, 2 h, 4 h, 8 h chips fill it.
-2. **On what**: one of your open tickets, a favourite (★), an engagement line already used, or *Other work · engagement* (then say what you did).
+2. **On what**: one of your open tickets, a favourite (★), a mission line already used, or *Other work · mission* (then say what you did).
 3. The **day**: **Today**, **Yesterday** or a date (not in the future).
 4. **+ add a note**, if useful, then **Save** (or Enter).
 
-Time logged on a ticket also counts on that ticket (*Time spent*, *Work log*). Elsewhere in Vanguard, the **Log time** clock of a card or a ticket opens the same entry, already on that ticket. Time is logged on your own open tickets only: on someone else's ticket, or a finished one, the window says so and offers **Log on the mission … instead** (that time then counts on the engagement, not on the ticket).
+Time logged on a ticket also counts on that ticket (*Time spent*, *Work log*). Elsewhere in Vanguard, the **Log time** clock of a card or a ticket opens the same entry, already on that ticket. Time is logged on your own open tickets only: on someone else's ticket, or a finished one, the window says so and offers **Log on the mission … instead** (that time then counts on the mission, not on the ticket).
 
 ## The week grid
 
 ![The week grid](shot:time-grid)
 
-One row per ticket or engagement line, one column per day, the totals on the right and at the bottom.
+One row per ticket or mission line, one column per day, the totals on the right and at the bottom.
 
 - Click a cell and type 2, 1h30 or 45min, then Enter (the cell below takes over); Tab saves too; Esc cancels. The arrows move from cell to cell.
 - A cell emptied (Backspace or Delete) removes the entry. A cell holding several entries opens a window to see them and add one.
-- **+ Add a line**: pick a ticket or an engagement, say what you did, **Add**.
+- **+ Add a line**: pick a ticket or a mission, say what you did, **Add**.
 - **Copy the previous week** (on an empty week) copies the week before's lines.
 
 In an entry's window: the project, the line, the day, the hours and minutes, a note, and **☆ Add to favourites** to find this line at the top of the quick entry (the window stays open: *Added to favourites*). **Delete the entry** removes an entry after confirming; in a cell holding several, pick the one to remove first.

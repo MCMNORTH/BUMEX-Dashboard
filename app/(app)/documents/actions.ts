@@ -7,6 +7,7 @@ import { documentFileProblem } from "@/lib/documents/file-rules";
 import {
   createDocument,
   deleteDocument,
+  DOCUMENT_NOT_DELETED,
   getDocumentById,
   setDocumentArchiveState,
   updateDocument,
@@ -29,18 +30,18 @@ type Locale = "en" | "fr";
 // a refusal in the person's language (Vanguard's FR/EN switch sets the cookie getCurrentLocale() reads)
 const tr = (locale: Locale, fr: string, en: string) => (locale === "fr" ? fr : en);
 
-// what the service refused, in the person's language: its known refusals translated; anything else, in French, said
-// plainly (its English detail goes to the server's log)
+// what the service refused, in the person's language: its known refusals (English → French); anything else (the
+// database's or the storage's own words) said plainly in either language, its detail in the server's log
 const SERVICE_REFUSALS: Record<string, string> = {
   "You cannot edit this document.": "Vous ne pouvez pas modifier ce document.",
   "You cannot change this document.": "Vous ne pouvez pas modifier ce document.",
+  [DOCUMENT_NOT_DELETED]: "Vous ne pouvez pas supprimer ce document.",
 };
 function failure(error: unknown, locale: Locale, fr: string, en: string) {
   const message = error instanceof Error ? error.message : null;
-  if (locale !== "fr") return message ?? en;
-  if (message && SERVICE_REFUSALS[message]) return SERVICE_REFUSALS[message];
+  if (message && SERVICE_REFUSALS[message]) return locale === "fr" ? SERVICE_REFUSALS[message] : message;
   if (message) console.error("[documents]", message);
-  return fr;
+  return tr(locale, fr, en);
 }
 
 function getString(formData: FormData, key: string) {
@@ -59,7 +60,7 @@ function parseDocumentFormData(formData: FormData): DocumentFormValues {
   };
 }
 
-function validate(values: DocumentFormValues, locale: Locale = "en") {
+function validate(values: DocumentFormValues, locale: Locale) {
   if (!values.title || !values.document_type || !values.related_type || !values.visibility) {
     return tr(locale, "Le titre, le type de document, le rattachement et la visibilité sont obligatoires.", "Title, document type, related scope, and visibility are required.");
   }
@@ -80,30 +81,30 @@ export async function createDocumentAction(
   formData: FormData,
 ): Promise<DocumentActionState> {
   const auth = await requireRouteAccess("documents");
+  const locale = await getCurrentLocale();
 
   if (!canManageDocument(auth.role)) {
-    return { error: "You do not have permission to upload documents." };
+    return { error: tr(locale, "Vous n’avez pas le droit d’envoyer des documents.", "You do not have permission to upload documents.") };
   }
 
   const values = parseDocumentFormData(formData);
-  const validationError = validate(values);
+  const validationError = validate(values, locale);
 
   if (validationError) {
     return { error: validationError };
   }
 
   const file = formData.get("file");
+  const problem = file instanceof File ? documentFileProblem(file, locale) : documentFileProblem({ name: "", size: 0 }, locale);
 
-  if (!(file instanceof File)) {
-    return { error: "Please choose a file to upload." };
+  if (problem || !(file instanceof File)) {
+    return { error: problem ?? undefined };
   }
 
   try {
     await createDocument(values, file, auth.profile.id);
   } catch (error) {
-    return {
-      error: error instanceof Error ? error.message : "The document could not be uploaded.",
-    };
+    return { error: failure(error, locale, "Le document n’a pas pu être envoyé.", "The document could not be uploaded.") };
   }
 
   redirect("/documents?toast=document-uploaded");
@@ -114,18 +115,19 @@ export async function updateDocumentAction(
   formData: FormData,
 ): Promise<DocumentActionState> {
   const auth = await requireRouteAccess("documents");
+  const locale = await getCurrentLocale();
   const documentId = getString(formData, "document_id");
 
   if (!documentId) {
-    return { error: "Missing document identifier." };
+    return { error: tr(locale, "Le document à modifier n’est pas indiqué.", "Missing document identifier.") };
   }
 
   if (!canManageDocument(auth.role)) {
-    return { error: "You do not have permission to update documents." };
+    return { error: tr(locale, "Vous n’avez pas le droit de modifier des documents.", "You do not have permission to update documents.") };
   }
 
   const values = parseDocumentFormData(formData);
-  const validationError = validate(values);
+  const validationError = validate(values, locale);
 
   if (validationError) {
     return { error: validationError };
@@ -134,9 +136,7 @@ export async function updateDocumentAction(
   try {
     await updateDocument(documentId, values, auth.profile.id);
   } catch (error) {
-    return {
-      error: error instanceof Error ? error.message : "The document could not be updated.",
-    };
+    return { error: failure(error, locale, "Le document n’a pas pu être modifié.", "The document could not be updated.") };
   }
 
   redirect(`/documents?document=${documentId}&toast=document-updated`);
@@ -244,8 +244,13 @@ export async function changeDocumentAction(documentId: string, change: "archive"
     } else {
       await setDocumentArchiveState(String(documentId), change === "archive", auth.profile.id);
     }
-  } catch {
-    return { error: tr(locale, "Le document n’a pas pu être modifié.", "The document could not be changed.") };
+  } catch (error) {
+    // a deletion the rules refused (nothing deleted) is a refusal, never a success (lib/documents/service.ts deleteDocument)
+    return {
+      error: change === "delete"
+        ? failure(error, locale, "Le document n’a pas pu être supprimé.", "The document could not be deleted.")
+        : failure(error, locale, "Le document n’a pas pu être modifié.", "The document could not be changed."),
+    };
   }
 
   return { success: true };

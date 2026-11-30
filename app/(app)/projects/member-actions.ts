@@ -2,8 +2,9 @@
 
 import { requireRouteAccess } from "@/lib/auth/server";
 import { getCurrentLocale } from "@/lib/i18n/server";
-import { addProjectMember, removeProjectMember } from "@/lib/projects/members";
+import { TeamRefusal, addProjectMember, removeProjectMember } from "@/lib/projects/members";
 import { canManageBoard } from "@/lib/tickets/board-access";
+import { isRefused } from "@/lib/work/db";
 
 export type ProjectMemberActionResult = { ok: true } | { ok: false; error: string };
 
@@ -23,15 +24,18 @@ async function runMemberChange(
   if (!(await canManageBoard(auth.role, auth.profile.id, projectId))) {
     return {
       ok: false,
-      error: isFr ? "Vous ne pouvez pas gérer l’équipe de ce projet." : "You can't manage this project's team.",
+      error: isFr ? "Vous ne pouvez pas gérer l’équipe de cette mission." : "You can't manage this mission's team.",
     };
   }
 
   try {
     await change(projectId, userId, auth.profile.id);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    return { ok: false, error: message || (isFr ? "L’équipe n’a pas pu être modifiée." : "The team could not be updated.") };
+    // the team's rules say why, in the person's language (lib/projects/members.ts); the database's refusal too
+    if (error instanceof TeamRefusal) return { ok: false, error: isFr ? error.fr : error.en };
+    if (isRefused(error)) return { ok: false, error: isFr ? "Vous ne pouvez pas gérer l’équipe de cette mission." : "You can't manage this mission's team." };
+    console.error("[projects:team]", error instanceof Error ? error.message : error);
+    return { ok: false, error: isFr ? "L’équipe n’a pas pu être modifiée." : "The team could not be updated." };
   }
 
   return { ok: true };

@@ -24,15 +24,14 @@ export type PermissionsError =
   | "not_allowed" | "own_access" | "invalid" | "no_entity" | "email" | "name" | "exists" | "signed_in" | "expired" | "password" | "unavailable";
 
 // What a person reaches: their role, and on every entity they see, its parts (consolidation is the group's; the test
-// floor is among them when they have it, whatever allEntities says); and whether they see the building in 3D (0010,
-// off unless given).
+// floor is among them when they have it, whatever allEntities says). The building in 3D (0010) retired on 2026-11-28:
+// its option is no part of the page's model any more, and a save clears it.
 export type PersonAccess = {
   role: ErpRole;
   allEntities: boolean;
   parts: Partial<Record<ErpEntityCode, ErpModuleKey[]>>;
   consolidation: boolean;
   managesAccess: boolean;
-  view3d: boolean;
 };
 
 export type PermissionPerson = {
@@ -103,7 +102,6 @@ function personAccess(row: PersonRow, all: BumexEntityCode[], test: ErpEntityCod
     parts: Object.fromEntries(seen.map((code) => [code, access.entityModules[code] ?? usual])),
     consolidation: access.modules.includes("consolidation"),
     managesAccess: access.managesAccess,
-    view3d: access.view3d,
   };
 }
 
@@ -194,7 +192,7 @@ export function storedAccess(input: PersonAccess, all: readonly BumexEntityCode[
     modules: sameList(modules, resolveErpModules(role, null)) ? null : modules,
     entityModules: exceptions.length ? Object.fromEntries(exceptions.map((code) => [code, sets.get(code)!])) : null,
     managesAccess: role === "admin" && input.managesAccess === true,
-    view3d: input.view3d === true,
+    view3d: false, // the building in 3D retired (2026-11-28): never given again
     testFloor,
   };
 }

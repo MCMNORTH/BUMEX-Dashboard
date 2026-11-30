@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { disconnectMailAction, mailIntakeAction, setMailPausedAction, ticketFromMailAction, type MailIntakeView } from '@/lib/erp/vanguard/mail-actions';
 import { useStore } from '../store';
 import { Chip } from '../ui/common';
-import { ago, type Say } from './ticket-history';
+import { ago } from './ticket-history';
+import { reasonLabel, reasonNote } from './mail-reason';
+import { confirmAsk } from './ask';
 import { useSay } from './say';
 import { reload } from './Tasks';
 import { useCached } from './cache';
@@ -13,27 +15,6 @@ import { POLICY } from './policies';
 // what became of each e-mail of the last 30 days, and makes a ticket of a skipped one on request.
 
 type Row = MailIntakeView['messages'][number];
-
-// why an e-mail was left out (lib/mail/rules.ts SkipReason; "not_a_task: <Claude's sentence>")
-function reasonLabel(reason: string | null, say: Say) {
-  const code = (reason ?? '').split(':')[0];
-  const labels: Record<string, [string, string]> = {
-    not_a_task: ['pas une tâche', 'not a task'],
-    automatic: ['automatique', 'automatic'],
-    newsletter: ['lettre d’information', 'newsletter'],
-    calendar: ['invitation', 'invitation'],
-    bounce: ['non distribué', 'bounce'],
-    vanguard: ['e-mail de Vanguard', 'Vanguard e-mail'],
-    empty: ['vide', 'empty'],
-    not_direct: ['reçu par un groupe', 'sent to a group'],
-    sender_limit: ['trop d’e-mails de cet expéditeur', 'too many from this sender'],
-    ai_declined: ['non lu par Claude', 'declined by Claude'],
-    no_floor: ['aucune entité', 'no entity'],
-    deleted: ['supprimé', 'deleted'],
-  };
-  const label = labels[code];
-  return label ? say(...label) : code || say('ignoré', 'skipped');
-}
 
 export function MailIntakeCard() {
   const say = useSay();
@@ -72,6 +53,21 @@ export function MailIntakeCard() {
     return { error: result.error };
   });
 
+  // Disconnecting takes Microsoft's sign-in again to undo, and the e-mails not yet read are forgotten: asked first
+  // (2026-11-30, finding 56)
+  const disconnect = async () => {
+    const yes = await confirmAsk({
+      title: say('Déconnecter Outlook ?', 'Disconnect Outlook?'),
+      message: say(
+        'Vanguard ne lira plus votre boîte, et les e-mails pas encore lus ne deviendront pas des tickets. Les tickets déjà créés restent. Pour reprendre, il faudra reconnecter Outlook avec votre compte Microsoft.',
+        'Vanguard will no longer read your inbox, and the e-mails not read yet will not become tickets. The tickets already made stay. To start again, you will have to connect Outlook with your Microsoft account.',
+      ),
+      confirm: say('Déconnecter', 'Disconnect'),
+      danger: true,
+    });
+    if (yes) await act('disconnect', disconnectMailAction, say('Outlook déconnecté', 'Outlook disconnected'));
+  };
+
   const status = c?.status === 'active'
     ? <Chip kind="good">{say('active', 'active')}</Chip>
     : c?.status === 'paused'
@@ -105,6 +101,11 @@ export function MailIntakeCard() {
             <span className="k">{say('État', 'Status')}</span><span>{status}</span>
             <span className="k">{say('Dernière lecture', 'Last checked')}</span><span>{c.last_sync_at ? ago(c.last_sync_at, now, say) : say('pas encore', 'not yet')}</span>
           </div>
+          {c.failing && c.status !== 'reconnect' && (
+            <p className="small" style={{ margin: 0, color: 'var(--warn)' }}>
+              {say('La dernière lecture de votre boîte a échoué ; Vanguard réessaie à la prochaine lecture. Si cela dure, reconnectez Outlook.', 'The last check of your inbox failed; Vanguard tries again at the next check. If it goes on, reconnect Outlook.')}
+            </p>
+          )}
           {c.status === 'reconnect' && (
             <p className="small" style={{ margin: 0, color: 'var(--crit)' }}>
               {say('Microsoft ne laisse plus Vanguard lire votre boîte (mot de passe changé, accès retiré…). Reconnectez-la.', 'Microsoft no longer lets Vanguard read your inbox (password changed, access removed…). Reconnect it.')}
@@ -116,7 +117,7 @@ export function MailIntakeCard() {
               : <button className="btn sm" disabled={busy !== null} onClick={() => act('pause', () => setMailPausedAction(c.status === 'active'), c.status === 'active' ? say('Mis en pause', 'Paused') : say('Reprise : les e-mails reçus à partir de maintenant', 'Resumed: e-mails received from now on'))}>
                   {c.status === 'active' ? say('Mettre en pause', 'Pause') : say('Reprendre', 'Resume')}
                 </button>}
-            <button className="btn sm" disabled={busy !== null} onClick={() => act('disconnect', disconnectMailAction, say('Outlook déconnecté', 'Outlook disconnected'))}>{say('Déconnecter', 'Disconnect')}</button>
+            <button className="btn sm" disabled={busy !== null} onClick={() => void disconnect()}>{say('Déconnecter', 'Disconnect')}</button>
           </div>
 
           {view.messages.length === 0
@@ -135,7 +136,7 @@ export function MailIntakeCard() {
                           : row.status === 'skipped' || row.status === 'failed'
                             ? (
                               <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                                <span title={row.reason?.includes(':') ? row.reason.slice(row.reason.indexOf(':') + 1).trim() : undefined}>
+                                <span title={reasonNote(row.reason, say)}>
                                   {row.status === 'failed' ? <Chip kind="crit">{say('échec', 'failed')}</Chip> : <Chip kind="dim">{reasonLabel(row.reason, say)}</Chip>}
                                 </span>
                                 <button className="btn sm" disabled={busy !== null} onClick={() => makeTicket(row)}>{busy === row.id ? say('Création…', 'Creating…') : say('Créer le ticket', 'Create the ticket')}</button>

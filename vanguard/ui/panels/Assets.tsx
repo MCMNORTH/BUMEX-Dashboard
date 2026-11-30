@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react'; // [bumex-one] the tab: one/room-tab.ts useRoomTab (2026-11-30)
 import {
   assetRegister, addAsset, updateAsset, depreciationSchedule, yearDepreciation, postDepreciation, addAssetCategory, updateAssetCategory, DECLINING_COEFFICIENT, isLandCategory,
   fmt, r2, parseAmount, type Id, type Asset, type DepreciationMethod,
@@ -10,10 +10,12 @@ import { Tabs, Field, Chip, D, Money, DeleteButton, downloadXlsx, entryRef } fro
 import { Select } from '../Select';
 import { useSay } from '../../one/say';
 import { PageRefresh } from '../../one/PageRefresh'; // [bumex-one] ↻ at the right of the header (2026-11-22)
+import { useRoomTab } from '../../one/room-tab'; // [bumex-one] an unknown tab opens the default one (one/tabs.ts, 2026-11-29); a tab picked is the room's, ui.tab (2026-11-30)
 import { confirmAsk, textAsk } from '../../one/ask'; // [bumex-one] 0023: a disposal, a cancellation
 // [bumex-one] bilingual: every text follows the person's language, say('français', 'English') (vanguard/one/say.ts, 2026-11-21)
 
 type Tab = 'register' | 'new' | 'sheet' | 'yearend' | 'categories';
+const TABS: readonly Tab[] = ['register', 'new', 'sheet', 'yearend', 'categories']; // [bumex-one] the tabs a link may ask for (2026-11-29)
 const METHOD_FR: Record<DepreciationMethod, string> = { linear: 'Linéaire', declining: 'Dégressif' }; // also the Excel export's text: stays French
 const METHOD_EN: Record<DepreciationMethod, string> = { linear: 'Straight-line', declining: 'Declining balance' }; // [bumex-one] on screen only
 const NA = 'N/A'; // [bumex-one] land: no depreciation (isLandCategory)
@@ -23,8 +25,7 @@ const STATUS_EN: Record<Asset['status'], string> = { in_service: 'In service', w
 export function AssetsPanel({ entityId, initialTab }: { entityId: Id; initialTab?: string | null }) {
   const { state, t, ui } = useStore();
   const say = useSay();
-  const [tab, setTab] = useState<Tab>((initialTab as Tab) || 'register');
-  useEffect(() => { if (initialTab) setTab(initialTab as Tab); }, [initialTab]);
+  const [tab, setTab] = useRoomTab<Tab>('assets', initialTab, TABS, 'register'); // [bumex-one] an unknown tab: the default one; a tab picked is the room's (ui.tab, 2026-11-30)
   const [assetId, setAssetId] = useState<Id | null>(null);
   const fy = state.fiscalYears.find((f) => f.entityId === entityId && f.label === ui.fiscalYearLabel) ?? state.fiscalYears.filter((f) => f.entityId === entityId).sort((a, b) => (a.label < b.label ? 1 : -1))[0];
   const yearRows = useMemo(() => (fy ? yearDepreciation(state, entityId, fy.id) : []), [state, entityId, fy]);

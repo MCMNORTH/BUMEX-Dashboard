@@ -42,7 +42,7 @@ How Vanguard keeps what it read from the server, when it reads again, and what w
 | Time: my week | `time, mine, week, test` | 5 min | time, timesheets, tickets | — |
 | Time: team review | `time, team, week` | 1 min | time, timesheets, people | every 2 min |
 | Time: year | `time, year, year` | 5 min | time, timesheets, people | — |
-| Activity reports | `report-options`, `report-range, type` | 30 min | people, missions, clients | the report itself runs when "Générer" is pressed |
+| Activity reports | `report-options` | 30 min | people, missions, clients | a template's dates are filled in the browser, on its calendar; the report itself runs when "Générer" is pressed |
 | Clients, a client | `clients, floor`, `client, id` | 5 / 2 min | customers, clients, books (contracts, tickets, missions, documents for a client) | — |
 | Contracts, a contract | `contracts`, `contract, id` | 2 min | contracts, clients | — |
 | Documents | `documents` | 2 min | documents | — |

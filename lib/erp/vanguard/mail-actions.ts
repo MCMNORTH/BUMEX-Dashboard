@@ -13,7 +13,9 @@ import { asPerson, asSystem, selectOne } from "@/lib/work/db";
 
 export type MailIntakeView = {
   enabled: boolean;
-  connection: Pick<MailConnectionRow, "ms_email" | "status" | "connected_at" | "last_sync_at" | "last_error"> | null;
+  // `failing`: the last reading of the inbox failed (it is tried again at the next one). Microsoft's own error stays in
+  // the database and the server's log: the card says it plainly (2026-11-30, finding 58).
+  connection: (Pick<MailConnectionRow, "ms_email" | "status" | "connected_at" | "last_sync_at"> & { failing: boolean }) | null;
   messages: MailLogRow[];
 };
 
@@ -29,7 +31,7 @@ export async function mailIntakeAction(): Promise<MailIntakeView> {
       status: connection.status,
       connected_at: connection.connected_at,
       last_sync_at: connection.last_sync_at,
-      last_error: connection.last_error,
+      failing: Boolean(connection.last_error),
     },
     messages: connection ? messages : [],
   };

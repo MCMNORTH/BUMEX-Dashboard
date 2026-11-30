@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { fmt } from '@bumex/domain';
 import { floorCode } from '@/lib/erp/vanguard/floors';
 import { roadmapAction, type RoadmapLane } from '@/lib/erp/vanguard/calendar-actions';
+import { reactivateMissionAction } from '@/lib/erp/vanguard/mission-actions';
+import type { VanguardData } from '@/lib/erp/vanguard/run';
 import { projectViewAction, type ProjectView } from '@/lib/erp/vanguard/project-actions';
 import { removeProjectAction } from '@/app/(app)/projects/actions';
 import { addProjectMemberAction, removeProjectMemberAction } from '@/app/(app)/projects/member-actions';
@@ -19,7 +21,7 @@ import { Select } from '../ui/Select';
 import { confirmAsk } from './ask';
 import { Loading, SkLines, SkPage } from './skeleton';
 import { activityDetail, activityText } from './labels';
-import { useCached } from './cache';
+import { invalidate, useCached } from './cache';
 import { POLICY, withTag } from './policies';
 
 // A mission's page in the Missions room (redrawn on 2026-10-28, laid out as a ticket's page): its name and state on top,
@@ -45,7 +47,7 @@ const pair = <T extends string>(list: [T, string, string][], key: string, say: S
 };
 
 export function MissionPanel({ projectId, initialTab, onClose }: { projectId: string; initialTab?: Tab; onClose: () => void }) {
-  const { state, toast, openRoom } = useStore();
+  const { state, toast, openRoom, hydrate } = useStore();
   const say = useSay();
   // kept per mission between visits; read again when its tickets, hours, members or documents move (one/policies.ts)
   const cached = useCached<ProjectView | null>(['project', projectId], () => projectViewAction(projectId), withTag(POLICY.project, `project:${projectId}`));
@@ -87,6 +89,25 @@ export function MissionPanel({ projectId, initialTab, onClose }: { projectId: st
 
   const { project } = view;
   const engagement = (state.engagements as Mission[]).find((e) => e.projectId === project.id);
+  // its floor: the state's mission's, else (a cancelled mission: the state leaves it out) the one its entity names
+  const entityId = engagement?.entityId ?? state.entities.find((e) => e.code === floorCode(project.entity_code))?.id ?? null;
+  const cancelled = project.status === 'cancelled';
+  // a cancelled mission back to « En cours » (2026-11-29: it could never come back): the form's save, its rules and history
+  const reactivate = async () => {
+    setBusy(true);
+    try {
+      const result = await reactivateMissionAction(project.id);
+      if (!result.ok) { toast('error', result.error); return; }
+      if (result.state) hydrate(result as VanguardData);
+      invalidate(['engagement', 'person', `project:${project.id}`]);
+      toast('ok', say('Mission réactivée · En cours', 'Mission reactivated · Active'));
+      await load(Date.now());
+    } catch {
+      toast('error', say("Serveur injoignable : la mission n'a pas changé.", 'Server unreachable: the mission did not change.'));
+    } finally {
+      setBusy(false);
+    }
+  };
   const health = HEALTH[project.health] ?? HEALTH.healthy;
   const [statusLabel, missionTone] = missionStatus(project.status === 'draft' ? 'planned' : project.status, say);
   const priority = missionPriority(project.priority);
@@ -111,7 +132,8 @@ export function MissionPanel({ projectId, initialTab, onClose }: { projectId: st
         </nav>
         <div className="tk-top-actions">
           {engagement && <button className="btn sm" onClick={() => openRoom('tasks', `board:${engagement.id}`)}><Icon name="tasks" size={13} /> {say('Tableau', 'Board')}</button>}
-          {view.canEdit && engagement && <button className="btn sm" onClick={() => setEditing(true)}>{say('Modifier', 'Edit')}</button>}
+          {view.canEdit && cancelled && entityId && <button className="btn sm primary" disabled={busy} onClick={reactivate}>{say('Réactiver', 'Reactivate')}</button>}
+          {view.canEdit && entityId && <button className="btn sm" onClick={() => setEditing(true)}>{say('Modifier', 'Edit')}</button>}
           {view.canDelete && <button className="btn sm ghost danger" disabled={busy} onClick={remove}>{say('Supprimer', 'Delete')}</button>}
         </div>
       </div>
@@ -125,9 +147,15 @@ export function MissionPanel({ projectId, initialTab, onClose }: { projectId: st
           {project.client?.name && <span className="tag dim">{project.client.name}</span>}
         </div>
       </header>
+      {cancelled && (
+        <div className="banner warn mp-cancelled">
+          {say('Mission annulée : elle n’est listée que sous « Annulées » et n’entre ni dans le planning ni dans la facturation.', 'Cancelled mission: it is listed only under “Cancelled” and is left out of the planning and the billing.')}
+          {view.canEdit && entityId ? ` ${say('« Réactiver » la remet « En cours ».', '“Reactivate” sets it back to “Active”.')}` : ''}
+        </div>
+      )}
       <div className="mp-tabs"><Tabs tabs={tabs} value={tab} onChange={setTab} /></div>
 
-      {editing && engagement && <MissionForm entityId={engagement.entityId} projectId={project.id} onClose={(saved) => { setEditing(false); if (saved) void load(); }} />}
+      {editing && entityId && <MissionForm entityId={entityId} projectId={project.id} onClose={(saved) => { setEditing(false); if (saved) void load(); }} />}
 
       {tab === 'overview' && <Overview view={view} engagement={engagement} say={say} onTab={setTab} />}
       {tab === 'team' && <Team view={view} busy={busy} run={run} say={say} />}

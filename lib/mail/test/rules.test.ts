@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { GraphMessage } from "@/lib/mail/graph";
-import { cleanSubject, ownSenderAddresses, pickAssignee, replyText, skipReason, threadIds } from "@/lib/mail/rules";
+import { cleanSubject, ownSenderAddresses, pickAssignee, replyText, skipReason, threadIds, verdictNote } from "@/lib/mail/rules";
 
 const who = (address: string, name = "") => ({ emailAddress: { address, name } });
 const mail = (over: Partial<GraphMessage> = {}, headers: Record<string, string> = {}): GraphMessage => ({
@@ -69,5 +69,13 @@ describe("threads and subjects", () => {
     expect(cleanSubject("RE: TR: Fwd:  Devis 2026")).toBe("Devis 2026");
     expect(cleanSubject("Re[2]: Devis")).toBe("Devis");
     expect(cleanSubject("Revue du contrat")).toBe("Revue du contrat");
+  });
+});
+
+describe("Claude's sentence, as the log keeps it", () => {
+  it("keeps the French one, then the English one, each on one line of 140 characters at most", () => {
+    expect(verdictNote("Un  remerciement.\n", "A thank-you.")).toBe("Un remerciement.\nA thank-you.");
+    expect(verdictNote("Un remerciement.", undefined)).toBe("Un remerciement.");
+    expect(verdictNote("x".repeat(200), "y".repeat(200)).split("\n").map((line) => line.length)).toEqual([140, 140]);
   });
 });

@@ -65,12 +65,14 @@ export function normalizeTicketEvents(tickets: TicketRecord[], role: AppRole): C
     }));
 }
 
-export function normalizeProjectEvents(projects: ProjectRecord[]): CalendarEvent[] {
+// a mission's deadline titled in the person's language (2026-11-29: "<name> deadline" in French too)
+export function normalizeProjectEvents(projects: ProjectRecord[], locale: "fr" | "en" = "en"): CalendarEvent[] {
   return projects
-    .filter((project) => project.end_date)
+    // a cancelled mission has no deadline to keep (2026-11-29: it showed under « Tout le groupe »)
+    .filter((project) => project.end_date && project.status !== "cancelled")
     .map((project) => ({
       id: `project-${project.id}`,
-      title: `${project.name} deadline`,
+      title: locale === "fr" ? `Échéance : ${project.name}` : `${project.name} deadline`,
       type: "project_deadline" as const,
       date: project.end_date as string,
       projectId: project.id,
@@ -125,7 +127,7 @@ export async function getCalendarFilterData(): Promise<CalendarFilterData> {
   };
 }
 
-export async function getCalendarEvents(role: AppRole, filters: CalendarFilters = {}) {
+export async function getCalendarEvents(role: AppRole, filters: CalendarFilters = {}, locale: "fr" | "en" = "en") {
   const [tickets, projects, roadmapProjects] = await Promise.all([
     getTickets(role),
     getProjects(),
@@ -133,7 +135,7 @@ export async function getCalendarEvents(role: AppRole, filters: CalendarFilters 
   ]);
 
   const baseEvents = [
-    ...normalizeProjectEvents(projects),
+    ...normalizeProjectEvents(projects, locale),
     ...normalizeMilestoneEvents(roadmapProjects, role),
     ...normalizeTicketEvents(tickets, role),
   ];

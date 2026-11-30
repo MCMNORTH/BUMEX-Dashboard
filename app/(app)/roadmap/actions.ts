@@ -4,8 +4,10 @@ import { redirect } from "next/navigation";
 
 import { requireRouteAccess } from "@/lib/auth/server";
 import { isManagerLikeRole } from "@/lib/auth/permissions";
+import { getCurrentLocale } from "@/lib/i18n/server";
 import { getProjectById } from "@/lib/projects/service";
 import {
+  MilestoneRefusal,
   completeMilestone,
   createMilestone,
   deleteMilestone,
@@ -16,6 +18,21 @@ import type { MilestoneFormValues, MilestoneStatus } from "@/types/milestone";
 export type MilestoneActionState = {
   error?: string;
 };
+
+type Locale = "en" | "fr";
+// a refusal in the person's language (Vanguard's FR/EN switch sets the cookie getCurrentLocale() reads; 2026-11-29)
+const tr = (locale: Locale, fr: string, en: string) => (locale === "fr" ? fr : en);
+const notLead = (locale: Locale) =>
+  tr(locale, "Seuls l’administrateur et le responsable de la mission gèrent ses jalons.", "Only the administrator and the mission’s lead manage its milestones.");
+const notAllowed = (locale: Locale) =>
+  tr(locale, "Votre rôle ne permet pas de gérer les jalons : c’est le travail de l’administrateur et des managers.", "Your role cannot manage milestones: the administrator and managers do.");
+
+// what the milestone's service refused, said in the person's language; anything else, plainly (its detail to the log)
+function failure(error: unknown, locale: Locale, fr = "Le jalon n’a pas pu être enregistré.", en = "The milestone could not be saved.") {
+  if (error instanceof MilestoneRefusal) return tr(locale, error.fr, error.en);
+  console.error("[roadmap]", error instanceof Error ? error.message : error);
+  return tr(locale, fr, en);
+}
 
 function getString(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -33,9 +50,9 @@ function parseMilestoneFormData(formData: FormData): MilestoneFormValues {
   };
 }
 
-function validate(values: MilestoneFormValues) {
+function validate(values: MilestoneFormValues, locale: Locale) {
   if (!values.project_id || !values.title || !values.status || !values.due_date) {
-    return "Project, title, status, and due date are required.";
+    return tr(locale, "La mission, le titre, le statut et l’échéance sont obligatoires.", "The mission, title, status and due date are required.");
   }
 
   return null;
@@ -70,21 +87,22 @@ export async function createMilestoneAction(
   formData: FormData,
 ): Promise<MilestoneActionState> {
   const auth = await requireRouteAccess("roadmap");
+  const locale = await getCurrentLocale();
 
   if (auth.role !== "admin" && !isManagerLikeRole(auth.role)) {
-    return { error: "You do not have permission to create milestones." };
+    return { error: notAllowed(locale) };
   }
 
   const values = parseMilestoneFormData(formData);
   const redirectTo = getRedirectTarget(formData);
-  const validationError = validate(values);
+  const validationError = validate(values, locale);
 
   if (validationError) {
     return { error: validationError };
   }
 
   if (!(await canManageRoadmapProject(values.project_id, auth.profile.id, auth.role))) {
-    return { error: "Only entity-level leads can manage milestones for projects they own." };
+    return { error: notLead(locale) };
   }
 
   await createMilestone(values, auth.profile.id);
@@ -96,29 +114,34 @@ export async function updateMilestoneAction(
   formData: FormData,
 ): Promise<MilestoneActionState> {
   const auth = await requireRouteAccess("roadmap");
+  const locale = await getCurrentLocale();
   const milestoneId = getString(formData, "milestone_id");
 
   if (auth.role !== "admin" && !isManagerLikeRole(auth.role)) {
-    return { error: "You do not have permission to edit milestones." };
+    return { error: notAllowed(locale) };
   }
 
   if (!milestoneId) {
-    return { error: "Missing milestone identifier." };
+    return { error: tr(locale, "Identifiant du jalon manquant.", "Missing milestone identifier.") };
   }
 
   const values = parseMilestoneFormData(formData);
   const redirectTo = getRedirectTarget(formData);
-  const validationError = validate(values);
+  const validationError = validate(values, locale);
 
   if (validationError) {
     return { error: validationError };
   }
 
   if (!(await canManageRoadmapProject(values.project_id, auth.profile.id, auth.role))) {
-    return { error: "Only entity-level leads can manage milestones for projects they own." };
+    return { error: notLead(locale) };
   }
 
-  await updateMilestone(milestoneId, values, auth.profile.id);
+  try {
+    await updateMilestone(milestoneId, values, auth.profile.id);
+  } catch (error) {
+    return { error: failure(error, locale) };
+  }
   redirect(`${redirectTo}${redirectTo.includes("?") ? "&" : "?"}toast=milestone-updated`);
 }
 
@@ -164,37 +187,52 @@ export async function completeMilestoneAction(formData: FormData) {
 /** Creates (no milestone_id) or updates (milestone_id) a milestone. */
 export async function saveMilestoneAction(formData: FormData): Promise<MilestoneActionState & { success?: boolean }> {
   const auth = await requireRouteAccess("roadmap");
+  const locale = await getCurrentLocale();
   const milestoneId = getString(formData, "milestone_id");
 
   if (auth.role !== "admin" && !isManagerLikeRole(auth.role)) {
-    return { error: "You do not have permission to manage milestones." };
+    return { error: notAllowed(locale) };
   }
 
   const values = parseMilestoneFormData(formData);
-  const validationError = validate(values);
+  const validationError = validate(values, locale);
 
   if (validationError) {
     return { error: validationError };
   }
 
   if (!(await canManageRoadmapProject(values.project_id, auth.profile.id, auth.role))) {
-    return { error: "Only entity-level leads can manage milestones for projects they own." };
+    return { error: notLead(locale) };
   }
 
-  if (milestoneId) await updateMilestone(milestoneId, values, auth.profile.id);
-  else await createMilestone(values, auth.profile.id);
+  // a refusal of the rules is said as such, not as a server out of reach (vanguard/one/Milestones.tsx)
+  try {
+    if (milestoneId) await updateMilestone(milestoneId, values, auth.profile.id);
+    else await createMilestone(values, auth.profile.id);
+  } catch (error) {
+    return { error: failure(error, locale) };
+  }
   return { success: true };
 }
 
 /** Completes ("complete") or deletes ("delete") a milestone of a project the person manages. */
 export async function changeMilestoneAction(milestoneId: string, projectId: string, change: "complete" | "delete"): Promise<MilestoneActionState & { success?: boolean }> {
   const auth = await requireRouteAccess("roadmap");
+  const locale = await getCurrentLocale();
 
-  if (!milestoneId || !projectId || !(await canManageRoadmapProject(String(projectId), auth.profile.id, auth.role))) {
-    return { error: "Only entity-level leads can manage milestones for projects they own." };
+  if (!milestoneId || !projectId) {
+    return { error: tr(locale, "Identifiant du jalon manquant.", "Missing milestone identifier.") };
   }
 
-  if (change === "complete") await completeMilestone(String(milestoneId), auth.profile.id);
-  else await deleteMilestone(String(milestoneId));
+  if (!(await canManageRoadmapProject(String(projectId), auth.profile.id, auth.role))) {
+    return { error: auth.role === "admin" || isManagerLikeRole(auth.role) ? notLead(locale) : notAllowed(locale) };
+  }
+
+  try {
+    if (change === "complete") await completeMilestone(String(milestoneId), auth.profile.id);
+    else await deleteMilestone(String(milestoneId));
+  } catch (error) {
+    return { error: failure(error, locale, "Le jalon n’a pas changé.", "The milestone did not change.") };
+  }
   return { success: true };
 }

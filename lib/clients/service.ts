@@ -6,6 +6,9 @@ import { matchesSearchTerms, searchTerms } from "@/lib/search/text";
 import { asPerson, select, selectOne } from "@/lib/work/db";
 import { getDocuments } from "@/lib/documents/service";
 import { getContracts } from "@/lib/contracts/service";
+import { clientRefusals } from "@/lib/clients/rules";
+import type { Locale } from "@/lib/i18n/config";
+import { Refusal } from "@/lib/i18n/refusal";
 import type { AppRole } from "@/types/auth";
 import type {
   ClientAccountManager,
@@ -548,9 +551,11 @@ export async function getClientRelationshipSummary(clientId: string, role: AppRo
   }).length;
   const delayedProjects = projects.filter((project) => project.health === "delayed" || project.health === "at_risk").length;
   const expiredContracts = contracts.filter((contract) => contract.status === "expired").length;
+  // the next contract to renew: one still running (an archived or cancelled one renews nothing) whose date is to come
+  // (lib/contracts/rules.ts getRenewalState)
   const upcomingContractRenewal =
     contracts
-      .filter((contract) => contract.renewal_date || contract.end_date)
+      .filter((contract) => contract.renewalState === "renewing_soon" || contract.renewalState === "scheduled")
       .sort((left, right) => (left.daysUntilRenewal ?? 9999) - (right.daysUntilRenewal ?? 9999))[0] ?? null;
   const upcomingProjectDeadline =
     projects
@@ -614,8 +619,9 @@ const payloadParams = (p: ReturnType<typeof parseClientPayload>) => [
   p.prospect_stage, p.next_follow_up_at, p.account_manager_id, p.notes,
 ];
 
-// floor: the entity it is created from; the test floor's clients are its own (0011)
-export async function createClientRecord(values: ClientFormValues, actorUserId: string, floor: string | null = null) {
+// floor: the entity it is created from; the test floor's clients are its own (0011). locale: the person's language,
+// for the refusals (lib/clients/rules.ts)
+export async function createClientRecord(values: ClientFormValues, actorUserId: string, floor: string | null = null, locale: Locale = "en") {
   const payload = parseClientPayload(values);
   const data = await asPerson((tx) =>
     selectOne<{ id: string }>(
@@ -630,7 +636,7 @@ export async function createClientRecord(values: ClientFormValues, actorUserId: 
   );
 
   if (!data) {
-    throw new Error("Client creation did not return an id.");
+    throw new Refusal(clientRefusals.notSaved(locale));
   }
 
   await logActivity({
@@ -644,7 +650,7 @@ export async function createClientRecord(values: ClientFormValues, actorUserId: 
   return data.id;
 }
 
-export async function updateClient(id: string, values: ClientFormValues, actorUserId: string) {
+export async function updateClient(id: string, values: ClientFormValues, actorUserId: string, locale: Locale = "en") {
   const payload = parseClientPayload(values);
   const previous = await asPerson(async (tx) => {
     const before = await selectOne<{ name: string; status: ClientStatus; account_manager_id: string | null; contact_email: string | null; type: ClientRecord["type"] }>(
@@ -659,7 +665,7 @@ export async function updateClient(id: string, values: ClientFormValues, actorUs
         where id = $17::uuid`,
       [...payloadParams(payload), id],
     );
-    if (!updated) throw new Error("You cannot edit this client.");
+    if (!updated) throw new Refusal(clientRefusals.cannotEditThis(locale));
     return before;
   });
 
@@ -698,13 +704,13 @@ export async function updateClient(id: string, values: ClientFormValues, actorUs
   return id;
 }
 
-export async function archiveClient(id: string, actorUserId: string) {
+export async function archiveClient(id: string, actorUserId: string, locale: Locale = "en") {
   const archived = await asPerson((tx) =>
     tx.run("update work.client set status = 'archived', prospect_stage = null, next_follow_up_at = null where id = $1::uuid", [id]),
   );
 
   if (!archived) {
-    throw new Error("You cannot archive this client.");
+    throw new Refusal(clientRefusals.cannotArchive(locale));
   }
 
   await logActivity({

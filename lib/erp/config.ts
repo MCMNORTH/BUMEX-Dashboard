@@ -2,8 +2,10 @@ import type { Locale } from "@/lib/i18n/config";
 import { erpModuleKeys, erpRoles, type ErpAccess, type ErpModuleKey, type ErpRole } from "@/types/erp";
 import type { BumexEntityCode } from "@/types/entity";
 
+// The one dictionary of the roles' names (2026-11-30, the documentation's finding 44): Settings, Permissions, History,
+// People and every chip read it (vanguard/i18n.ts and vanguard/one/labels.ts take theirs from here).
 export const erpRoleLabels: Record<ErpRole, Record<Locale, string>> = {
-  admin: { fr: "Administrateur ERP", en: "ERP administrator" },
+  admin: { fr: "Administrateur", en: "Administrator" },
   partner: { fr: "Associé", en: "Partner" },
   raf: { fr: "Responsable administratif et financier", en: "Finance & administration lead" },
   manager: { fr: "Manager", en: "Manager" },

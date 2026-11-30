@@ -13,9 +13,12 @@ import { textAsk } from '../../one/ask'; // [bumex-one] 0023: a payroll cancelle
 // [bumex-one] bilingual: every text follows the person's language, say('français', 'English') (vanguard/one/say.ts, 2026-11-21)
 
 type Tab = 'people' | 'employees' | 'sheet' | 'headcount' | 'payroll' | 'statements' | 'rules'; // [bumex-one] people
+const TABS: readonly Tab[] = ['people', 'employees', 'sheet', 'headcount', 'payroll', 'statements', 'rules']; // [bumex-one] the tabs a link may ask for (2026-11-29)
 const CATS = Object.keys(CATEGORY_FR) as EmployeeCategory[];
 import { Select, Suggest } from '../Select';
 import { PageRefresh } from '../../one/PageRefresh'; // [bumex-one] ↻ at the right of the header (2026-11-22)
+import { knownTab } from '../../one/tabs'; // [bumex-one] an unknown tab opens the default one (2026-11-29)
+import { rememberTab, useShowTab } from '../../one/room-tab'; // [bumex-one] a tab picked is the room's, ui.tab (2026-11-30)
 const CONTRACTS = ['CDI', 'CDD', 'Stage', 'Prestataire', 'Associé'];
 // [bumex-one] categories, contracts and a run's status stay stored as they are (codes, French words); English only on screen
 const CATEGORY_EN: Record<EmployeeCategory, string> = { partner: 'Partner', manager: 'Manager', senior: 'Senior', assistant: 'Assistant', intern: 'Intern', support: 'Support' };
@@ -30,8 +33,10 @@ export function HrPanel({ entityId, initialTab }: { entityId: Id; initialTab?: s
   const hrModule = canUseModule(state, 'hr');
   // "person:<id>" opens that person's page on the People tab (BUMEX One's /team/<id> links)
   const personId = initialTab?.startsWith('person:') ? initialTab.slice(7) : null;
-  const [tab, setTab] = useState<Tab>(personId || !hrModule ? 'people' : (initialTab as Tab) || 'employees');
-  useEffect(() => { if (initialTab && (hrModule || initialTab === 'people' || initialTab.startsWith('person:'))) setTab(initialTab.startsWith('person:') ? 'people' : initialTab as Tab); }, [initialTab, hrModule]);
+  const [tab, setShown] = useState<Tab>(personId || !hrModule ? 'people' : knownTab(initialTab, TABS) ?? 'employees'); // [bumex-one] an unknown tab: the default one
+  useEffect(() => { const asked = initialTab?.startsWith('person:') ? 'people' : knownTab(initialTab, TABS); if (asked && (hrModule || asked === 'people')) setShown(asked); }, [initialTab, hrModule]); // [bumex-one] an unknown tab changes nothing (2026-11-29)
+  const setTab = (next: Tab) => { setShown(next); rememberTab(next); }; // [bumex-one] a tab picked is the room's (ui.tab, one/room-tab.ts, 2026-11-30)
+  useShowTab('hr', personId && tab === 'people' ? `person:${personId}` : tab); // [bumex-one] for the header's "?" (2026-11-30)
   const [employeeId, setEmployeeId] = useState<Id | null>(null);
   const hc = headcount(state, entityId);
   const lastMonth = useMemo(() => { const d = new Date(state.today + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); }, [state.today]);

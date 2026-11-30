@@ -1,6 +1,7 @@
 "use server";
 
 import { requireErpAccess } from "@/lib/erp/server";
+import { getCurrentLocale } from "@/lib/i18n/server";
 import { asPerson } from "@/lib/work/db";
 import type { AppRole } from "@/types/auth";
 
@@ -24,9 +25,11 @@ export async function myAccountAction(): Promise<MyAccount> {
 }
 
 // The person's default entity (0015): the floor the app opens on and the logo comes back to. One of the floors they
-// see, never the test floor; null goes back to their home entity.
+// see, never the test floor; null goes back to their home entity. Its messages in the person's language, the
+// database's own error logged and never shown (2026-11-30, finding 49).
 export async function setDefaultEntityAction(entityId: string | null): Promise<{ error?: string }> {
   const { auth } = await requireErpAccess();
+  const fr = (await getCurrentLocale()) === "fr";
   try {
     const done = await asPerson((tx) =>
       tx.query(
@@ -38,8 +41,9 @@ export async function setDefaultEntityAction(entityId: string | null): Promise<{
         [auth.profile.id, entityId || null],
       ),
     );
-    return done.length ? {} : { error: "Cette entité n'est pas l'une des vôtres." };
+    return done.length ? {} : { error: fr ? "Cette entité n'est pas l'une des vôtres." : "This entity is not one of yours." };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Le choix n'est pas enregistré." };
+    console.error("[settings:default-entity]", error instanceof Error ? error.message : error);
+    return { error: fr ? "Le choix n'est pas enregistré. Réessayez dans un instant." : "The choice was not saved. Try again in a moment." };
   }
 }

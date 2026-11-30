@@ -17,17 +17,24 @@ export async function GET(
   const previewAuth = isDevPreviewAuthEnabled() ? getDevPreviewAuthContext() : null;
   const effectiveAuth = auth.user && auth.profile && auth.role ? auth : previewAuth;
   const effectiveRole = effectiveAuth?.role ?? null;
+  // the refusals in the person's language (2026-11-30: "Unauthorized" and "Not found" were English only)
+  const locale = await getCurrentLocale();
 
   if (!effectiveRole) {
-    return new NextResponse("Unauthorized", { status: 401 });
+    return new NextResponse(
+      locale === "fr" ? "Connectez-vous pour ouvrir cette facture." : "Sign in to open this invoice.",
+      { status: 401 },
+    );
   }
 
   const { id } = await params;
-  const locale = await getCurrentLocale();
   const invoice = await getInvoiceById(id, effectiveRole);
 
   if (!invoice) {
-    return new NextResponse("Not found", { status: 404 });
+    return new NextResponse(
+      locale === "fr" ? "Cette facture est introuvable ou ne vous est pas ouverte." : "This invoice could not be found or is not open to you.",
+      { status: 404 },
+    );
   }
 
   if (invoice.approval_status !== "approved") {

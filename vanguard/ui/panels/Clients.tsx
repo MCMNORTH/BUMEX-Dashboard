@@ -21,6 +21,9 @@ import { WideNote } from '../../one/WideNote'; // [mobile]
 import { InvoiceSheet, defaultInvoiceLang, type InvoiceLang, type InvoiceSheetData } from '../../one/InvoiceSheet'; // [bumex-one] the invoice as printed
 import { InvoiceFit } from '../../one/InvoiceFit'; // [bumex-one]
 import { PageRefresh } from '../../one/PageRefresh'; // [bumex-one] ↻ at the right of the header (2026-11-22)
+import { knownTab } from '../../one/tabs'; // [bumex-one] an unknown tab opens the default one (2026-11-29)
+import { useShowTab } from '../../one/room-tab'; // [bumex-one] the header's "?" (2026-11-30)
+import { leavePage } from '../../one/back'; // [bumex-one] a client's or a contract's own Back (2026-11-29)
 // [bumex-one] bilingual: every text follows the person's language, say('français', 'English') (vanguard/one/say.ts, 2026-11-21)
 
 // Withholding codes that a customer applies on our invoices (the receivable side), as opposed to the ones we apply on suppliers.
@@ -37,6 +40,9 @@ export function whtCodeFor(codes: TaxCode[], entityId: Id): TaxCode | undefined 
   return own.find((x) => x.code === 'RAS-7') ?? own.find((x) => Math.abs(x.rate - 0.07) < 1e-9);
 }
 type Tab = 'invoices' | 'credits' | 'new' | 'payments' | 'aging' | 'dunning' | 'customers' | 'withholding' | 'contracts' | 'letterhead'; // [bumex-one] contracts, letterhead, credits (2026-11-29)
+// [bumex-one] the tabs a link may ask for, and a client's or a contract's page (2026-11-29)
+const CLIENTS_TABS: readonly Tab[] = ['invoices', 'credits', 'new', 'payments', 'aging', 'dunning', 'customers', 'withholding', 'contracts', 'letterhead'];
+const CLIENTS_PAGE = /^(client|contract):.+$/;
 const CATEGORIES = [['AUDIT', 'Audit', 'Audit'], ['TAX', 'Fiscal', 'Tax'], ['LEGAL', 'Juridique', 'Legal'], ['ADVISORY', 'Conseil', 'Advisory'], ['IT', 'IT', 'IT'], ['OTHER', 'Autre', 'Other']];
 const REGIMES: [CounterpartyRegime, string, string][] = [['standard', 'Standard', 'Standard'], ['gta', 'GTA · sous-traitant enregistré', 'GTA · registered subcontractor'], ['exempt', 'Exonéré', 'Exempt'], ['non_resident', 'Non-résident · export', 'Non-resident · export'], ['public', 'Organisme public', 'Public body']];
 
@@ -64,14 +70,18 @@ const regimeSay = (say: Say, regime: CounterpartyRegime | undefined) => { const 
 export function ClientsPanel({ entityId, initialTab }: { entityId: Id; initialTab?: string | null }) {
   const { state, t } = useStore();
   const say = useSay(); // [bumex-one]
-  const [tab, setTab] = useState<Tab>((initialTab as Tab) || 'invoices');
+  const [tab, setTab] = useState<Tab>(knownTab(initialTab, CLIENTS_TABS, CLIENTS_PAGE) ?? 'invoices'); // [bumex-one] an unknown tab: the default one
   // [bumex-one] the tab cleared (Back, Escape: one/back.ts) closes a client's or a contract's page, back to its list
-  useEffect(() => { if (initialTab) setTab(initialTab as Tab); else setTab((was) => (was.startsWith('client:') ? 'customers' as Tab : was.startsWith('contract:') ? 'contracts' as Tab : was)); }, [initialTab]);
+  useEffect(() => { const asked = knownTab(initialTab, CLIENTS_TABS, CLIENTS_PAGE); if (asked) setTab(asked); else if (!initialTab) setTab((was) => (was.startsWith('client:') ? 'customers' as Tab : was.startsWith('contract:') ? 'contracts' as Tab : was)); }, [initialTab]);
   const [payFor, setPayFor] = useState<Id | null>(null);
   // [bumex-one] a draft opened in the invoice form (asked on 2026-11-17); the "new invoice" tab starts a blank one
   const [editInvoiceId, setEditInvoiceId] = useState<Id | null>(null);
   const editing = editInvoiceId ? state.salesInvoices.find((i) => i.id === editInvoiceId && i.status === 'draft') : undefined;
-  const pickTab = (next: Tab) => { if (next !== tab) setEditInvoiceId(null); setTab(next); };
+  // [bumex-one] a tab chosen here is the room's (ui.tab), so opening a client or a contract again, even the one just left,
+  // always opens it (2026-11-29)
+  const go = (next: Tab) => { setTab(next); useStore.getState().setUi({ tab: next }); };
+  useShowTab('clients', tab); // [bumex-one] the tab shown, for the header's "?" (one/room-tab.ts, 2026-11-30)
+  const pickTab = (next: Tab) => { if (next !== tab) setEditInvoiceId(null); go(next); };
   const ag = aging(state, entityId);
   const tabs = [
     { id: 'invoices' as Tab, label: t('tab_invoices') }, { id: 'credits' as Tab, label: say('Avoirs', 'Credit notes') } /* [bumex-one] 2026-11-29 */, { id: 'new' as Tab, label: editing ? say('Modifier le brouillon', 'Edit draft') : t('tab_new_invoice') }, { id: 'payments' as Tab, label: t('tab_payments') },
@@ -81,7 +91,7 @@ export function ClientsPanel({ entityId, initialTab }: { entityId: Id; initialTa
   ];
   // [bumex-one] "client:<id>" and "contract:<id>" open that client's or contract's page
   const page = (tab as string).match(/^(client|contract):(.+)$/);
-  const closePage = (back: Tab) => { setTab(back); useStore.getState().setUi({ tab: null }); };
+  const closePage = (back: Tab) => leavePage(back); // [bumex-one] back to its list, no entry added (one/back.ts, 2026-11-29)
   return (
     <>
       <div className="sheet-head">
@@ -90,9 +100,9 @@ export function ClientsPanel({ entityId, initialTab }: { entityId: Id; initialTa
         <PageRefresh />
       </div>
       <div className="sheet-body">
-        {tab === 'invoices' && <Invoices entityId={entityId} onPay={(id) => { setPayFor(id); setTab('payments'); }} onEdit={(id) => { setEditInvoiceId(id); setTab('new'); }} />}
+        {tab === 'invoices' && <Invoices entityId={entityId} onPay={(id) => { setPayFor(id); go('payments'); }} onEdit={(id) => { setEditInvoiceId(id); go('new'); }} />}{/* [bumex-one] go: 2026-11-29 */}
         {tab === 'credits' && <CreditNotesList entityId={entityId} />}{/* [bumex-one] 2026-11-29 */}
-        {tab === 'new' && <NewInvoice key={editing?.id ?? 'new'} entityId={entityId} editing={editing} onDone={() => { setEditInvoiceId(null); setTab('invoices'); }} />}
+        {tab === 'new' && <NewInvoice key={editing?.id ?? 'new'} entityId={entityId} editing={editing} onDone={() => { setEditInvoiceId(null); go('invoices'); }} />}{/* [bumex-one] go: 2026-11-29 */}
         {tab === 'payments' && <Payments entityId={entityId} preselect={payFor} />}
         {tab === 'aging' && <AgingView entityId={entityId} />}
         {tab === 'dunning' && <Dunning entityId={entityId} />}
@@ -608,7 +618,7 @@ function Customers({ entityId }: { entityId: Id }) {
   };
   const save = () => {
     const patch = { name: name.trim(), regime, defaultCurrency: currency, paymentTermsDays: Number(terms) || 30, withholdingCodeId: wht || undefined, nif: nif || undefined, email: email || undefined, address: address.trim() || undefined, country: regime === 'non_resident' ? 'XX' : 'MR', collectiveId: collectiveId || undefined };
-    if (apply((s) => (editing ? updateCustomer(s, editing.id, { ...patch, code: code.trim() || editing.code }) : addCustomer(s, { entityId, code: code.trim() || undefined, ...patch })), editing ? say('Fiche client mise à jour', 'Client profile updated') : say('Client créé avec son compte auxiliaire', 'Client created with its sub-ledger account'))) load(null);
+    if (apply((s) => (editing ? updateCustomer(s, editing.id, { ...patch, code: code.trim() || editing.code }) : addCustomer(s, { entityId, code: code.trim() || undefined, ...patch })), editing ? say('Fiche client mise à jour', 'Client profile updated') : say('Compte client créé avec son compte auxiliaire', 'Customer account created with its sub-ledger account'))) load(null); // [bumex-one] « compte client », as its card (2026-11-29)
   };
   const open = openInvoices(state, entityId);
   // [bumex-one] deactivate / reactivate (2026-11-29): no new invoice for it; its invoices, receipts and account stay
@@ -639,7 +649,9 @@ function Customers({ entityId }: { entityId: Id }) {
       </div>
       <aside className="side">
         <div className="card">
-          <h2>{editing ? say(`Fiche · ${editing.code}`, `Profile · ${editing.code}`) : say('Nouveau client', 'New client')}</h2>
+          {/* [bumex-one] the customer account of this entity's books (erp.customer), not the group's relationship record (« Nouvelle relation client », one/Clients.tsx): two « Nouveau client » on one tab before (2026-11-29) */}
+          <h2>{editing ? say(`Fiche · ${editing.code}`, `Profile · ${editing.code}`) : say('Nouveau compte client', 'New customer account')}</h2>
+          {!editing && <div className="small muted" style={{ marginBottom: 6 }}>{say('Le client dans la comptabilité de cette entité : ses factures et son compte auxiliaire.', "The client in this entity's books: its invoices and its sub-ledger account.")}</div>}{/* [bumex-one] */}
           <Field label={say('Nom', 'Name')}><input className="in" value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <div className="grid2" style={{ marginTop: 8 }}>
             <Field label={say('Code auxiliaire (unique)', 'Sub-ledger code (unique)')}><input className="in mono" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder={editing ? editing.code : `auto · ${nextCode}`} /></Field>

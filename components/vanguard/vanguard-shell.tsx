@@ -13,8 +13,10 @@ import { NavigationProgress } from "@/components/layout/navigation-progress";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { VanguardLoading } from "@/components/vanguard/vanguard-loading";
 import { ROOM_KEYS, type Room } from "@/vanguard/i18n";
+import { openLink } from "@/vanguard/one/back";
 import { mailOutcomeMessage } from "@/vanguard/one/mail-outcome";
 import { OneRoleContext } from "@/vanguard/one/one-role";
+import { roomClosed } from "@/vanguard/one/room-access";
 import { roomOfLink } from "@/vanguard/one/room-link";
 import { MODULE_ONLY, useStore } from "@/vanguard/store";
 import type { AppRole } from "@/types/auth";
@@ -25,7 +27,9 @@ const VanguardApp = dynamic(() => import("@/components/vanguard/vanguard-app"), 
 const ROOMS: readonly string[] = [...ROOM_KEYS, ...MODULE_ONLY];
 
 // /vanguard?room=…&tab=…: a room opened from a link (BUMEX One's old addresses lead here, next.config.ts), as Vanguard's
-// rail opens it (vanguard/ui/Sidebar.tsx); the address is then cleaned.
+// rail opens it (vanguard/ui/Sidebar.tsx); the address is then cleaned. The link's screen takes the place of the entry it
+// arrived on, and a detail page (mission:…, client:…) opens over its room's list, so Back and Escape lead to that list
+// (vanguard/one/back.ts openLink); a room closed to the person says so (vanguard/one/RoomClosed.tsx), with no list under it.
 function RoomLink() {
   const params = useSearchParams();
   const pathname = usePathname();
@@ -36,20 +40,26 @@ function RoomLink() {
 
   useEffect(() => {
     if (!loaded || !room) return;
-    const { ui, openRoom, toast } = useStore.getState();
-    window.history.replaceState(null, "", "/vanguard");
+    const { ui, toast } = useStore.getState();
+    // the address cleaned; the screen this entry shows, if any, kept (one/back.ts: a link followed inside the app arrives
+    // on a new entry, one place further)
+    const shown = window.history.state?.vg;
+    window.history.replaceState(shown ? { vg: shown } : null, "", "/vanguard");
     // back from connecting Outlook (lib/mail): what came of it
     const outcome = mail ? mailOutcomeMessage(mail, (fr, en) => (ui.lang === "fr" ? fr : en)) : null;
     if (outcome) toast(outcome.kind, outcome.text);
     // a board's settings (mission:<id>:rules) open the Tasks room's "Statuts et règles", on that mission's floor
     const link = roomOfLink(room, tab);
     if (!ROOMS.includes(link.room)) return;
+    const { state } = useStore.getState();
+    let entityId = ui.entityId;
+    // the holding's page is the holding floor's: the rail then shows that floor (as the floor menu and the Reports card do)
+    if (link.room === "penthouse") entityId = state.entities.find((e) => e.isHolding)?.id ?? entityId;
     if (link.projectId) {
-      const { state, goFloor } = useStore.getState();
       const mission = state.engagements.find((e) => e.id === link.projectId || (e as { projectId?: string }).projectId === link.projectId);
-      if (mission && mission.entityId !== ui.entityId) goFloor(mission.entityId);
+      if (mission) entityId = mission.entityId;
     }
-    openRoom(link.room as Room, link.tab); // [bumex-one] the pages only (the 3D building retired, 2026-11-28)
+    openLink(link.room as Room, link.tab, { entityId, list: !entityId || !roomClosed(state, entityId, link.room as Room) });
   }, [loaded, room, tab, mail]);
   return null;
 }

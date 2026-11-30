@@ -1,6 +1,6 @@
 # The board's stages and rules
 
-Each floor has **one board**: its stages (the columns) and the rules for moving cards. All the floor's engagements follow it: a stage added appears on each.
+Each floor has **one board**: its stages (the columns) and the rules for moving cards. All the floor's missions follow it: a stage added appears on each.
 
 **Who:** the administrator, partners, the finance and administration lead, and the managers whose floor it is. The others see the board read-only.
 
@@ -37,7 +37,7 @@ For each stage:
 
 ## Saving
 
-**Save the board** applies it to all the floor's engagements; no card changes stage. **Discard the changes** goes back to the saved version. If someone saved meanwhile, reload the page.
+**Save the board** applies it to all the floor's missions; no card changes stage. **Discard the changes** goes back to the saved version. If someone saved meanwhile, reload the page.
 
 The stage names are the floor's own: they read the same in both languages.
 

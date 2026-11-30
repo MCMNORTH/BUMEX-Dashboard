@@ -14,18 +14,18 @@ import { confirmAsk } from './ask';
 import { Loading, SkList } from './skeleton';
 import { invalidate, useCached } from './cache';
 import { POLICY } from './policies';
+import { stamp } from './moment';
 
 // The Settings room's Permissions tab, for the administrators who manage access (the "role modifiers"): who sees which
 // entity, and which parts of each. A role gives its standard parts; each person's can be tweaked per entity (a tweaked
-// cell is marked). Missions, tasks and time are everyone's, by their role and their missions. The building in 3D is
-// an option, off unless given (0010); so is the test floor (the basement, 0011), a row of its own that "every entity"
-// leaves out. Saved by lib/erp/permissions.ts, in the modifier's own session: the database refuses anyone else.
+// cell is marked). Missions, tasks and time are everyone's, by their role and their missions. The test floor (the
+// basement, 0011) is off unless given, a row of its own that "every entity" leaves out. Saved by lib/erp/permissions.ts, in the modifier's own session: the database refuses anyone else.
 
 type Filter = 'all' | 'access' | 'none' | 'modifiers';
 type Draft = PersonAccess & { homeEntity: BumexEntityCode | null };
 
 const SHORT: Record<string, [string, string]> = {
-  accounting: ['Compta', 'Acct'], clients: ['Clients', 'Sales'], suppliers: ['Fourn.', 'Supp.'], bank: ['Tréso.', 'Bank'], assets: ['Immo.', 'Assets'],
+  accounting: ['Compta', 'Acct'], clients: ['Clients', 'Clients'], suppliers: ['Fourn.', 'Supp.'], bank: ['Tréso.', 'Treas.'], assets: ['Immo.', 'Assets'],
   hr: ['RH', 'HR'], tax: ['Fisc.', 'Tax'], archives: ['Arch.', 'Arch.'], reports: ['Rapp.', 'Rep.'],
 };
 const standard = (role: ErpRole): ErpModuleKey[] => resolveErpModules(role, null).filter((m) => m !== 'consolidation');
@@ -58,15 +58,15 @@ const realEntities = (data: PermissionsData) => data.entities.filter((e) => !e.i
 function draftOf(p: PermissionPerson, entities: BumexEntityCode[]): Draft {
   if (p.access) return { ...p.access, homeEntity: p.homeEntity };
   const home = p.homeEntity ?? entities[0];
-  return { role: 'staff', allEntities: false, parts: { [home]: standard('staff') }, consolidation: false, managesAccess: false, view3d: false, homeEntity: p.homeEntity };
+  return { role: 'staff', allEntities: false, parts: { [home]: standard('staff') }, consolidation: false, managesAccess: false, homeEntity: p.homeEntity };
 }
 
 export function PermissionsPanel() {
   const { say, lang, roleName } = useWords();
   // kept between visits; read again when the people or their access move (one/policies.ts); null: the person does
-  // not manage access (a failed read says the same, as before)
+  // not manage access; a failed read says so, with a retry (2026-11-30: it showed the policy text)
   const cached = useCached<PermissionsData | null>(['permissions'], () => permissionsAction(), POLICY.permissions);
-  const data = cached.data === undefined ? (cached.error ? null : undefined) : cached.data;
+  const data = cached.data;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [selected, setSelected] = useState<string | null>(null);
@@ -80,6 +80,7 @@ export function PermissionsPanel() {
     await cached.refresh();
   };
 
+  if (data === undefined && cached.error) return <div className="banner warn" role="alert">{say("Les accès n'ont pas pu être lus : le serveur n'a pas répondu.", 'The access list could not be read: the server did not answer.')} <button className="btn sm" onClick={() => void refresh()}>{say('Réessayer', 'Try again')}</button></div>;
   if (data === undefined) return <Loading><SkList rows={7} card /></Loading>;
   if (data === null) return <div className="banner info">{say("Les accès sont gérés par les administrateurs qui modifient les rôles.", 'Access is managed by the administrators who modify roles.')}</div>;
 
@@ -123,8 +124,9 @@ export function PermissionsPanel() {
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, alignItems: 'center' }}>
                 <b style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</b>
                 <span style={{ display: 'flex', gap: 3, flex: 'none' }}>
-                  {p.access?.managesAccess && <Chip kind="good">{say('Rôles', 'Roles')}</Chip>}
-                  {testCode && p.access?.parts[testCode] && <Chip kind="warn">TEST</Chip>}
+                  {/* [2026-11-30] one name, the filter's and the checkbox's: « Modificateur (de rôles) »; the test floor by its name */}
+                  {p.access?.managesAccess && <span title={say('Modificateur de rôles : change les rôles et les accès de chacun', "Role modifier: changes everyone's roles and access")}><Chip kind="good">{say('Modificateur', 'Modifier')}</Chip></span>}
+                  {testCode && p.access?.parts[testCode] && <Chip kind="warn">{say('Étage de test', 'Test floor')}</Chip>}
                   {p.neverSignedIn && <Chip kind="warn">{say('Invité', 'Invited')}</Chip>}
                   {!p.access && <Chip kind="dim">{p.removed ? say('Retiré', 'Removed') : '—'}</Chip>}
                 </span>
@@ -202,7 +204,7 @@ function Editor({ person, data, onSaved }: { person: PermissionPerson; data: Per
       return { ...d, parts: { ...d.parts, ...Object.fromEntries(visible.map((code) => { const now = d.parts[code] ?? []; return [code, on ? now.filter((x) => x !== m) : [...new Set([...now, m])]]; })) } };
     });
     const toggleRow = (code: ErpEntityCode) => setDraft((d) => ({ ...d, parts: { ...d.parts, [code]: (d.parts[code]?.length ?? 0) === erpEntityModuleKeys.length ? [] : [...erpEntityModuleKeys] } }));
-    const resetToRole = () => setDraft((d) => ({ ...d, parts: Object.fromEntries(Object.keys(d.parts).map((code) => [code, standard(d.role)])), consolidation: erpConsolidationRoles.includes(d.role), view3d: false }));
+    const resetToRole = () => setDraft((d) => ({ ...d, parts: Object.fromEntries(Object.keys(d.parts).map((code) => [code, standard(d.role)])), consolidation: erpConsolidationRoles.includes(d.role) }));
 
     const run = async (work: () => Promise<{ error?: PermissionsError }>, ok: string) => {
       setBusy(true);
@@ -236,7 +238,7 @@ function Editor({ person, data, onSaved }: { person: PermissionPerson; data: Per
           <div style={{ minWidth: 0 }}>
             <b style={{ fontSize: 14 }}>{person.name}</b>{self && <span className="small muted"> · {say('vous', 'you')}</span>}
             <div className="small muted">{person.email}{person.jobTitle ? ` · ${person.jobTitle}` : ''}</div>
-            {person.neverSignedIn && <div className="small" style={{ color: 'var(--warn)' }}>{person.invitedUntil && new Date(person.invitedUntil) > new Date() ? say(`Invitation envoyée, valable jusqu'au ${person.invitedUntil.slice(0, 10)}`, `Invitation sent, valid until ${person.invitedUntil.slice(0, 10)}`) : say("Pas encore connecté·e", 'Not signed in yet')}</div>}
+            {person.neverSignedIn && <div className="small" style={{ color: 'var(--warn)' }}>{person.invitedUntil && new Date(person.invitedUntil) > new Date() ? say(`Invitation envoyée, valable jusqu'au ${stamp(person.invitedUntil)}`, `Invitation sent, valid until ${stamp(person.invitedUntil)}`) : say("Pas encore connecté·e", 'Not signed in yet')}</div>}
           </div>
           <div className="toolbar" style={{ gap: 6 }}>
             {person.neverSignedIn && <button className="btn sm" disabled={busy} onClick={resend}>{say("Renvoyer l'invitation", 'Send invitation again')}</button>}
@@ -275,7 +277,9 @@ function Editor({ person, data, onSaved }: { person: PermissionPerson; data: Per
               <tr>
                 <th style={{ padding: '4px 6px' }}>{say('Entité', 'Entity')}</th>
                 {erpEntityModuleKeys.map((m) => (
-                  <th key={m} style={{ ...cell, fontSize: 10.5, cursor: 'pointer' }} title={`${erpModules[m].label[lang]} · ${say('cliquer : toute la colonne', 'click: the whole column')}`} onClick={() => toggleColumn(m)}>{SHORT[m][lang === 'fr' ? 0 : 1]}</th>
+                  <th key={m} style={{ ...cell, fontSize: 10.5 }}>{/* [2026-11-30] a button: the whole column from the keyboard too */}
+                    <button type="button" className="linkish" style={{ fontSize: 10.5, fontWeight: 600 }} onClick={() => toggleColumn(m)} title={`${erpModules[m].label[lang]} · ${say('toute la colonne', 'the whole column')}`} aria-label={say(`${erpModules[m].label.fr} : cocher ou décocher toute la colonne`, `${erpModules[m].label.en}: tick or untick the whole column`)}>{SHORT[m][lang === 'fr' ? 0 : 1]}</button>
+                  </th>
                 ))}
               </tr>
             </thead>
@@ -287,11 +291,14 @@ function Editor({ person, data, onSaved }: { person: PermissionPerson; data: Per
                   <tr key={e.code} style={{ opacity: on ? 1 : 0.5, background: e.isTest ? 'var(--warn-bg)' : undefined, borderTop: e.isTest ? '2px dashed var(--border)' : undefined }}
                     title={e.isTest ? say("Étage de test (sous-sol) : à part de « toutes les entités », désactivé par défaut. Rien n'y touche les autres étages.", "The test floor (basement): apart from 'every entity', off by default. Nothing there touches the other floors.") : undefined}>
                     <td style={{ padding: '3px 6px', whiteSpace: 'nowrap', borderBottom: '1px solid var(--line)' }}>
-                      <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                        <input type="checkbox" checked={on} disabled={draft.allEntities && !e.isTest} onChange={() => toggleEntity(e.code)} aria-label={say(`Voit ${e.name}`, `Sees ${e.name}`)} />
-                        <span style={{ fontWeight: 600, width: 34 }}>{e.floor}</span>
-                        <span className="muted" style={{ cursor: on ? 'pointer' : 'default' }} title={on ? say('cliquer : toute la ligne', 'click: the whole row') : undefined} onClick={(ev) => { ev.preventDefault(); if (on) toggleRow(e.code); }}>{e.name}</span>
-                      </label>
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          <input type="checkbox" checked={on} disabled={draft.allEntities && !e.isTest} onChange={() => toggleEntity(e.code)} aria-label={say(`Voit ${e.name}`, `Sees ${e.name}`)} />
+                          <span style={{ fontWeight: 600, width: 34 }}>{e.floor}</span>
+                        </label>
+                        {/* [2026-11-30] a button: the whole row from the keyboard too */}
+                        <button type="button" className="linkish" disabled={!on} onClick={() => toggleRow(e.code)} title={on ? say('toute la ligne', 'the whole row') : undefined} aria-label={say(`${e.name} : cocher ou décocher toute la ligne`, `${e.name}: tick or untick the whole row`)}>{e.name}</button>
+                      </div>
                     </td>
                     {erpEntityModuleKeys.map((m) => {
                       const has = parts.includes(m);
@@ -332,7 +339,9 @@ function TestFloorCard({ ready, testers, onDone }: { ready: boolean; testers: nu
       const result = await prepareTestFloorAction().catch(() => ({ error: 'unavailable' as const }));
       setBusy(false);
       if (result.error && result.error !== 'ready') { toast('error', say("L'étage de test n'a pas pu être préparé, réessayez.", 'The test floor could not be prepared, try again.')); return; }
-      toast('ok', say('Étage de test prêt : exemples ajoutés', 'Test floor ready: samples added'));
+      // [2026-11-30] already there: said so, nothing added
+      if (result.error === 'ready') toast('info', say("Les exemples sont déjà en place : rien n'a été ajouté", 'The samples are already in place: nothing was added'));
+      else toast('ok', say('Étage de test prêt : exemples ajoutés', 'Test floor ready: samples added'));
       await onDone();
       await reload();
     };
@@ -437,8 +446,8 @@ function InviteForm({ data, onClose, onDone }: { data: PermissionsData; onClose:
         <h2 style={{ marginBottom: 6 }}>{say('Inviter une personne', 'Invite someone')}</h2>
         <div className="small muted" style={{ marginBottom: 8 }}>{say("Son compte est créé avec le standard du rôle sur son entité (toutes les entités pour un administrateur, un associé ou un RAF), à ajuster ensuite. Elle reçoit un lien pour choisir son mot de passe, valable 7 jours.", "Their account gets the role's standard on their entity (every entity for an administrator, partner or finance lead), to adjust afterwards. They receive a link to choose their password, valid for 7 days.")}</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
-          <Field label={say('Nom complet', 'Full name')} style={{ flex: '1 1 160px' }}><input className="in" style={{ height: 28 }} value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} placeholder="Prénom Nom" /></Field>
-          <Field label="E-mail" style={{ flex: '1 1 180px' }}><input className="in" style={{ height: 28 }} type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="prenom.nom@bumex.mr" /></Field>
+          <Field label={say('Nom complet', 'Full name')} style={{ flex: '1 1 160px' }}><input className="in" style={{ height: 28 }} value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} placeholder={say('Prénom Nom', 'First Last')} /></Field>
+          <Field label="E-mail" style={{ flex: '1 1 180px' }}><input className="in" style={{ height: 28 }} type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder={say('prenom.nom@bumex.mr', 'first.last@bumex.mr')} /></Field>
           <Field label={say('Entité', 'Entity')} style={{ flex: '1 1 150px' }}><Select className="in" style={{ height: 28 }} value={form.homeEntity} onChange={(e) => setForm({ ...form, homeEntity: e.target.value as BumexEntityCode })}>{data.entities.filter((e) => !e.isTest).map((e) => <option key={e.code} value={e.code}>{e.name}</option>)}</Select></Field>
           <Field label={say('Rôle', 'Role')} style={{ flex: '1 1 150px' }}><Select className="in" style={{ height: 28 }} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as ErpRole })}>{erpRoles.map((r) => <option key={r} value={r}>{roleName(r)}</option>)}</Select></Field>
           <div className="actions">

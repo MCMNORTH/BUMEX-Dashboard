@@ -61,11 +61,12 @@ export function FxRatesPanel() {
   const chosen = file ? file.parsed.rows.filter((r) => pick.includes(r.from) && (!fromDate || r.date >= fromDate) && (!toDate || r.date <= toDate)) : [];
   const found = file ? [...new Set(file.parsed.rows.map((r) => r.from))] : [];
   const runImport = () => {
+    let out = { added: 0, replaced: 0, unchanged: 0 };
     const ok = apply((s) => {
-      const [next, out] = importFxRates(s, chosen, file?.parsed.format === 'table' ? undefined : 'BCM');
-      window.setTimeout(() => toast('ok', say(`Taux importés : ${out.added} ajoutés, ${out.replaced} remplacés, ${out.unchanged} déjà là`, `Rates imported: ${out.added} added, ${out.replaced} replaced, ${out.unchanged} already there`)), 0);
+      const [next, done] = importFxRates(s, chosen, file?.parsed.format === 'table' ? undefined : 'BCM');
+      out = done;
       return next;
-    });
+    }, () => say(`Taux importés : ${out.added} ajoutés, ${out.replaced} remplacés, ${out.unchanged} déjà là`, `Rates imported: ${out.added} added, ${out.replaced} replaced, ${out.unchanged} already there`)); // said once the server accepts (store.ts, 2026-11-29)
     if (ok) setFile(null);
   };
 

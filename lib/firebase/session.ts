@@ -54,6 +54,15 @@ async function signInWithPassword(email: string, password: string) {
   return body.idToken;
 }
 
+/**
+ * Re-authentication (Settings › My account, changing the password, 2026-11-30): the person's current password checked
+ * with Firebase Auth, as a sign-in would, without a session made. Throws the sign-in's readable errors
+ * ("Invalid login credentials", "Too many attempts…").
+ */
+export async function verifyPassword(email: string, password: string): Promise<void> {
+  await signInWithPassword(email, password);
+}
+
 export async function createPasswordSession(email: string, password: string) {
   const idToken = await signInWithPassword(email, password);
   const decoded = await adminAuth().verifyIdToken(idToken);

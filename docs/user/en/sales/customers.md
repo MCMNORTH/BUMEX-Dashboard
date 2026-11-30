@@ -12,7 +12,7 @@ Open **Clients › Customers**. Each row gives the **sub-ledger code (1)**, the 
 
 ## Creating a customer
 
-In the **New client (2)** form:
+In the **New customer account (2)** form (the client in the floor's books: its invoices and its sub-ledger account):
 
 1. **Name** (required).
 2. **Sub-ledger code**: blank, it is given automatically (`C001`, `C002`…); otherwise 2 to 12 letters, digits or `. _ -`, unique.
@@ -30,14 +30,14 @@ Click **Edit** on their row: the record opens on the right with its sub-ledger a
 
 ## The relationships
 
-Under the list, the **Relations** card shows the group's clients (those of the engagements). **Open a customer account** creates the accounting record of a relationship that has none yet on this floor.
+Under the list, the **Relations** card shows the group's clients (those of the missions). **Open a customer account** creates the accounting record of a relationship that has none yet on this floor.
 
 ## Deactivating a customer
 
 On the record, **Deactivate** takes the customer off new invoices (after confirming). Their invoices, receipts and sub-ledger account stay; they can still pay and be reminded. **Reactivate** brings them back. The list filters *All*, *Active* and *Inactive*; a deactivated customer carries *inactive* there.
 
 > [!tip] Good to know
-> - A customer with invoices or engagements cannot be deleted: deactivate them.
+> - A customer with invoices or missions cannot be deleted: deactivate them.
 > - The record's withholding and regime are brought into each new invoice, and stay editable invoice by invoice.
 
 ## See also

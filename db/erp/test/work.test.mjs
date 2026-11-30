@@ -665,6 +665,69 @@ await test('0026: a ticket created or updated is a change, not a comment (My wor
   return 'created and updated → status_change; the e-mail reply and the mention kept';
 });
 
+await test('0028: a mission keeps the day it became completed, loses it when reopened; one completed before 0028 takes the day its history says', async () => {
+  await office();
+  const day = async (id) => (await one('select completed_at::text d from erp.engagement where id = $1', [id])).d;
+  const today = (await one('select current_date::text d')).d;
+  // its manager completes it (their session, the rules): today
+  await as('mgr', () => db.query("update erp.engagement set status = 'completed' where id = $1", [ids.P1]));
+  same(await day(ids.P1), today, 'completed today');
+  // saved again as completed (the form saves every field): the day stays
+  await asSystem(() => db.query("update erp.engagement set completed_at = '2026-01-02' where id = $1", [ids.P1]));
+  await as('mgr', () => db.query("update erp.engagement set status = 'completed', name = 'Mission Un bis' where id = $1", [ids.P1]));
+  same(await day(ids.P1), '2026-01-02', 'kept when saved again');
+  // reopened: none; completed again: the new day
+  await as('mgr', () => db.query("update erp.engagement set status = 'active' where id = $1", [ids.P1]));
+  same(await day(ids.P1), null, 'reopened');
+  await as('mgr', () => db.query("update erp.engagement set status = 'completed' where id = $1", [ids.P1]));
+  same(await day(ids.P1), today, 'completed again');
+  // inserted completed: the day given (a seed), else today; an active one has none
+  const insert = (date) => asSystem(async () => (await one(`insert into erp.engagement (entity_id, owner_id, name, project_kind, status, completed_at)
+    values ($1, 'adm', 'Ancienne', 'internal_tool', 'completed', $2) returning id`, [ids.bumex_audit, date])).id);
+  same([await day(await insert('2025-06-15')), await day(await insert(null)), await day(ids.P2)], ['2025-06-15', today, null], 'inserted');
+  // before 0028: the day the history recorded "Changed project status to completed"; without it, none
+  const old = await insert(null);
+  const bare = await insert(null);
+  await asSystem(async () => {
+    await db.query('update erp.engagement set completed_at = null where id = any($1::uuid[])', [[old, bare]]);
+    await db.query(`insert into work.activity (user_id, action, subject_type, subject_id, created_at) values
+      ('mgr', 'Changed project status to completed', 'project', $1, '2026-03-04 10:00+00'), ('mgr', 'Changed project status to active', 'project', $2, '2026-02-01 10:00+00')`, [old, bare]);
+  });
+  await db.exec(readFileSync(join(migrations, '0028_missions_fixes.sql'), 'utf8'));
+  same([await day(old), await day(bare)], ['2026-03-04', null], 'from the history');
+  return 'completed → today, kept on save, cleared on reopening; seeds keep theirs; history → 2026-03-04';
+});
+
+// ---------------------------------------------------------------------------
+// Who writes clients and contracts, as the Clients room shows it (lib/clients/rules.ts, lib/contracts/rules.ts): an
+// ERP accountant (BUMEX One "employee") reads, never writes; the codes the server actions word (23505 and its
+// constraint, 42501) are the database's (audit of 2026-11-29, defects 32, 33 and 39). No migration: the rules agree.
+await test('clients and contracts: an accountant reads, never writes; a manager writes their own; the errors the app words', async () => {
+  await office();
+  await asSystem(async () => {
+    await db.query(`insert into work.person (id, email, full_name, entity_code) values ('acc', 'acc@bumex.mr', 'Person acc', 'bumex_audit')`);
+    await db.query(`insert into erp.user_access (user_id, erp_role, entity_codes) values ('acc', 'accountant', array['bumex_audit'])`);
+  });
+  same(await as('acc', async () => (await one('select work.actor_class() c')).c), 'employee', 'an accountant is an employee');
+  const outcome = async (fn) => { try { await fn(); return 'ok'; } catch (err) { return `${err.code} ${err.constraint ?? ''}`.trim(); } };
+  const client = (uid, name, manager) => outcome(() => as(uid, () => db.query(`insert into work.client (name, account_manager_id, status) values ($1, $2, 'prospect')`, [name, manager])));
+  same(await client('acc', 'Prospect A', 'acc'), '42501', 'an accountant creates a client, as its account manager');
+  same(await client('emp', 'Prospect B', 'emp'), '42501', 'staff creates a client');
+  same(await client('mgr', 'Prospect C', 'mgr2'), '42501', 'a manager creates one for another manager');
+  same(await client('mgr', 'Prospect C', 'mgr'), 'ok', 'a manager creates their own');
+  same(await client('adm', 'prospect c', null), '23505 client_name_uq', 'the same name in another case');
+  same(await as('acc', async () => (await db.query(`update work.client set notes = 'x'`)).affectedRows), 0, 'an accountant edits a client');
+  const contract = (uid, title, client, mission = null) => outcome(() => as(uid, () => db.query(
+    `insert into work.contract (title, client_id, engagement_id, status, contract_type, currency) values ($1, $2, $3, 'draft', 'audit', 'MRU')`, [title, client, mission])));
+  same(await contract('acc', 'Lettre de mission', ids.K1), '42501', 'an accountant creates a contract');
+  same(await contract('mgr2', 'Lettre de mission', ids.K1), '42501', 'a manager on another manager\'s client');
+  same(await contract('mgr2', 'Avenant', ids.K1, ids.P2), 'ok', 'a manager on their own mission');
+  same(await contract('mgr', 'Lettre de mission', ids.K1), 'ok', 'the account manager');
+  same(await contract('adm', 'LETTRE DE MISSION', ids.K1), '23505 contract_client_title_uq', 'the same title for the same client');
+  same(await as('acc', async () => (await db.query(`update work.contract set status = 'archived'`)).affectedRows), 0, 'an accountant archives a contract');
+  return 'acc and emp refused (42501); mgr their own client and mission; duplicates 23505 client_name_uq / contract_client_title_uq';
+});
+
 // ---------------------------------------------------------------------------
 let failed = 0;
 for (const r of results) {

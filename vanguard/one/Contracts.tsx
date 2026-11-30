@@ -4,15 +4,16 @@ import { saveContractAction, shelveContractAction } from '@/app/(app)/contracts/
 import { contractsAction, contractViewAction, type ContractRow, type ContractsData, type ContractView } from '@/lib/erp/vanguard/client-actions';
 import type { ContractFiltersData, ContractStatus, ContractType } from '@/types/contract';
 import { useStore } from '../store';
-import { Chip, D, Field, Icon } from '../ui/common';
+import { Chip, D, Field, Icon, Tabs } from '../ui/common';
 import { Comments, Notes, type Result, type Say, when } from './Conversation';
 import { useSay } from './say';
 import { Select } from '../ui/Select';
 import { confirmAsk } from './ask';
 import { Loading, SkPage, SkTable } from './skeleton';
-import { activityDetail, activityText } from './labels';
+import { activityDetail, activityText, valueLabel } from './labels';
 import { invalidate, useCached } from './cache';
 import { POLICY, withTag } from './policies';
+import { pressable } from './press';
 
 // The Clients room's "Contrats" tab: BUMEX One's contracts, with what renews soon, and each contract's page (details,
 // edit form, archive, notes, conversation, history). Saved by BUMEX One's contract actions, under their rules.
@@ -85,9 +86,9 @@ function ContractForm({ id, initial, options, onDone, say }: { id?: string; init
 
 export function ContractsTab() {
   const say = useSay();
-  const { openRoom } = useStore();
+  const { state, openRoom } = useStore();
   // kept between visits; read again when a contract or a client is saved (one/policies.ts); null: not open to the
-  // person's role (a failed read says the same, as before)
+  // person's role (a failed read says it could not read them)
   const cached = useCached<ContractsData>(['contracts'], () => contractsAction(), POLICY.contracts);
   const data = cached.data === undefined ? (cached.error ? null : undefined) : cached.data;
   const [q, setQ] = useState('');
@@ -95,21 +96,26 @@ export function ContractsTab() {
   const [creating, setCreating] = useState(false);
 
   if (data === undefined) return <Loading><SkTable rows={5} cols={5} /></Loading>;
-  if (data === null) return <div className="banner warn">{say("Les contrats sont réservés à l'administrateur, aux managers et aux actionnaires.", 'Contracts are for the administrator, managers and shareholders.')}</div>;
+  if (data === null && cached.error) return <div className="banner warn">{say("Les contrats n'ont pas pu être lus. Réessayez dans un instant.", 'The contracts could not be read. Try again in a moment.')}</div>;
+  // who reaches this room without the contracts (BUMEX One's "contracts" route: the administrators and the managers):
+  // the accountants, and the staff or interns given the clients module; the banner names their ERP role
+  if (data === null) return <div className="banner warn">{say(`Les contrats sont réservés aux administrateurs (dont les associés et le RAF) et aux managers. Votre rôle, ${valueLabel('role', state.session.role, say)}, ne les ouvre pas.`, `Contracts are for administrators (partners and the finance lead included) and managers. Your role, ${valueLabel('role', state.session.role, say)}, does not open them.`)}</div>;
   const s = q.trim().toLowerCase();
   const rows = data.contracts.filter((c) => (!status || c.status === status) && (!s || `${c.title} ${c.contract_number ?? ''} ${c.clientName ?? ''} ${c.projectName ?? ''}`.toLowerCase().includes(s)));
-  const soon = data.contracts.filter((c) => c.renewalState === 'renewing_soon' || c.renewalState === 'expired');
+  // what to renew: a contract still running whose date comes within 30 days or has passed (an archived or cancelled
+  // one renews nothing: lib/contracts/rules.ts getRenewalState)
+  const soon = data.contracts.filter((c) => c.status !== 'archived' && c.status !== 'cancelled' && (c.renewalState === 'renewing_soon' || c.renewalState === 'expired'));
 
   return (
     <>
       {soon.length > 0 && (
         <div className="banner warn">
-          <b>{say('À renouveler', 'To renew')}</b> · {soon.map((c) => <span key={c.id} className="click" onClick={() => openRoom('clients', `contract:${c.id}`)} style={{ marginRight: 10 }}>{c.title} ({c.renewalState === 'expired' ? say('expiré', 'expired') : `${c.daysUntilRenewal ?? '?'} ${say('j', 'd')}`})</span>)}
+          <b>{say('À renouveler', 'To renew')}</b> · {soon.map((c) => <span key={c.id} className="click" {...pressable(() => openRoom('clients', `contract:${c.id}`), 'link')} style={{ marginRight: 10 }}>{c.title} ({c.renewalState === 'expired' ? say('expiré', 'expired') : `${c.daysUntilRenewal ?? '?'} ${say('j', 'd')}`})</span>)}
         </div>
       )}
       <div className="actions" style={{ justifyContent: 'flex-start' }}>
-        <input className="in" style={{ maxWidth: 280 }} placeholder={say('Rechercher un contrat…', 'Search for a contract…')} value={q} onChange={(e) => setQ(e.target.value)} />
-        <Select className="in" style={{ width: 170 }} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{say('Tous les statuts', 'Every status')}</option>{(Object.keys(STATUS) as ContractStatus[]).map((k) => <option key={k} value={k}>{say(STATUS[k][0], STATUS[k][1])}</option>)}</Select>
+        <input className="in" style={{ maxWidth: 280 }} placeholder={say('Rechercher un contrat…', 'Search for a contract…')} aria-label={say('Rechercher un contrat', 'Search for a contract')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <Select className="in" style={{ width: 170 }} value={status} onChange={(e) => setStatus(e.target.value)} aria-label={say('Statut', 'Status')}><option value="">{say('Tous les statuts', 'Every status')}</option>{(Object.keys(STATUS) as ContractStatus[]).map((k) => <option key={k} value={k}>{say(STATUS[k][0], STATUS[k][1])}</option>)}</Select>
         {data.canEdit && !creating && <button className="btn sm primary" style={{ marginLeft: 'auto' }} onClick={() => setCreating(true)}><Icon name="plus" size={13} /> {say('Nouveau contrat', 'New contract')}</button>}
       </div>
       {creating && <ContractForm initial={{ title: '', contract_number: '', client_id: '', project_id: '', status: 'draft', contract_type: 'audit', start_date: '', end_date: '', signed_date: '', renewal_date: '', amount: '', currency: 'MRU', payment_terms: '', responsible_user_id: data.me, notes: '' }} options={data.options} onDone={(saved) => { setCreating(false); if (saved) { invalidate(['contracts']); void cached.refresh(); } }} say={say} />}
@@ -118,7 +124,7 @@ export function ContractsTab() {
           <thead><tr><th>{say('Contrat', 'Contract')}</th><th>Client</th><th>{say('Mission', 'Mission')}</th><th>Type</th><th>{say('Statut', 'Status')}</th><th className="num">{say('Montant', 'Amount')}</th><th>{say('Renouvellement', 'Renewal')}</th></tr></thead>
           <tbody>
             {rows.map((c) => (
-              <tr key={c.id} className="click" onClick={() => openRoom('clients', `contract:${c.id}`)}>
+              <tr key={c.id} className="click" {...pressable(() => openRoom('clients', `contract:${c.id}`))}>
                 <td><b>{c.title}</b>{c.contract_number ? <div className="small muted mono">{c.contract_number}</div> : null}</td>
                 <td className="small">{c.clientName ?? '—'}</td>
                 <td className="small">{c.projectName ?? '—'}</td>
@@ -197,17 +203,15 @@ export function ContractPanel({ contractId, onClose }: { contractId: string; onC
             {canEdit && c.status !== 'archived' && <button className="btn sm danger" disabled={busy} onClick={async () => { if ((await confirmAsk({ title: say(`Archiver « ${c.title} » ?`, `Archive "${c.title}"?`), confirm: say('Archiver', 'Archive') })) && (await run(() => shelveContractAction(c.id), say('Contrat archivé', 'Contract archived'), contractWords))) onClose(); }}>{say('Archiver', 'Archive')}</button>}
           </div>
         </div>
-        <div role="tablist" className="tabs" style={{ display: 'flex', gap: 4 }}>
-          {([['details', 'Détails', 'Details'], ['notes', 'Notes', 'Notes'], ['comments', 'Commentaires', 'Comments'], ['history', 'Historique', 'History']] as const).map(([k, fr, en]) => <button key={k} className={`tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{say(fr, en)}</button>)}
-        </div>
+        <Tabs tabs={([['details', 'Détails', 'Details'], ['notes', 'Notes', 'Notes'], ['comments', 'Commentaires', 'Comments'], ['history', 'Historique', 'History']] as const).map(([id, fr, en]) => ({ id, label: say(fr, en) }))} value={tab} onChange={setTab} />
       </div>
       {editing && options && <ContractForm id={c.id} initial={fromRow(c)} options={options} onDone={(saved) => { setEditing(false); if (saved) { invalidate(contractWords); void load(); } }} say={say} />}
       {tab === 'details' && (
         <div className="card">
           <div className="kv">
             {kv(say('Numéro', 'Number'), c.contract_number)}
-            {kv('Client', c.clientName ? <span className="click" onClick={() => openRoom('clients', `client:${c.client_id}`)}>{c.clientName}</span> : null)}
-            {kv(say('Mission', 'Mission'), c.projectName && c.project_id ? <span className="click" onClick={() => openRoom('missions', `mission:${c.project_id}`)}>{c.projectName}</span> : null)}
+            {kv('Client', c.clientName ? <span className="click" {...pressable(() => openRoom('clients', `client:${c.client_id}`), 'link')}>{c.clientName}</span> : null)}
+            {kv(say('Mission', 'Mission'), c.projectName && c.project_id ? <span className="click" {...pressable(() => openRoom('missions', `mission:${c.project_id}`), 'link')}>{c.projectName}</span> : null)}
             {kv(say('Montant', 'Amount'), c.amount !== null ? `${fmt(c.amount, 0)} ${c.currency}` : null)}
             {kv(say('Conditions de paiement', 'Payment terms'), c.payment_terms)}
             {kv(say('Début', 'Start'), <D iso={c.start_date?.slice(0, 10)} />)}

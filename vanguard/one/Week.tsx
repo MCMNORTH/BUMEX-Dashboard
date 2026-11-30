@@ -170,7 +170,7 @@ export function WeekView({ entityId }: { entityId: Id }) {
                   <td><D iso={x.dueDate} /></td>
                   <td className="num" style={{ color: 'var(--crit)' }}>{daysBetween(x.dueDate, state.today)}</td>
                 </tr>
-              )) : <tr><td colSpan={6} className="muted">{say('Rien en retard.', 'Nothing overdue.')}</td></tr>}
+              )) : <tr><td colSpan={5} className="muted">{say('Rien en retard.', 'Nothing overdue.')}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -187,7 +187,7 @@ export function WeekView({ entityId }: { entityId: Id }) {
                   <td className="num">{p.open}</td>
                   <td><div className="bar"><i style={{ width: `${(p.hours / most) * 100}%`, background: p.late ? 'var(--warn)' : 'var(--accent)' }} /></div></td>
                 </tr>
-              )) : <tr><td colSpan={5} className="muted">{say('Aucune tâche assignée sur cet étage.', 'No assigned task on this floor.')}</td></tr>}
+              )) : <tr><td colSpan={6} className="muted">{say('Aucune tâche assignée sur cet étage.', 'No assigned task on this floor.')}</td></tr>}
             </tbody>
           </table>
         </div>

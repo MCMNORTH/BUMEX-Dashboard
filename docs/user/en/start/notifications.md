@@ -10,7 +10,7 @@ Vanguard tells you about what concerns you: a ticket assigned to you, a mention 
 2. Click the bell: the most recent ones show.
 
    ![The recent notifications](shot:start-notifications-bell)
-3. Click a notification to open what it is about (the ticket, the engagement, the invoice…). It is then marked as read.
+3. Click a notification to open what it is about (the ticket, the mission, the invoice…). It is then marked as read.
 4. **Mark all as read** clears the count; **View all notifications** opens the full page.
 
 ## The Notifications page

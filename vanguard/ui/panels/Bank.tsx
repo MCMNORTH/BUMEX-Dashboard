@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react'; // [bumex-one] the tab: one/room-tab.ts useRoomTab (2026-11-30)
 import {
   bankSummary, suggestFor, matchToPayment, recordPayment, bookByRule, bookToSuspense, bookTransfer, assignStatementLine, applyBankRules, suspenseSummary, splitOf, unmatchStatementLine, importStatement, cashForecast, loanSummaries, loanSchedule, addLoan, payInstalment, headcount,
   addBankAccount, updateBankAccount, setBankAccountActive, favoritesFirst, setLoanSchedule, updateLoan, parseScheduleRows, checkManualSchedule,
@@ -15,15 +15,16 @@ import { useSay } from '../../one/say';
 import { textAsk, confirmAsk } from '../../one/ask'; // [bumex-one] the reason of an unmatching; what a posting books, asked first
 import { confirmPosting, dryRun, lineText } from '../../one/BankConfirm'; // [bumex-one] 2026-11-29
 import { PageRefresh } from '../../one/PageRefresh'; // [bumex-one] ↻ at the right of the header (2026-11-22)
+import { useRoomTab } from '../../one/room-tab'; // [bumex-one] an unknown tab opens the default one (one/tabs.ts, 2026-11-29); a tab picked is the room's, ui.tab (2026-11-30)
 // [bumex-one] bilingual: every text follows the person's language, say('français', 'English') (vanguard/one/say.ts, 2026-11-21)
 
 type Tab = 'accounts' | 'recon' | 'rules' | 'import' | 'forecast' | 'loans';
+const TABS: readonly Tab[] = ['accounts', 'recon', 'rules', 'import', 'forecast', 'loans']; // [bumex-one] the tabs a link may ask for (2026-11-29)
 
 export function BankPanel({ entityId, initialTab }: { entityId: Id; initialTab?: string | null }) {
   const { state, t } = useStore();
   const say = useSay();
-  const [tab, setTab] = useState<Tab>((initialTab as Tab) || 'accounts');
-  useEffect(() => { if (initialTab) setTab(initialTab as Tab); }, [initialTab]);
+  const [tab, setTab] = useRoomTab<Tab>('bank', initialTab, TABS, 'accounts'); // [bumex-one] an unknown tab: the default one; a tab picked is the room's (ui.tab, 2026-11-30)
   const unmatched = state.bankTransactions.filter((x) => x.status === 'unmatched' && state.bankAccounts.find((b) => b.id === x.bankAccountId)?.entityId === entityId).length;
   const lateInstalments = loanSummaries(state, entityId).reduce((n, l) => n + l.overdue.length, 0);
   const tabs = [
@@ -94,7 +95,7 @@ function Accounts({ entityId }: { entityId: Id }) {
                     <td style={{ whiteSpace: 'nowrap' }}>{!r.account.isCash && <button type="button" className="btn sm" style={{ padding: '0 6px', marginRight: 6, color: r.account.favorite ? 'var(--c-amber)' : 'var(--muted)', border: 0, background: 'none', fontSize: 16 }} title={r.account.favorite ? say('Favori : retirer', 'Favorite: remove') : say('Mettre en favori (proposé en premier, banque par défaut des factures)', 'Mark as favorite (offered first, default bank on invoices)')} aria-pressed={!!r.account.favorite} onClick={() => star(r.account)}>{r.account.favorite ? '★' : '☆'}</button>}<b>{r.account.name}</b>{r.account.active === false && <Chip kind="off">{say(' désactivé', ' inactive')}</Chip>}{r.account.showOnInvoices && <div className="small muted">{say('imprimé sur les factures', 'printed on invoices')}</div>}</td>
                     <td>{r.account.isCash ? <span className="muted">{say('caisse', 'cash desk')}</span> : <>{r.account.bankName}<div className="small muted mono">{r.account.accountNumber ?? r.account.iban ?? '—'}</div></>}</td>
                     <td>{r.account.currency}</td><td className="mono small">{gl ? `${gl.code} ${gl.nameFr}` : '—'}</td><td className="mono small">{j ? `${j.code} · ${j.name}` : '—'}</td>
-                    <td className="num">{r.bookBalance === null ? <span className="muted" title={say(`Pas de taux ${r.account.currency}/${entity.functionalCurrency} à ce jour : saisissez-le dans Réglages › Taux de change`, `No ${r.account.currency}/${entity.functionalCurrency} rate as of today: enter it in Settings › Exchange rates`)}>— · {fmt(r.bookBalanceFunctional)} {entity.functionalCurrency} <button className="btn sm" onClick={() => openRoom('settings', 'rates')}>{say('Saisir le taux', 'Enter rate')}</button></span> : fmt(r.bookBalance)}</td><td className="num">{r.account.isCash ? '—' : fmt(r.statementBalance)}</td>
+                    <td className="num">{r.bookBalance === null ? <span className="muted" title={say(`Pas de taux ${r.account.currency}/${entity.functionalCurrency} à ce jour : saisissez-le dans Paramètres › Taux de change`, `No ${r.account.currency}/${entity.functionalCurrency} rate as of today: enter it in Settings › Exchange rates`)}>— · {fmt(r.bookBalanceFunctional)} {entity.functionalCurrency} <button className="btn sm" onClick={() => openRoom('settings', 'rates')}>{say('Saisir le taux', 'Enter rate')}</button></span> : fmt(r.bookBalance)}</td><td className="num">{r.account.isCash ? '—' : fmt(r.statementBalance)}</td>
                     <td>{r.account.isCash ? <Chip kind="dim">{say('comptage', 'count')}</Chip> : r.unmatched ? <Chip kind="warn">{say(`${r.unmatched} ligne(s) à traiter`, `${r.unmatched} line(s) to process`)}</Chip> : <Chip kind="good">{say('À jour', 'Up to date')}</Chip>}</td>
                     <td style={{ whiteSpace: 'nowrap' }}><button className="btn sm" onClick={() => setEditId(r.account.id)}>{t('edit')}</button> {r.account.active === false ? <button className="btn sm" onClick={() => apply((s) => setBankAccountActive(s, r.account.id, true), say('Compte réactivé', 'Account reactivated'))}>{say('Réactiver', 'Reactivate')}</button> : <button className="btn sm" onClick={() => apply((s) => setBankAccountActive(s, r.account.id, false), say('Compte désactivé', 'Account deactivated'))}>{say('Désactiver', 'Deactivate')}</button>}</td>
                   </tr>
@@ -170,7 +171,7 @@ function BankAccountForm({ entityId, id, onClose }: { entityId: Id; id: Id | nul
 }
 
 function Recon({ entityId }: { entityId: Id }) {
-  const { state, apply, toast } = useStore();
+  const { state, apply } = useStore(); // [bumex-one] its toast is apply's now (2026-11-29)
   const say = useSay();
   const banks = favoritesFirst(state.bankAccounts.filter((b) => b.entityId === entityId && b.active !== false && !b.isCash)); // [bumex-one] favourites first
   const [bankId, setBankId] = useState(banks[0]?.id ?? '');
@@ -219,8 +220,8 @@ function Recon({ entityId }: { entityId: Id }) {
       if (!ok) return;
     }
     let done = { booked: 0, skipped: 0 };
-    const ok = apply((s) => { const [s1, r] = applyBankRules(s, bankId); done = r; return s1; });
-    if (ok) toast('ok', say(`${done.booked} ligne(s) comptabilisée(s) par les règles${done.skipped ? ` · ${done.skipped} refusée(s) (période verrouillée…) : à affecter une à une` : ''}`, `${done.booked} line(s) posted by the rules${done.skipped ? ` · ${done.skipped} rejected (locked period…): assign them one by one` : ''}`));
+    apply((s) => { const [s1, r] = applyBankRules(s, bankId); done = r; return s1; },
+      () => say(`${done.booked} ligne(s) comptabilisée(s) par les règles${done.skipped ? ` · ${done.skipped} refusée(s) (période verrouillée…) : à affecter une à une` : ''}`, `${done.booked} line(s) posted by the rules${done.skipped ? ` · ${done.skipped} rejected (locked period…): assign them one by one` : ''}`)); // [bumex-one] said once the server accepts (store.ts, 2026-11-29)
   };
   // [bumex-one] Every action of one click shows what it posts (amount, accounts or document, date) and asks first
   // (2026-11-29, one/BankConfirm.ts); the same amount for several third parties is chosen in a list (`picked`).

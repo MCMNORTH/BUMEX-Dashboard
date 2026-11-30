@@ -26,9 +26,11 @@ Les demandes arrivent dans **Paramètres › Demandes de suppression**, et dans 
 
 ![Les demandes de suppression](shot:start-deleting-requests)
 
-1. Lisez l'élément, qui l'a demandé et le motif.
+1. Lisez la date de la demande, l'élément (avec sa nature et son entité), qui l'a demandé et le motif.
 2. Ajoutez une **note** si besoin.
-3. Cliquez **Approuver** (la suppression est faite) ou **Rejeter** (rien n'est supprimé).
+3. **Rejeter** : rien n'est supprimé. **Approuver** demande confirmation ; **Approuver et supprimer** fait la suppression.
+
+Les demandes traitées (les 30 dernières) restent en dessous, avec la décision, qui l'a prise, la date de la demande et la note.
 
 > [!warn] Attention
 > - Personne ne décide sa propre demande.

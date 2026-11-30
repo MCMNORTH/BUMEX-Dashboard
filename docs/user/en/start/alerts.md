@@ -14,7 +14,7 @@ In the list of floors (click the floor at the top of the navigation), each floor
 |---|---|---|
 | **T** | treasury against the floor's threshold | Treasury |
 | **R** | overdue receivables (and those over 90 days) | Clients |
-| **E** | late engagements | everyone who sees the floor |
+| **E** | late missions | everyone who sees the floor |
 | **J** | draft entries and statement lines to reconcile | Accounting |
 
 Green: nothing to report. Orange: to watch. Red: to act on. Hover over a lamp: it shows what it measures and the floor's figure.
@@ -36,7 +36,7 @@ Each row is something to deal with; click it to open the right page.
 | Bank lines to reconcile | Treasury › Reconciliation |
 | Draft entries | Accounting › Journals |
 | Supplier invoices to approve | Suppliers › Invoices |
-| Late engagements | Engagements |
+| Late missions | Missions |
 | Soft-closed periods to lock | Accounting › Closing |
 | Overdue tasks | Tasks |
 | Completed files to archive, boxes past retention | Archives |

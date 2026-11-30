@@ -18,7 +18,7 @@ The test floor, **BUMEX Testing**, is in the building's basement. It is where yo
 ## What stays on the test floor
 
 - In test mode, **every** page shows test data only, My day, My work and the search included.
-- Nothing leaves it: no e-mail is sent (the notification stays in the app), the group's figures ignore it, and time entered on a test engagement does not count in your real week.
+- Nothing leaves it: no e-mail is sent (the notification stays in the app), the group's figures ignore it, and time entered on a test mission does not count in your real week.
 - Its clients are its own: a test client never mixes with a real one, even with the same name.
 
 ## Preparing the floor

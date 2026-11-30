@@ -122,7 +122,7 @@ export function Sidebar() {
         <>
           <div className="flyout-back" onClick={() => setUi({ flyout: null })} />
           <div className="flyout" role="menu" aria-label={t('nav_floors')}>
-            <h2>{t('group')}</h2>
+            <h2>{say(`Groupe BUMEX · ${state.entities.filter((e) => !e.isTest).length} entités`, `BUMEX Group · ${state.entities.filter((e) => !e.isTest).length} entities`)}</h2>{/* [bumex-one] the real count, not a written "8" (2026-11-30) */}
             <FloorList onPick={() => setUi({ flyout: null })} />
           </div>
         </>

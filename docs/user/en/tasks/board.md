@@ -2,14 +2,14 @@
 
 The **board** arranges the floor's tickets in columns, one per stage (To do, In progress, In review, Done…). Moving a ticket forward means moving its card.
 
-**Who:** everyone sees the board of the engagements they can open. Moving a card: its reporter, its assignee, the engagement's manager or the administrator. Only the reporter moves it to the completed stage.
+**Who:** everyone sees the board of the missions they can open. Moving a card: its reporter, its assignee, the mission's manager or the administrator. Only the reporter moves it to the completed stage.
 
 ![The board: a column (1), a card (2), the statuses and rules (3)](shot:tasks-board)
 
 ## Reading the board
 
 - A column's header **(1)** gives its name, its number of cards and the hours left; the arrow folds it.
-- A card **(2)** shows the title, the engagement, the labels, the key (ADV-12) and its type, the estimate or the time left, the due date (red when past), the priority and the assignee. The **Log time** clock opens the [quick entry](doc:time/log).
+- A card **(2)** shows the title, the mission, the labels, the key (ADV-12) and its type, the estimate or the time left, the due date (red when past), the priority and the assignee. The **Log time** clock opens the [quick entry](doc:time/log).
 - The completed column shows its last thirty cards.
 - **Statuses and rules (3)** opens the [board's stages and rules](doc:tasks/workflow), for whoever may change them.
 
@@ -42,8 +42,8 @@ A stage may require the ticket to be estimated (for example *En revue*). For a t
 Cards are not dragged: each card has a stage picker. Refused stages are greyed out there with the reason; the reason or the estimate is asked in place. On a phone, the board shows one column at a time, the stages as chips above it.
 
 > [!tip] Good to know
-> - With no engagement chosen, the board shows all the floor's engagements, each card with its engagement. Narrowed to one engagement, each column has **+ Create** ([Creating tickets](doc:tasks/create)).
-> - **Group** arranges the cards in lanes by assignee, priority or engagement.
+> - With no mission chosen, the board shows all the floor's missions, each card with its mission. Narrowed to one mission, each column has **+ Create** ([Creating tickets](doc:tasks/create)).
+> - **Group** arranges the cards in lanes by assignee, priority or mission.
 
 ## See also
 

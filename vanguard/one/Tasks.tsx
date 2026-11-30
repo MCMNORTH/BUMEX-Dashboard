@@ -6,6 +6,7 @@ import type { TaskTicket } from '@/lib/erp/vanguard/tickets';
 import { createTicketAction } from '@/app/(app)/tickets/actions';
 import { sync, useStore } from '../store';
 import { useBackLayer } from './back'; // [mobile]
+import { rememberTab, useShowTab } from './room-tab';
 import { isPhone } from './screen'; // [mobile]
 import { Field, Icon, Tabs } from '../ui/common';
 import { MissionBoard } from './Board';
@@ -94,6 +95,9 @@ export function TasksRoom({ entityId, initialTab }: { entityId: Id; initialTab?:
   }
   const close = () => { setTicketId(null); if (ui.focusTaskId) setUi({ focusTaskId: null }); };
   useBackLayer(Boolean(ticketId), close); // [mobile] Back closes the ticket (one/back.ts)
+  // the view picked is the room's tab (ui.tab: the address, Back), and what the header's "?" opens (one/room-tab.ts, 2026-11-30)
+  const pickView = (v: View) => { setView(v); rememberTab(v); };
+  useShowTab('tasks', ticketId ? `ticket:${ticketId}` : view);
   const [creating, setCreating] = useState(false);
   const all = useMemo(() => state.tasks.filter((x) => x.entityId === entityId) as TicketTask[], [state.tasks, entityId]);
   const me = state.session.userId;
@@ -117,9 +121,9 @@ export function TasksRoom({ entityId, initialTab }: { entityId: Id; initialTab?:
     <>
       <div className="sheet-head">
         <h1>{t('tsk_title')}</h1>
-        <Tabs tabs={[{ id: 'board' as View, label: say('Tableau', 'Board') }, { id: 'list' as View, label: say('Liste', 'List') }, { id: 'rules' as View, label: say('Statuts et règles', 'Statuses and rules') }]} value={view} onChange={(v) => { setView(v); if (v !== 'rules') writeView('tasks', v); close(); }} />
+        <Tabs tabs={[{ id: 'board' as View, label: say('Tableau', 'Board') }, { id: 'list' as View, label: say('Liste', 'List') }, { id: 'rules' as View, label: say('Statuts et règles', 'Statuses and rules') }]} value={view} onChange={(v) => { pickView(v); if (v !== 'rules') writeView('tasks', v); close(); }} />
         {/* from "Statuts et règles" too: the board or the list (the one chosen last) with the form open */}
-        <div className="hright">{canCreate && <button className="btn sm primary" onClick={() => { close(); if (view === 'rules') setView(readView('tasks', isPhone() ? 'list' : 'board')); setCreating(true); }}><Icon name="plus" size={13} /> {say('Créer', 'Create')}</button>}</div>
+        <div className="hright">{canCreate && <button className="btn sm primary" onClick={() => { close(); if (view === 'rules') pickView(readView('tasks', isPhone() ? 'list' : 'board')); setCreating(true); }}><Icon name="plus" size={13} /> {say('Créer', 'Create')}</button>}</div>
         <PageRefresh />
       </div>
       <div className="sheet-body">

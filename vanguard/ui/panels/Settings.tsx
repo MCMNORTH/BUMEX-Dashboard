@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'; // [bumex-one] useEffect
+import { useMemo, useState } from 'react'; // [bumex-one] the tab: one/room-tab.ts useRoomTab (2026-11-30)
 import { decideDeletion, pendingDeletions, canDecideDeletions } from '@bumex/domain'; // [bumex-one] accounts: the Permissions tab
 import { useStore } from '../../store';
 import { Field, Tabs, Chip, saveFile } from '../common';
@@ -7,12 +7,17 @@ import { MyAccountPanel } from '../../one/Account'; // [bumex-one]
 import { FxRatesPanel } from '../../one/FxRates'; // [bumex-one] the exchange rates (2026-11-17)
 import { PermissionsPanel } from '../../one/Permissions'; // [bumex-one] who sees which entity, and which parts of it
 import { useSay } from '../../one/say'; // [bumex-one]
+import { canOpenRoom as moduleOpens, canUseModule } from '@/lib/erp/engine'; // [bumex-one] the business settings' buttons by access (the engine's: HR's rules need the module, 2026-11-30)
+import { tableLabel } from '../../one/labels'; // [bumex-one] a deletion's table said for people (2026-11-30)
+import { deciderName, decisionNote, deletionWhen } from '../../one/deletions'; // [bumex-one] dates, names, notes for people (2026-11-30)
+import { confirmAsk } from '../../one/ask'; // [bumex-one] approving deletes: asked first (2026-11-30)
 import logoImage from '../../assets/logo.jpg'; // [bumex-one] Next imports images as objects
 const logo = logoImage.src;
 import { Select } from '../Select';
 import { NO_FISCAL_YEAR, fiscalYearChoices } from '../../one/fiscal-years'; // [bumex-one] never blank (2026-11-20)
 import { setThemePref, useThemePref, type ThemePref } from '@/lib/theme'; // [bumex-one] light or dark (2026-11-19)
 import { PageRefresh } from '../../one/PageRefresh'; // [bumex-one] ↻ at the right of the header (2026-11-22)
+import { useRoomTab } from '../../one/room-tab'; // [bumex-one] a tab picked is the room's, ui.tab (2026-11-30)
 // [bumex-one] bilingual: every text follows the person's language, say('français', 'English') (vanguard/one/say.ts, 2026-11-21)
 
 type Tab = 'general' | 'account' | 'access' | 'rates' | 'deletions' | 'history'; // [bumex-one] account, rates (exchange rates)
@@ -24,8 +29,7 @@ export function SettingsPanel({ initialTab }: { initialTab?: string | null }) {
   const admin = state.session.managesAccess === true; // [bumex-one] the role modifiers (0009)
   const say = useSay(); // [bumex-one]
   const tabs: { id: Tab; label: string }[] = [{ id: 'general', label: say('Général', 'General') }, { id: 'account', label: say('Mon compte', 'My account') }, ...(admin ? [{ id: 'access' as Tab, label: say('Permissions', 'Permissions') }] : []), { id: 'rates', label: say('Taux de change', 'Exchange rates') }, { id: 'deletions', label: say(`Demandes de suppression · ${pendingDeletions(state).length}`, `Deletion requests · ${pendingDeletions(state).length}`) }, { id: 'history', label: say('Historique', 'History') }];
-  const [tab, setTab] = useState<Tab>(initialTab && tabs.some((x) => x.id === initialTab) ? (initialTab as Tab) : 'general');
-  useEffect(() => { if (initialTab && tabs.some((x) => x.id === initialTab)) setTab(initialTab as Tab); }, [initialTab]); // [bumex-one] a link to another tab while the room is open
+  const [tab, setTab] = useRoomTab<Tab>('settings', initialTab, tabs.map((x) => x.id), 'general'); // [bumex-one] a link to another tab while the room is open; a tab picked is the room's (ui.tab, one/room-tab.ts, 2026-11-30)
   return (
     <>
       <div className="sheet-head"><h1>{t('set_title')}</h1><Tabs tabs={tabs} value={tab} onChange={setTab} /><PageRefresh /></div>
@@ -41,7 +45,7 @@ export function SettingsPanel({ initialTab }: { initialTab?: string | null }) {
             <img src={logo} alt="BUMEX" style={{ width: 72, height: 'auto', borderRadius: 2 }} />
             <div>
               <div style={{ fontSize: 16 }}><b style={{ fontWeight: 600 }}>BUMEX</b> Vanguard</div>
-              <div className="small muted">{state.group.name} · Nouakchott · Casablanca Finance City · Fluent 2, Segoe UI</div>
+              <div className="small muted">{state.group.name} · Nouakchott · Casablanca Finance City</div>{/* [bumex-one] no technical words (2026-11-30) */}
             </div>
           </div>
         )}
@@ -60,6 +64,15 @@ export function SettingsPanel({ initialTab }: { initialTab?: string | null }) {
       </label>
     );
     const me = state.users.find((u) => u.id === state.session.userId);
+    // [bumex-one] the business settings' buttons: only the rooms the person opens on the floor shown (2026-11-30)
+    const opens = (room: string) => (ui.entityId ? moduleOpens(state, ui.entityId, room) : canUseModule(state, room));
+    const business = ([
+      { room: 'accounting', tab: 'coa', label: t('tab_coa') },
+      { room: 'tax', tab: 'codes', label: `${t('room_tax')} · ${say('codes', 'codes')}` },
+      { room: 'hr', tab: 'rules', label: say('Règles de paie', 'Payroll rules') },
+      { room: 'assets', tab: 'categories', label: say("Catégories d'immobilisations", 'Asset categories') },
+      { room: 'accounting', tab: 'closing', label: t('tab_closing') },
+    ] as const).filter((b) => opens(b.room));
     // say: SettingsPanel's, which this inner component sees (no hook of its own needed)
     const scope = state.session.entityIds === '*' ? say('toutes les entités', 'all entities') : state.session.entityIds.map((id) => state.entities.find((e) => e.id === id)?.name).join(', ');
     const mods = state.session.modules === '*' ? say('tous les modules', 'all modules') : state.session.modules.map((m) => (MODULE_LABEL[m] ? say(MODULE_LABEL[m][0], MODULE_LABEL[m][1]) : m)).join(', ');
@@ -73,25 +86,24 @@ export function SettingsPanel({ initialTab }: { initialTab?: string | null }) {
             <Field label={t('set_lang')}><Select className="in" value={ui.lang} onChange={(e) => setLang(e.target.value as 'fr' | 'en')}><option value="fr">Français</option><option value="en">English</option></Select></Field>
             <Field label={t('fiscal_year')}><Select className="in" value={fys.length ? ui.fiscalYearLabel : ''} disabled={!fys.length} onChange={(e) => setUi({ fiscalYearLabel: e.target.value })}>{fys.length ? fys.map((f) => <option key={f} value={f}>{f}</option>) : <option value="">{ui.lang === 'en' ? NO_FISCAL_YEAR[1] : NO_FISCAL_YEAR[0]}</option>}</Select></Field>
             <ThemeField fr={ui.lang === 'fr'} />{/* [bumex-one] light, dark or the system's (lib/theme.ts) */}
-            <Field label={t('set_entity')}><Select className="in" value={ui.entityId ?? ''} onChange={(e) => setUi({ entityId: e.target.value, room: e.target.value === state.entities.find((x) => x.isHolding)?.id ? 'penthouse' : ui.room === 'penthouse' ? 'settings' : ui.room })}>{entities.filter((e) => state.session.entityIds === '*' || state.session.entityIds.includes(e.id)).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</Select></Field>
+            <Field label={t('set_entity')}><Select className="in" value={ui.entityId ?? ''} onChange={(e) => setUi({ entityId: e.target.value })}>{/* [bumex-one] the floor only: Settings stays open, the holding too (2026-11-30) */}{entities.filter((e) => state.session.entityIds === '*' || state.session.entityIds.includes(e.id)).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</Select></Field>
           </div>
           {/* [bumex-one] no demo sign-in: the person is the one signed in to BUMEX One */}
         </div>
         <div className="card set-display">{/* [mobile] hidden on a phone, which has no building (responsive.css) */}
           <h2>{t('set_display')}</h2>
           {/* [bumex-one] the 3D quality and the command bar left with the building (2026-11-28) */}
-          <Toggle label={t('expand') + ' · ' + t('nav_modules').toLowerCase()} value={ui.sidebarOpen} onChange={(v) => setUi({ sidebarOpen: v })} />
+          <Toggle label={say('Menu latéral déplié', 'Side menu expanded')} value={ui.sidebarOpen} onChange={(v) => setUi({ sidebarOpen: v })} />{/* [bumex-one] said plainly (2026-11-30) */}
         </div>
         <div className="card">
           <h2>{say('Paramétrage métier', 'Business settings')}</h2>
           <div className="small muted">{say("Plans comptables, codes taxe, règles de paie et catégories d'immobilisations se règlent dans leur module, par entité.", 'Charts of accounts, tax codes, payroll rules and asset categories are set in their own module, per entity.')}</div>
-          <div className="actions" style={{ marginTop: 10, justifyContent: 'flex-start', flexWrap: 'wrap' }}>
-            <button className="btn sm" onClick={() => openRoom('accounting', 'coa')}>{t('tab_coa')}</button>
-            <button className="btn sm" onClick={() => openRoom('tax', 'codes')}>{t('room_tax')} · codes</button>
-            <button className="btn sm" onClick={() => openRoom('hr', 'rules')}>{say('Règles de paie', 'Payroll rules')}</button>
-            <button className="btn sm" onClick={() => openRoom('assets', 'categories')}>{say("Catégories d'immobilisations", 'Asset categories')}</button>
-            <button className="btn sm" onClick={() => openRoom('accounting', 'closing')}>{t('tab_closing')}</button>
-          </div>
+          {/* [bumex-one] only the rooms the person opens on the floor shown (2026-11-30) */}
+          {business.length ? (
+            <div className="actions" style={{ marginTop: 10, justifyContent: 'flex-start', flexWrap: 'wrap' }}>
+              {business.map((b) => <button key={`${b.room}-${b.tab}`} className="btn sm" onClick={() => openRoom(b.room, b.tab)}>{b.label}</button>)}
+            </div>
+          ) : <div className="small muted" style={{ marginTop: 10 }}>{say("Votre accès n'ouvre aucun de ces modules sur cette entité.", 'Your access opens none of these modules on this entity.')}</div>}
         </div>
         <div className="card">
           <h2>{t('set_data')}</h2>
@@ -107,8 +119,19 @@ export function SettingsPanel({ initialTab }: { initialTab?: string | null }) {
 }
 
 function Deletions() {
-  const { state, t, apply } = useStore();
+  const { state, ui, t, apply } = useStore();
   const say = useSay();
+  // [bumex-one] approving deletes at once and for good: asked first (2026-11-30)
+  const approve = async (d: (typeof state.deletionRequests)[number]) => {
+    const yes = await confirmAsk({
+      title: say(`Supprimer « ${d.label} » ?`, `Delete "${d.label}"?`),
+      message: say(`La demande de ${d.requestedByName} est approuvée et l'élément supprimé définitivement. La décision est tracée dans l'historique.`, `${d.requestedByName}'s request is approved and the item deleted for good. The decision is logged in the history.`),
+      confirm: say('Approuver et supprimer', 'Approve and delete'),
+      danger: true,
+    });
+    if (yes) apply((s) => decideDeletion(s, d.id, 'approved', note[d.id]), say('Suppression approuvée et exécutée', 'Deletion approved and carried out'));
+  };
+  const me = { id: state.session.actorId, name: state.session.actorName };
   const can = canDecideDeletions(state);
   const [note, setNote] = useState<Record<string, string>>({});
   const all = [...state.deletionRequests].sort((a, b) => (a.requestedAt < b.requestedAt ? 1 : -1));
@@ -116,16 +139,16 @@ function Deletions() {
   const done = all.filter((d) => d.status !== 'pending');
   const row = (d: (typeof all)[number]) => (
     <tr key={d.id}>
-      <td className="small">{d.requestedAt.slice(0, 16).replace('T', ' ')}</td>
-      <td><b>{d.label}</b><div className="small muted">{d.table} · {state.entities.find((e) => e.id === d.entityId)?.code ?? say('groupe', 'group')}</div></td>
+      <td className="small">{deletionWhen(d.status === 'pending' ? d.requestedAt : d.decidedAt ?? d.requestedAt, ui.lang)}</td>{/* [bumex-one] said for people; a decided one by its decision's moment (2026-11-30) */}
+      <td><b>{d.label}</b><div className="small muted">{tableLabel(d.table, say)} · {state.entities.find((e) => e.id === d.entityId)?.code ?? say('groupe', 'group')}</div></td>
       <td>{d.requestedByName}</td>
       <td className="small">{d.reason}</td>
-      <td><Chip kind={d.status === 'pending' ? 'warn' : d.status === 'approved' ? 'good' : 'dim'}>{d.status === 'pending' ? say('En attente', 'Pending') : d.status === 'approved' ? say('Approuvée · supprimé', 'Approved · deleted') : say('Rejetée', 'Rejected')}</Chip>{d.decidedBy ? <div className="small muted">{d.decidedBy} · {d.decidedAt?.slice(0, 10)}{d.decisionNote ? ` · ${d.decisionNote}` : ''}</div> : null}</td>
+      <td><Chip kind={d.status === 'pending' ? 'warn' : d.status === 'approved' ? 'good' : 'dim'}>{d.status === 'pending' ? say('En attente', 'Pending') : d.status === 'approved' ? say('Approuvée · supprimé', 'Approved · deleted') : say('Rejetée', 'Rejected')}</Chip>{d.decidedBy ? <div className="small muted">{[deciderName(d, me), d.status !== 'pending' && d.decidedAt ? say(`demandée le ${deletionWhen(d.requestedAt, 'fr')}`, `requested on ${deletionWhen(d.requestedAt, 'en')}`) : '', decisionNote(d.decisionNote, say)].filter(Boolean).join(' · ')}</div> : null}</td>{/* [bumex-one] a name, never an id (2026-11-30) */}
       <td>
         {d.status === 'pending' && can && d.requestedBy !== state.session.actorId && (
           <div className="actions" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
-            <input className="in" placeholder="Note" style={{ width: 120 }} value={note[d.id] ?? ''} onChange={(e) => setNote({ ...note, [d.id]: e.target.value })} />
-            <button className="btn sm danger" onClick={() => apply((s) => decideDeletion(s, d.id, 'approved', note[d.id]), say('Suppression approuvée et exécutée', 'Deletion approved and carried out'))}>{say('Approuver', 'Approve')}</button>
+            <input className="in" placeholder={say('Note', 'Note')} aria-label={say('Note de décision', 'Decision note')} style={{ width: 120 }} value={note[d.id] ?? ''} onChange={(e) => setNote({ ...note, [d.id]: e.target.value })} />
+            <button className="btn sm danger" onClick={() => void approve(d)}>{say('Approuver', 'Approve')}</button>{/* [bumex-one] asked first (2026-11-30) */}
             <button className="btn sm" onClick={() => apply((s) => decideDeletion(s, d.id, 'rejected', note[d.id]), say('Demande rejetée', 'Request rejected'))}>{say('Rejeter', 'Reject')}</button>
           </div>
         )}

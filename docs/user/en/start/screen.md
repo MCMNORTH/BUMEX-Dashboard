@@ -12,7 +12,7 @@ Vanguard fits on one screen: the **navigation** on the left, the **title bar** a
 |---|---|---|
 | 1 | **Menu** | Folds the navigation into a column of icons, or unfolds it with its labels. Your choice is kept. |
 | 2 | **Floor** | The entity you are working on (one subsidiary = one floor). Click it to change. |
-| 3 | **Search** | Finds a customer, an invoice, an account, an engagement, a ticket… [[Ctrl+K]] puts the cursor there. See [Searching](doc:start/search). |
+| 3 | **Search** | Finds a customer, an invoice, an account, a mission, a ticket… [[Ctrl+K]] puts the cursor there. See [Searching](doc:start/search). |
 | 4 | **Fiscal year** | The fiscal year the finance modules show (trial balance, ledger, figures). |
 | 5 | **Language** | Switches between English and French (**FR** / **EN**). The whole screen changes language. |
 | 6 | **Theme** | Light or dark theme. |
@@ -27,10 +27,10 @@ The left column holds:
 
 - **Overview**: the floor's home page ([The floor's overview](doc:start/overview)).
 - **Work**: *My day*, *My work*, *Tasks*, *Time* and *Archives* — your work, whatever the floor.
-- **Modules**: *Accounting*, *Treasury*, *Clients*, *Engagements*, *Suppliers*, *Fixed assets*, *Human resources*, *Tax* and *Reports*.
+- **Modules**: *Accounting*, *Treasury*, *Clients*, *Missions*, *Suppliers*, *Fixed assets*, *Human resources*, *Tax* and *Reports*.
 - At the bottom: **Documentation** and **Settings**.
 
-A number beside a module shows what is waiting: draft entries (Accounting), statement lines to reconcile (Treasury), overdue invoices (Clients), late engagements, supplier invoices to approve, overdue tasks, files to archive.
+A number beside a module shows what is waiting: draft entries (Accounting), statement lines to reconcile (Treasury), overdue invoices (Clients), late missions, supplier invoices to approve, overdue tasks, files to archive.
 
 A greyed-out module is not open to you on this floor: hover over it and it says so.
 
@@ -40,7 +40,7 @@ A greyed-out module is not open to you on this floor: hover over it and it says 
 
    ![The list of floors](shot:start-screen-floors)
 2. Pick the floor. Each shows its number, its name, its activity and its lamps ([The floor's alerts and figures](doc:start/alerts)). A floor marked *not authorised* is not open to you.
-3. You stay on the same page (Tasks, Engagements, Reports…) when it exists on the new floor; otherwise Vanguard opens its overview.
+3. You stay on the same page (Tasks, Missions, Reports…) when it exists on the new floor; otherwise Vanguard opens its overview.
 
 > [!tip] Good to know
 > - [[Esc]] closes the open page and goes back to the overview. The browser's **Back** button returns to the previous screen without leaving the app.

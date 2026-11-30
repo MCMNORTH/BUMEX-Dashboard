@@ -1,6 +1,6 @@
 # The floor's overview
 
-The overview is a floor's home page: at a glance, its tickets, its team, what is late, the engagements to watch, the deadlines, the money and the recent activity. Every figure opens the list behind it.
+The overview is a floor's home page: at a glance, its tickets, its team, what is late, the missions to watch, the deadlines, the money and the recent activity. Every figure opens the list behind it.
 
 **Who:** everyone. Each block shows only what you can already see: the finance blocks, for instance, need access to Accounting or Treasury.
 
@@ -46,7 +46,7 @@ Click a person to open their page: their week, their current and upcoming ticket
 - **Finance** and **Alerts**: see [The floor's alerts and figures](doc:start/alerts).
 - **Recent activity**: the latest changes on the floor.
 
-A click on a row opens the ticket or the engagement; a right-click on a ticket opens its menu.
+A click on a row opens the ticket or the mission; a right-click on a ticket opens its menu.
 
 ## See also
 

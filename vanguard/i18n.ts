@@ -1,18 +1,21 @@
+import { erpRoleLabels } from '@/lib/erp/config'; // [bumex-one] the roles' names, one dictionary (2026-11-30)
+
 export type Lang = 'fr' | 'en';
+const ROLE_NAMES: Record<string, [string, string]> = Object.fromEntries(Object.entries(erpRoleLabels).map(([role, name]) => [role, [name.fr, name.en]])); // [bumex-one]
 
 const dict: Record<string, [string, string]> = {
   tower: ['Tour', 'Tower'], flat: ['Plat', 'Flat'], floor: ['Étage', 'Floor'], penthouse: ['Penthouse', 'Penthouse'],
   enter: ["Entrer dans l'étage", 'Enter the floor'], back_tower: ['Échap · Tour', 'Esc · Tower'], close: ['Échap · Fermer', 'Esc · Close'],
   search_ph: ['Rechercher un client, une facture, un compte… (Ctrl+K)', 'Search a customer, an invoice, an account… (Ctrl+K)'],
   fiscal_year: ['Exercice', 'Fiscal year'], role: ['Rôle', 'Role'], reset: ['Recharger les données', 'Reload the data'] /* [bumex-one] */, lang: ['EN', 'FR'],
-  partner: ['Associé', 'Partner'], manager: ['Manager', 'Manager'], accountant: ['Comptable', 'Accountant'], staff: ['Collaborateur', 'Staff'], intern: ['Stagiaire', 'Intern'], admin: ['Administrateur', 'Administrator'], raf: ['Responsable administratif et financier', 'Finance & administration lead'],
+  ...ROLE_NAMES, // [bumex-one] the roles' names: one dictionary, lib/erp/config.ts erpRoleLabels (2026-11-30)
   room_bank: ['Trésorerie', 'Treasury'], room_accounting: ['Comptabilité', 'Accounting'], room_clients: ['Clients', 'Clients'], room_suppliers: ['Fournisseurs', 'Suppliers'],
-  room_missions: ['Missions', 'Engagements'], room_assets: ['Immobilisations', 'Fixed assets'], room_hr: ['Ressources humaines', 'Human resources'], room_tax: ['Fiscalité', 'Tax'], room_penthouse: ['Holding · consolidé', 'Holding · consolidated'],
-  sig_cash: ['Trésorerie vs seuil', 'Cash vs threshold'], sig_overdue: ['Créances en retard', 'Overdue receivables'], sig_late: ['Missions en retard', 'Late engagements'], sig_drafts: ['Écritures non comptabilisées', 'Unposted entries'],
+  room_missions: ['Missions', 'Missions'], room_assets: ['Immobilisations', 'Fixed assets'], room_hr: ['Ressources humaines', 'Human resources'], room_tax: ['Fiscalité', 'Tax'], room_penthouse: ['Holding · consolidé', 'Holding · consolidated'],
+  sig_cash: ['Trésorerie vs seuil', 'Cash vs threshold'], sig_overdue: ['Créances en retard', 'Overdue receivables'], sig_late: ['Missions en retard', 'Late missions'], sig_drafts: ['Écritures non comptabilisées', 'Unposted entries'],
   legend: ['Légende des signaux', 'Signal legend'], legend_text: ['Fenêtres allumées = postes occupés · ligne de plancher : vert dans les seuils, ambre attention, rouge action requise, éteinte = étage non autorisé.', 'Lit windows = occupied desks · slab line: green within thresholds, amber attention, red action required, off = unauthorised floor.'],
   group: ['Groupe BUMEX · 8 entités', 'BUMEX Group · 8 entities'], hovered: ['Étage survolé', 'Hovered floor'], alerts: ["Alertes du jour · groupe", "Today's alerts · group"],
   cash: ['Trésorerie', 'Cash'], threshold: ['Seuil', 'Threshold'], overdue: ['Créances en retard', 'Overdue receivables'], invoices_n: ['factures', 'invoices'], over90: ['au-delà de 90 j', 'beyond 90 days'],
-  late_eng: ['Missions en retard', 'Late engagements'], drafts: ['Écritures en brouillon', 'Draft entries'], unmatched: ['lignes de banque en attente', 'bank lines pending'], present: ["Présents à l'étage", 'Present on the floor'],
+  late_eng: ['Missions en retard', 'Late missions'], drafts: ['Écritures en brouillon', 'Draft entries'], unmatched: ['lignes de banque en attente', 'bank lines pending'], present: ["Présents à l'étage", 'Present on the floor'],
   revenue: ["Chiffre d'affaires", 'Revenue'], result: ['Résultat', 'Result'], receivables: ['Créances ouvertes', 'Open receivables'], payables: ['Dettes fournisseurs', 'Supplier payables'],
   decor_title: ['Ce que montre le décor', 'What the decor shows'], periods: ['Périodes', 'Periods'], open: ['Ouverte', 'Open'], soft: ['Clôture douce', 'Soft-closed'], locked: ['Verrouillée', 'Locked'], closed: ['Clôturé', 'Closed'],
   shortcuts: ['Raccourcis', 'Shortcuts'], ok: ['OK', 'OK'], action: ['Action', 'Action'], attention: ['Attention', 'Attention'], todo: ['À traiter', 'To do'],
@@ -27,12 +30,12 @@ const dict: Record<string, [string, string]> = {
   date: ['Date', 'Date'], journal: ['Journal', 'Journal'], label: ['Libellé', 'Label'], currency: ['Devise', 'Currency'], rate: ['Taux', 'Rate'], account: ['Compte', 'Account'], debit: ['Débit', 'Debit'], credit: ['Crédit', 'Credit'], dimension: ['Dimension', 'Dimension'],
   balanced: ['équilibrée', 'balanced'], unbalanced: ['déséquilibrée', 'unbalanced'], total: ['Total', 'Total'], status: ['Statut', 'Status'], amount: ['Montant', 'Amount'], customer: ['Client', 'Customer'], due: ['Échéance', 'Due'], open_amount: ['Reste dû', 'Open'],
   posted: ['Comptabilisée', 'Posted'], draft: ['Brouillon', 'Draft'], reversed: ['Extournée', 'Reversed'], paid: ['Payée', 'Paid'],
-  hash_ok: ['Hash OK', 'Hash OK'], hash_bad: ['Chaîne rompue', 'Chain broken'],
+  hash_ok: ['Chaîne intacte', 'Chain intact'] /* [bumex-one] said plainly, as its opposite (2026-11-30) */, hash_bad: ['Chaîne rompue', 'Chain broken'],
   // sidebar
   nav_myday: ['Ma journée', 'My day'], nav_mywork: ['Mon travail', 'My work'], grp_work: ['Travail', 'Work'], grp_modules: ['Modules', 'Modules'], nav_time: ['Temps', 'Time'], nav_inbox: ['Notifications', 'Notifications'], /* [bumex-one] */ nav_overview: ["Vue d'ensemble", 'Overview'], nav_floors: ['Immeuble · étages', 'Building · floors'], nav_tasks: ['Tâches', 'Tasks'], nav_archives: ['Archives', 'Archives'], nav_reports: ['Rapports', 'Reports'], nav_settings: ['Paramètres', 'Settings'], nav_docs: ['Documentation', 'Documentation'] /* [bumex-one] */,
   nav_modules: ['Modules', 'Modules'], nav_work: ['Pilotage', 'Operations'], collapse: ['Réduire', 'Collapse'], expand: ['Développer', 'Expand'],
   // command bar
-  bar_tasks: ['Tâches', 'Tasks'], bar_active: ['actives', 'active'], bar_progress: ['Avancement', 'Progress'], bar_done_of: ['terminées', 'done'], bar_engagements: ['Missions', 'Engagements'], bar_ongoing: ['en cours', 'ongoing'],
+  bar_tasks: ['Tâches', 'Tasks'], bar_active: ['actives', 'active'], bar_progress: ['Avancement', 'Progress'], bar_done_of: ['terminées', 'done'], bar_engagements: ['Missions', 'Missions'], bar_ongoing: ['en cours', 'ongoing'],
   bar_deadlines: ['Échéances', 'Deadlines'], bar_upcoming: ['à 7 jours', 'within 7 days'], bar_overdue: ['Retard', 'Overdue'], bar_overdue_s: ['tâches en retard', 'overdue tasks'], bar_activity: ['Activité', 'Activity'], bar_alerts: ['Alertes', 'Alerts'],
   bar_scope_group: ['Groupe', 'Group'], bar_next: ['Prochaines échéances', 'Next deadlines'], bar_recent: ['Activité récente', 'Recent activity'], bar_all: ['Tout voir', 'See all'], bar_none: ['Rien à signaler', 'Nothing to report'],
   // rooms and navigation
@@ -41,15 +44,15 @@ const dict: Record<string, [string, string]> = {
   open_module: ['Ouvrir le module', 'Open the module'], focus_room: ['Voir la salle', 'View the room'], back_overview: ["Vue d'ensemble", 'Overview'], back_floor: ["Vue de l'étage", 'Floor view'], rack_view: ['Rayonnage', 'Archive rack'],
   current_floor: ['Étage sélectionné', 'Selected floor'], click_floor: ['Cliquer un étage pour entrer', 'Click a floor to enter'], explore: ['Explorer', 'Explore'],
   // archive
-  arc_title: ['Archives · dossiers de mission', 'Archives · engagement files'], arc_search: ['Rechercher une référence, un client, une mission…', 'Search a reference, a client, an engagement…'], arc_ref: ['Référence', 'Reference'], arc_date: ["Date d'archivage", 'Archive date'],
+  arc_title: ['Archives · dossiers de mission', 'Archives · mission files'], arc_search: ['Rechercher une référence, un client, une mission…', 'Search a reference, a client, a mission…'], arc_ref: ['Référence', 'Reference'], arc_date: ["Date d'archivage", 'Archive date'],
   arc_retention: ['Conservation jusqu\'au', 'Retention until'], arc_place: ['Emplacement', 'Location'], arc_bay: ['Baie', 'Bay'], arc_shelf: ['Étagère', 'Shelf'], arc_slot: ['Case', 'Slot'], arc_box: ['Boîte', 'Box'], arc_binder: ['Classeur', 'Binder'],
   arc_archived: ['Archivé', 'Archived'], arc_retrieved: ['Sorti', 'Retrieved'], arc_pending: ['Fin de conservation', 'Retention ended'], arc_destroyed: ['Détruit', 'Destroyed'], arc_all: ['Tous', 'All'],
-  arc_retrieve: ['Sortir la boîte', 'Take the box out'], arc_return: ['Remettre en place', 'Put back'], arc_destroy: ['Détruire', 'Destroy'], arc_open_eng: ['Ouvrir la mission', 'Open the engagement'], arc_queue: ['À archiver', 'To archive'], arc_archive_now: ['Archiver sur le rayonnage', 'Archive on the rack'],
-  arc_boxes: ['boîtes', 'boxes'], arc_used: ['cases occupées', 'slots used'], arc_notes: ['Notes', 'Notes'], arc_by: ['par', 'by'], arc_select: ['Cliquer une boîte du rayonnage ou une ligne de la liste', 'Click a box on the rack or a row of the list'],
+  arc_retrieve: ['Sortir la boîte', 'Take the box out'], arc_return: ['Remettre en place', 'Put back'], arc_destroy: ['Détruire', 'Destroy'], arc_open_eng: ['Ouvrir la mission', 'Open the mission'], arc_queue: ['À archiver', 'To archive'], arc_archive_now: ['Archiver sur le rayonnage', 'Archive on the rack'],
+  arc_boxes: ['boîtes', 'boxes'], arc_used: ['cases occupées', 'slots used'], arc_notes: ['Notes', 'Notes'], arc_by: ['par', 'by'], arc_select: ['Choisir une ligne de la liste pour voir sa boîte', 'Choose a row of the list to see its box'] /* [bumex-one] the 3D rack is retired */,
   arc_empty: ['Aucun dossier ne correspond', 'No file matches'], arc_on_rack: ['Sur le rayonnage', 'On the rack'],
   // tasks
   tsk_title: ['Tâches', 'Tasks'], tsk_new: ['Nouvelle tâche', 'New task'], tsk_all: ['Toutes', 'All'], tsk_open: ['Ouvertes', 'Open'], tsk_done: ['Terminées', 'Done'], tsk_overdue: ['En retard', 'Overdue'], tsk_mine: ['Échéance', 'Due'],
-  tsk_complete: ['Terminer', 'Complete'], tsk_reopen: ['Rouvrir', 'Reopen'], tsk_start: ['Démarrer', 'Start'], tsk_assignee: ['Responsable', 'Assignee'], tsk_module: ['Module', 'Module'], tsk_priority: ['Priorité', 'Priority'], tsk_engagement: ['Mission', 'Engagement'],
+  tsk_complete: ['Terminer', 'Complete'], tsk_reopen: ['Rouvrir', 'Reopen'], tsk_start: ['Démarrer', 'Start'], tsk_assignee: ['Responsable', 'Assignee'], tsk_module: ['Module', 'Module'], tsk_priority: ['Priorité', 'Priority'], tsk_engagement: ['Mission', 'Mission'],
   tsk_todo: ['À faire', 'To do'], tsk_in_progress: ['En cours', 'In progress'], tsk_done_s: ['Terminée', 'Done'], tsk_low: ['Basse', 'Low'], tsk_normal: ['Normale', 'Normal'], tsk_high: ['Haute', 'High'], tsk_create: ['Créer la tâche', 'Create the task'], tsk_title_ph: ['Titre de la tâche', 'Task title'],
   tsk_detail: ['Détail de la tâche', 'Task detail'], tsk_created: ['Créée le', 'Created'], tsk_completed: ['Terminée le', 'Completed'], tsk_notes: ['Notes', 'Notes'],
   // reports and settings

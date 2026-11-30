@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Children, cloneElement, isValidElement, useEffect, useId, useRef, useState, type ReactNode } from 'react'; // [bumex-one] Children, cloneElement, isValidElement, useId: Field
 import { fmt, fmtDate, requestDeletion, canDecideDeletions, type ProtectedTable } from '@bumex/domain';
 import { useStore } from '../store';
 import { FLUENT_ICONS } from './fluent-icons'; // [bumex-one] the Fluent redesign (2026-11-19)
 import { useModal } from '../one/modal'; // [bumex-one] Escape, Tab and the focus, as every dialog (2026-11-20)
 import { sayNow, useSay } from '../one/say';
+import { Select } from './Select'; // [bumex-one] Field names a Select too (2026-11-30)
 // [bumex-one] bilingual: every text follows the person's language, say('français', 'English') (vanguard/one/say.ts, 2026-11-21)
 
 export function Money({ v, cur, sign = false }: { v: number; cur?: string; sign?: boolean }) {
@@ -37,11 +38,19 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
   );
 }
 
+// [bumex-one] the label names its control (2026-11-30, the documentation's finding 75): one input, textarea or Select
+// gets an id (its own when it has one) and the label points to it; anything else (a group of controls, a rich editor)
+// is a group the label names. The same look.
+const LABELLED = new Set<unknown>(['input', 'textarea', 'select']);
+const labelled = (type: unknown) => LABELLED.has(type) || type === Select; // Select read when drawn (no import cycle at load)
 export function Field({ label, children, style }: { label: string; children: ReactNode; style?: React.CSSProperties }) {
+  const auto = useId(); // [bumex-one]
+  const control = Children.count(children) === 1 && isValidElement<{ id?: string }>(children) && labelled(children.type) ? children : null; // [bumex-one]
+  const id = control ? control.props.id ?? `${auto}c` : undefined; // [bumex-one]
   return (
-    <div className="field" style={style}>
-      <label>{label}</label>
-      {children}
+    <div className="field" style={style} role={control ? undefined : 'group'} aria-labelledby={control ? undefined : `${auto}l`}>{/* [bumex-one] */}
+      <label id={`${auto}l`} htmlFor={id}>{label}</label>{/* [bumex-one] id, htmlFor */}
+      {control && !control.props.id ? cloneElement(control, { id }) : children}{/* [bumex-one] */}
     </div>
   );
 }
@@ -153,7 +162,7 @@ export function Icon({ name, size = 20, filled = false }: { name: string; size?:
 // Deleting anything that matters goes through this dialog: a reason, then an immediate deletion (partners,
 // administrator) or a request that one of them approves. The engine enforces the same rule.
 export function DeleteDialog() {
-  const { ui, state, t, askDeletion, apply, toast } = useStore();
+  const { ui, state, t, askDeletion, apply } = useStore(); // [bumex-one] its toast is apply's now (2026-11-29)
   const say = useSay();
   const [reason, setReason] = useState('');
   const d = ui.deletion;
@@ -166,11 +175,12 @@ export function DeleteDialog() {
   if (!d) return null;
   const direct = canDecideDeletions(state);
   const go = () => {
+    let executed = false;
     const ok = apply((s) => {
       const r = requestDeletion(s, { table: d.table as ProtectedTable, rowId: d.rowId, label: d.label, reason, entityId: d.entityId });
-      window.setTimeout(() => toast(r.executed ? 'ok' : 'info', r.executed ? say(`Supprimé · ${d.label}`, `Deleted · ${d.label}`) : say(`Demande de suppression envoyée · ${d.label}`, `Deletion request sent · ${d.label}`)), 0);
+      executed = r.executed;
       return r.state;
-    });
+    }, () => (executed ? say(`Supprimé · ${d.label}`, `Deleted · ${d.label}`) : { kind: 'info', text: say(`Demande de suppression envoyée · ${d.label}`, `Deletion request sent · ${d.label}`) })); // [bumex-one] said once the server accepts (store.ts, 2026-11-29)
     if (ok) close();
   };
   return (

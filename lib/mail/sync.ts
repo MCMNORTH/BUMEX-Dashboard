@@ -19,6 +19,7 @@ import {
   replyText,
   skipReason,
   threadIds,
+  verdictNote,
   type SkipReason,
 } from "@/lib/mail/rules";
 import * as store from "@/lib/mail/store";
@@ -273,7 +274,8 @@ async function newTicket(run: Run, row: store.MailMessageRow, message: GraphMess
   if (result.kind === "declined") return skip(run, row, "ai_declined");
 
   const ai = { model: mailAiModel(), verdict: { is_task: result.verdict.is_task, reason: result.verdict.reason, mission_id: result.verdict.mission_id }, usage: result.usage };
-  if (!result.verdict.is_task && !row.forced) return skip(run, row, "not_a_task", result.verdict.reason, ai);
+  const note = verdictNote(result.verdict.reason, result.verdict.reason_en);
+  if (!result.verdict.is_task && !row.forced) return skip(run, row, "not_a_task", note, ai);
 
   const checked = checkVerdict(result.verdict, new Set(missions.map((m) => m.id)), cleanSubject(message.subject));
   const created = await deps.system(assignee.personId, async (tx) => {
@@ -319,7 +321,7 @@ async function newTicket(run: Run, row: store.MailMessageRow, message: GraphMess
     const ids = await insertNotifications(tx, notifications);
     await store.settleMessage(tx, row.id, {
       status: "ticket",
-      reason: result.verdict.reason,
+      reason: note,
       ticketId: ticket.id,
       bodyText: bodyText(message),
       webLink: message.webLink ?? null,

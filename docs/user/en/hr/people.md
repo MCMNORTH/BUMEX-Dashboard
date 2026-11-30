@@ -21,7 +21,7 @@ Click a person: their page opens.
 
 - **This week**: their hours per day against their capacity and the state of their timesheet (visible to them, their entity's managers and the administrators).
 - **In progress** and **Up next**: their tickets; their figures for load, tickets done and late ones.
-- Their **engagements** and their **activity**.
+- Their **missions** and their **activity**.
 
 **Edit** opens their profile: job, department, availability, weekly capacity (0 to 80 h), skills. Each person edits their own profile; managers and administrators too.
 

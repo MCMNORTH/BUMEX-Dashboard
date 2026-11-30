@@ -69,7 +69,8 @@ export async function projectViewAction(projectId: string): Promise<ProjectView 
     role: auth.role,
     // the mission form's rule (mission-actions.ts): partners, the finance lead and the administrator; managers their own
     canEdit: ["admin", "partner", "raf"].includes(access.role) || (access.role === "manager" && project.owner_id === auth.profile.id),
-    canDelete: auth.role === "admin" || isManagerLikeRole(auth.role),
+    // the database lets a manager delete only a mission they manage (0008 work.can_manage_project): the button follows it
+    canDelete: auth.role === "admin" || (isManagerLikeRole(auth.role) && canManageTeam),
     canManageTeam,
     canComment: ["admin", "manager", "supervisor", "employee"].includes(auth.role),
   };

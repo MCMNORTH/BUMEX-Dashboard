@@ -19,8 +19,8 @@ A row opens with a click, or with Enter. In the **Status** column, the stage pic
 - **Filter** opens the filters: *My tickets*, *No estimate*, the **due date** (*Late*, *This week*, *No date*), the **status**, the **priority**, the **type** and the **labels**. The number on the button counts the active filters; **Clear filters** removes them.
 
   ![The filters](shot:tasks-filter)
-- **Every mission of the floor** narrows to one engagement (completed ones are marked *(completed)*).
-- **Group**: by assignee, priority or engagement; each group gives its number of tickets and its hours.
+- **Every mission of the floor** narrows to one mission (completed ones are marked *(completed)*).
+- **Group**: by assignee, priority or mission; each group gives its number of tickets and its hours.
 - The counter on the right: the number of tickets, or *shown / total* when a filter is on.
 
 > [!warn] Careful

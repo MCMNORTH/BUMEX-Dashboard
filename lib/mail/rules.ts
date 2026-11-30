@@ -51,6 +51,16 @@ const NO_REPLY_LOCAL = /^(no[-_.]?reply|do[-_.]?not[-_.]?reply|ne[-_.]?pas[-_.]?
 const BOUNCE_LOCAL = /^(mailer-daemon|postmaster|microsoftexchange[0-9a-f]+)$/i;
 
 /** Why this e-mail can never be a task, or null (Claude then reads it). */
+/**
+ * Claude's sentence as the log keeps it after the reason's code (work.mail_message.reason, "not_a_task: <note>"): the
+ * French one, then the English one on a second line, each on one line and 140 characters at most (the column keeps
+ * 300). The card shows the person's (vanguard/one/mail-reason.ts).
+ */
+export function verdictNote(fr: string, en?: string | null): string {
+  const line = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim().slice(0, 140);
+  return [line(fr), line(en)].filter(Boolean).join("\n");
+}
+
 export function skipReason(message: GraphMessage, ownSenders: string[]): SkipReason | null {
   const from = addressOf(message.from);
   const local = from.split("@")[0] ?? "";

@@ -22,7 +22,7 @@ Open **Human resources › Employees**. Each record gives the employee ID, the n
 
 The employee ID is given automatically, after the highest (`P001`, `P002`…; a deleted record's number is not given again). The **Estimated payslip** card on the right shows, from the [payroll rules](doc:hr/rules), the gross, the CNSS, CNAM and ITS deductions, the net pay and the employer cost.
 
-For an existing record: the **leave date** and the **status** (*Active* or *Left the company*), the **assignments** (made in Engagements › Planning) and the **posted payslips** of the last twelve months.
+For an existing record: the **leave date** and the **status** (*Active* or *Left the company*), the **assignments** (made in Missions › Planning) and the **posted payslips** of the last twelve months.
 
 > [!warn] Careful
 > - A leave date to come keeps the person *Active* until then: they are paid up to that month. A leave date today or past sets the record to *Left the company*; removing the date brings them back.

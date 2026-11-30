@@ -66,6 +66,29 @@ describe("the activity log, in French", () => {
   });
 });
 
+describe("a mission's history and status, as its form names them (2026-11-29)", () => {
+  it("says the lead, client and type changes, never the ids", () => {
+    expect(activityText("Changed project owner", fr)).toBe("Responsable de la mission modifié");
+    expect(activityText("Changed linked client", en)).toBe("Mission client changed");
+    expect(activityText("Changed project type", fr)).toBe("Type de la mission modifié");
+    expect(activityText("Changed milestone owner", fr)).toBe("Responsable du jalon modifié");
+    // a sign-in id (28 letters and digits) is not shown; the names the service wrote are
+    expect(activityDetail({ field: "owner_id", from: "Xk3mP9qL2vR8sT1uW4yZ6aB0cD5e", to: "Q7wE2rT9yU4iO1pA6sD3fG8hJ0k" }, fr, "project")).toBe("Responsable");
+    expect(activityDetail({ field: "owner_id", from: "a", to: "b", from_name: "Awa Ba", to_name: "Sidi Ely" }, en, "project")).toBe("Lead: Awa Ba → Sidi Ely");
+    expect(activityDetail({ field: "project_kind", from: "client_mission", to: "internal_tool" }, fr, "project")).toBe("Type : Mission client → Outil interne");
+    expect(activityDetail({ field: "end_date", from: "2026-01-31", to: "2026-03-31" }, fr, "project")).toBe("Échéance : 31/01/2026 → 31/03/2026");
+  });
+
+  it("names the statuses as the form does: « Planifiée », « En cours »", () => {
+    expect(valueLabel("project", "draft", fr)).toBe("Planifiée");
+    expect(valueLabel("project", "active", fr)).toBe("En cours");
+    expect(activityText("Changed project status to draft", en)).toBe("Mission status: Planned");
+    expect(localizeNotification({ title: "Project status updated", body: "Audit 2026 moved to draft." }, "fr")).toEqual({ title: "État de la mission modifié", body: "Audit 2026 est passé à Planifiée." });
+    expect(localizeNotification({ title: "Project status updated", body: "Audit 2026 moved to active." }, "fr").body).toBe("Audit 2026 est passé à En cours.");
+    expect(localizeNotification({ title: "Project status updated", body: "Audit 2026 moved to draft." }, "en").body).toBe("Audit 2026 moved to Planned.");
+  });
+});
+
 describe("the stored codes", () => {
   it("are labels in the person's language", () => {
     expect(valueLabel("invoice", "partially_paid", fr)).toBe("Partiellement payée");

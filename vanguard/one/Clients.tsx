@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { addCustomer, type Currency, type Id } from '@bumex/domain';
+import { canCreateClients } from '@/lib/clients/rules';
 import { clientRelationsAction, type ClientRelation } from '@/lib/erp/vanguard/client-actions';
 import { missionOptionsAction, type MissionOptions } from '@/lib/erp/vanguard/mission-actions';
 import { useStore } from '../store';
@@ -9,10 +10,14 @@ import { useSay } from './say';
 import { Loading, SkKpis, SkTable } from './skeleton';
 import { invalidate, useCached } from './cache';
 import { POLICY } from './policies';
+import { useOneRole } from './one-role';
 
 // The relationship side of the clients (BUMEX One's clients, one for the group) under the Clients room's customer
 // accounts of the floor (ui/panels/Clients.tsx): which clients have an account here, opening one for the others, a new
 // client (a prospect, say) and each client's page (vanguard/one/ClientPage.tsx).
+// Its « Nouvelle relation client » creates the relationship record (work.client), the group's; the side card's
+// « Nouveau compte client » (ui/panels/Clients.tsx) the customer account of this entity's books (erp.customer). Only the
+// people who may create a relationship see its button (lib/clients/rules.ts: the administrators and the managers).
 
 const STATUS: Record<string, [string, string, 'good' | 'warn' | 'dim']> = {
   prospect: ['Prospect', 'Prospect', 'warn'],
@@ -39,6 +44,9 @@ export function ClientRelations({ entityId }: { entityId: Id }) {
   const options = useCached<MissionOptions>(wantsForm ? ['mission-options', null] : null, () => missionOptionsAction(), POLICY.missionOptions);
   const creating = wantsForm ? (options.data?.people ?? (options.error ? [] : null)) : null;
   const entity = state.entities.find((e) => e.id === entityId);
+  // the BUMEX One role (unknown: the server decides, and says so)
+  const role = useOneRole();
+  const mayCreate = role === null || canCreateClients(role);
 
   if (!clients) return <Loading label={say('Chargement des relations…', 'Loading the relations…')}><SkKpis n={4} /><SkTable rows={6} cols={5} /></Loading>;
   const here = (c: ClientRelation) => c.accounts.find((a) => a.entityId === entityId);
@@ -57,8 +65,8 @@ export function ClientRelations({ entityId }: { entityId: Id }) {
       <div className="cl-head" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px' }}>
         <h2 style={{ margin: 0 }}>{say('Relations', 'Relations')} · {clients.length}</h2>
         <span className="small muted">{say('les clients du groupe et leur compte dans cette entité', "the group's clients and their account in this entity")}</span>
-        <input className="in" style={{ maxWidth: 220, marginLeft: 'auto' }} placeholder={say('Rechercher…', 'Search…')} value={q} onChange={(e) => setQ(e.target.value)} />
-        {!creating && <button className="btn sm primary" onClick={startCreating}><Icon name="plus" size={13} /> {say('Nouveau client', 'New client')}</button>}
+        <input className="in" style={{ maxWidth: 220, marginLeft: 'auto' }} placeholder={say('Rechercher…', 'Search…')} aria-label={say('Rechercher une relation', 'Search the relations')} value={q} onChange={(e) => setQ(e.target.value)} />
+        {mayCreate && !creating && <button className="btn sm primary" onClick={startCreating}><Icon name="plus" size={13} /> {say('Nouvelle relation client', 'New client relationship')}</button>}
         <div className="seg">
           <button className={`btn sm ${filter === 'all' ? 'on' : ''}`} onClick={() => setFilter('all')}>{say('Tous', 'All')}</button>
           <button className={`btn sm ${filter === 'without' ? 'on' : ''}`} onClick={() => setFilter('without')}>{say('Sans compte ici', 'No account here')}</button>

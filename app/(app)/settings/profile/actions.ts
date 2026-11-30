@@ -1,6 +1,8 @@
 "use server";
 
+import { avatarProblem, fullNameProblem } from "@/lib/auth/profile-rules";
 import { requireAuthenticatedUser } from "@/lib/auth/server";
+import { getCurrentLocale } from "@/lib/i18n/server";
 import { asPerson } from "@/lib/work/db";
 
 export type ProfileSettingsActionState = {
@@ -13,62 +15,30 @@ function getString(formData: FormData, key: string) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-async function getAvatarDataUrl(formData: FormData) {
-  const file = formData.get("avatar_file");
-
-  if (!(file instanceof File) || file.size === 0) {
-    return null;
-  }
-
-  const allowedTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
-
-  if (!allowedTypes.has(file.type)) {
-    return { error: "Avatar must be a PNG, JPG, or WebP image." } as const;
-  }
-
-  // The avatar is stored inline as a data URL (work.person.avatar_url): kept small, as every card carries it.
-  if (file.size > 512 * 1024) {
-    return { error: "Avatar image must be 512 KB or smaller." } as const;
-  }
-
-  const bytes = Buffer.from(await file.arrayBuffer());
-  const base64 = bytes.toString("base64");
-  return { value: `data:${file.type};base64,${base64}` } as const;
-}
-
-function validateProfileValues(fullName: string) {
-  if (!fullName) {
-    return "Full name is required.";
-  }
-
-  if (fullName.length < 3) {
-    return "Full name is too short.";
-  }
-
-  return null;
-}
-
+// The messages in the person's language, the database's own error logged and never shown (2026-11-30, finding 46).
 export async function updateProfileSettingsAction(
   _prevState: ProfileSettingsActionState,
   formData: FormData,
 ): Promise<ProfileSettingsActionState> {
   const auth = await requireAuthenticatedUser();
+  const lang = await getCurrentLocale();
+  const fr = lang === "fr";
 
   const fullName = getString(formData, "full_name");
   const phone = getString(formData, "phone");
   const jobTitle = getString(formData, "job_title");
 
-  const validationError = validateProfileValues(fullName);
-  if (validationError) {
-    return { error: validationError };
-  }
+  const nameError = fullNameProblem(fullName, lang);
+  if (nameError) return { error: nameError };
 
-  const avatarUpload = await getAvatarDataUrl(formData);
-  if (avatarUpload && "error" in avatarUpload) {
-    return { error: avatarUpload.error };
+  let nextAvatarUrl = auth.profile.avatar_url ?? null;
+  const file = formData.get("avatar_file");
+  if (file instanceof File && file.size > 0) {
+    const avatarError = avatarProblem(file, lang);
+    if (avatarError) return { error: avatarError };
+    const base64 = Buffer.from(await file.arrayBuffer()).toString("base64");
+    nextAvatarUrl = `data:${file.type};base64,${base64}`;
   }
-
-  const nextAvatarUrl = avatarUpload?.value ?? auth.profile.avatar_url ?? null;
 
   try {
     await asPerson((tx) =>
@@ -77,10 +47,9 @@ export async function updateProfileSettingsAction(
       ]),
     );
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "The profile could not be saved." };
+    console.error("[settings:profile]", error instanceof Error ? error.message : error);
+    return { error: fr ? "Le profil n'est pas enregistré. Réessayez dans un instant." : "The profile was not saved. Try again in a moment." };
   }
 
-  return {
-    success: "Profile settings updated successfully.",
-  };
+  return { success: fr ? "Profil enregistré" : "Profile saved" };
 }

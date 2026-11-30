@@ -40,6 +40,14 @@ export function archiveEngagement(state: State, input: ArchiveInput): [State, Ar
   if (!eng) throw new DomainError('engagement_missing', 'Mission inconnue');
   if (eng.status !== 'completed') throw new DomainError('not_completed', 'Seule une mission terminée peut être archivée');
   if (eng.archiveId && state.archives.some((a) => a.id === eng.archiveId && a.status !== 'destroyed')) throw new DomainError('already_archived', 'Cette mission est déjà sur le rayonnage');
+  // [bumex-one] what the archiving form records (audit 2026-11-29, defect 48): within what the database keeps
+  // (erp.archive_record: box_count > 0, retention_until > archived_at)
+  const boxCount = input.boxCount ?? 1;
+  if (!Number.isInteger(boxCount) || boxCount < 1 || boxCount > 99) throw new DomainError('archive_boxes', 'Nombre de boîtes : un entier de 1 à 99');
+  const retentionYears = input.retentionYears ?? 10;
+  if (!Number.isInteger(retentionYears) || retentionYears < 1 || retentionYears > 99) throw new DomainError('archive_retention', 'Durée de conservation : un nombre entier de 1 à 99 ans');
+  const notes = input.notes?.trim() || undefined;
+  if (notes && notes.length > 2000) throw new DomainError('archive_notes', 'Notes : 2000 caractères au plus');
   const place = nextFreeSlot(state, eng.entityId);
   if (!place) throw new DomainError('rack_full', 'Rayonnage complet : détruire des boîtes en fin de conservation ou ajouter une baie');
   const date = input.date ?? state.today;
@@ -52,13 +60,13 @@ export function archiveEngagement(state: State, input: ArchiveInput): [State, Ar
     engagementId: eng.id,
     reference,
     archivedAt: date,
-    retentionUntil: addDays(date, Math.round((input.retentionYears ?? 10) * 365.25)),
+    retentionUntil: addDays(date, Math.round(retentionYears * 365.25)), // [bumex-one] checked above
     status: input.status ?? 'archived',
     ...place,
     kind: input.kind ?? 'box',
     label: input.label ?? `${eng.code} · ${customer?.name ?? ''}`.trim(),
-    boxCount: input.boxCount ?? 1,
-    notes: input.notes,
+    boxCount, // [bumex-one] checked above
+    notes, // [bumex-one] trimmed, none when blank
     retrievedBy: input.retrievedBy,
     retrievedAt: input.retrievedAt,
   };
@@ -92,14 +100,26 @@ export function returnArchive(state: State, id: Id): [State, ArchiveRecord] {
 export function destroyArchive(state: State, id: Id): [State, ArchiveRecord] {
   const a = state.archives.find((x) => x.id === id);
   if (!a) throw new DomainError('archive_missing', 'Boîte d\'archives inconnue');
+  // [bumex-one] only a box on the rack (a box taken out is put back first; a destroyed one is gone), as the screen offers it
+  if (a.status === 'retrieved' || a.status === 'destroyed') throw new DomainError('archive_state', 'Cette boîte n\'est pas sur le rayonnage');
   if (a.retentionUntil > state.today) throw new DomainError('retention', `Conservation en cours jusqu'au ${a.retentionUntil}`);
-  if (!PARTNER_ROLES.includes(state.session.role)) throw new DomainError('forbidden', 'Seul un associé peut autoriser une destruction');
+  if (!PARTNER_ROLES.includes(state.session.role)) throw new DomainError('forbidden', "Seul un associé, le RAF ou l'administrateur peut autoriser une destruction"); // [bumex-one] PARTNER_ROLES, as the button
   const [s, rec] = patchArchive(state, id, { status: 'destroyed' }, `Boîte détruite · ${a.reference}`);
   return [{ ...s, engagements: s.engagements.map((e) => (e.id === a.engagementId ? { ...e, archiveId: undefined } : e)) }, rec];
 }
 
+// [bumex-one] A box's status as of `today` (audit 2026-11-29, defect 43): a box on the rack is « Fin de conservation »
+// (pending_destruction) once its retention date has come, « Archivé » before, whatever its row says (nothing moves the
+// row on that day; only putting a box back did). The list, its filters, the « Détruire » button and destroyArchive
+// all go by the date.
+export function archiveStatus(record: Pick<ArchiveRecord, 'status' | 'retentionUntil'>, today: ISODate): ArchiveStatus {
+  if (record.status !== 'archived' && record.status !== 'pending_destruction') return record.status;
+  return record.retentionUntil <= today ? 'pending_destruction' : 'archived';
+}
+
 export interface ArchiveRow {
   record: ArchiveRecord;
+  status: ArchiveStatus; // [bumex-one] archiveStatus(record, today)
   engagement: Engagement;
   customer?: Customer;
   year: string;
@@ -118,8 +138,9 @@ export function archiveRows(state: State, entityId: Id, filter: ArchiveFilter = 
   const rows: ArchiveRow[] = [];
   for (const record of state.archives) {
     if (record.entityId !== entityId) continue;
-    if (filter.status && filter.status !== 'all' && record.status !== filter.status) continue;
-    if (!filter.status && record.status === 'destroyed') continue;
+    const status = archiveStatus(record, state.today); // [bumex-one] by the retention date
+    if (filter.status && filter.status !== 'all' && status !== filter.status) continue;
+    if (!filter.status && status === 'destroyed') continue;
     if (filter.kind && filter.kind !== 'all' && record.kind !== filter.kind) continue;
     const engagement = state.engagements.find((e) => e.id === record.engagementId);
     if (!engagement) continue;
@@ -128,10 +149,12 @@ export function archiveRows(state: State, entityId: Id, filter: ArchiveFilter = 
     const year = record.archivedAt.slice(0, 4);
     if (filter.year && year !== filter.year) continue;
     if (q) {
-      const hay = `${record.reference} ${record.label} ${engagement.code} ${engagement.name} ${engagement.kind} ${customer?.name ?? ''} ${record.notes ?? ''}`.toLowerCase();
+      // [bumex-one] the kind in both languages (engagement.kind is the database's French text)
+      const kindEn = ({ client_mission: 'client mission', institutional_partnership: 'institutional partnership', internal_product: 'internal product', internal_tool: 'internal tool' } as Record<string, string>)[(engagement as { projectKind?: string }).projectKind ?? ''] ?? '';
+      const hay = `${record.reference} ${record.label} ${engagement.code} ${engagement.name} ${engagement.kind} ${kindEn} ${customer?.name ?? ''} ${record.notes ?? ''}`.toLowerCase();
       if (!hay.includes(q)) continue;
     }
-    rows.push({ record, engagement, customer, year });
+    rows.push({ record, status, engagement, customer, year }); // [bumex-one] status
   }
   return rows.sort((a, b) => a.record.bay - b.record.bay || a.record.shelf - b.record.shelf || a.record.slot - b.record.slot);
 }

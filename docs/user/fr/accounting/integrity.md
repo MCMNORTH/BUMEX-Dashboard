@@ -8,7 +8,7 @@ Chaque écriture comptabilisée est **scellée** : une empreinte (SHA-256) calcu
 
 ![L'intégrité des journaux](shot:acc-integrity)
 
-Ouvrez **Comptabilité › Intégrité**. Pour chaque journal : les **écritures scellées**, celles **vérifiées**, l'**état** — *Hash OK* en vert, ou *Chaîne rompue* en rouge — et le début de la dernière empreinte.
+Ouvrez **Comptabilité › Intégrité**. Pour chaque journal : les **écritures scellées**, celles **vérifiées**, l'**état** — *Chaîne intacte* en vert, ou *Chaîne rompue* en rouge — et le début de la dernière empreinte.
 
 Le serveur vérifie les chaînes à chaque chargement et à chaque enregistrement. L'état de chaque écriture se voit aussi dans **Journaux** (colonne *Intégrité*).
 

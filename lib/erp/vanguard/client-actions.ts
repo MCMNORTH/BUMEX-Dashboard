@@ -2,6 +2,7 @@
 
 import { getActivityMetadataSummary } from "@/lib/activity/presentation";
 import { canRoleAccessRoute } from "@/lib/auth/permissions";
+import { canManageClient } from "@/lib/clients/rules";
 import {
   getClientById,
   getClientLinkedContracts,
@@ -109,8 +110,9 @@ export async function clientViewAction(clientId: string): Promise<ClientView | n
     people: mentions.map((p) => ({ id: p.id, name: p.full_name })),
     me: auth.profile.id,
     role,
-    // BUMEX One's rule: the administrator, and managers and employees for the clients they manage
-    canManage: role === "admin" || ((role === "manager" || role === "employee") && client.account_manager_id === auth.profile.id),
+    // who edits and archives a client (lib/clients/rules.ts, the database's rule): an administrator, or a manager who is
+    // its account manager
+    canManage: canManageClient(role, client.account_manager_id, auth.profile.id),
     canComment: ["admin", "manager", "supervisor", "employee"].includes(role),
   };
 }

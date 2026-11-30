@@ -1,3 +1,5 @@
+import { erpRoleLabels } from '@/lib/erp/config';
+
 // What the application stores (codes, English sentences of the activity log, table names) said in the person's
 // language (asked on 2026-11-20: "partially_paid", "employee", "Moved ticket from…" were shown as they are stored).
 //   valueLabel('invoice', 'partially_paid', say)   → « Partiellement payée » / "Partially paid"
@@ -17,11 +19,13 @@ export type ValueKind =
   | 'role' | 'member' | 'priority' | 'method' | 'category' | 'visibility' | 'contract_type' | 'client_type'
   | 'document_type' | 'project_kind' | 'availability';
 
-const ROLES: Words = { admin: ['Administrateur', 'Administrator'], manager: ['Manager', 'Manager'], supervisor: ['Superviseur', 'Supervisor'], employee: ['Collaborateur', 'Employee'], shareholder: ['Actionnaire', 'Shareholder'], partner: ['Associé', 'Partner'], raf: ['RAF', 'Finance manager'], accountant: ['Comptable', 'Accountant'], staff: ['Collaborateur', 'Staff'], intern: ['Stagiaire', 'Intern'], system: ['Système', 'System'] };
+// the ERP's roles by the one dictionary (lib/erp/config.ts erpRoleLabels, 2026-11-30), BUMEX One's own besides
+const ROLES: Words = { manager: ['Manager', 'Manager'], supervisor: ['Superviseur', 'Supervisor'], employee: ['Collaborateur', 'Employee'], shareholder: ['Actionnaire', 'Shareholder'], system: ['Système', 'System'], ...Object.fromEntries(Object.entries(erpRoleLabels).map(([role, name]) => [role, [name.fr, name.en] as Pair])) };
 
 const KINDS: Record<ValueKind, Words> = {
   ticket: { backlog: ['Backlog', 'Backlog'], todo: ['À faire', 'To do'], in_progress: ['En cours', 'In progress'], review: ['En revue', 'In review'], blocked: ['Bloqué', 'Blocked'], done: ['Terminé', 'Done'], archived: ['Archivé', 'Archived'] },
-  project: { draft: ['Brouillon', 'Draft'], planned: ['Planifiée', 'Planned'], active: ['Active', 'Active'], on_hold: ['En pause', 'On hold'], completed: ['Terminée', 'Completed'], cancelled: ['Annulée', 'Cancelled'] },
+  // a mission's statuses as its form and its list name them (vanguard/one/Missions.tsx STATUSES; 'draft' is the form's « Planifiée »)
+  project: { draft: ['Planifiée', 'Planned'], planned: ['Planifiée', 'Planned'], active: ['En cours', 'Active'], on_hold: ['En pause', 'On hold'], completed: ['Terminée', 'Completed'], cancelled: ['Annulée', 'Cancelled'] },
   milestone: { planned: ['Planifié', 'Planned'], in_progress: ['En cours', 'In progress'], completed: ['Terminé', 'Completed'], delayed: ['En retard', 'Delayed'], cancelled: ['Annulé', 'Cancelled'] },
   contract: { draft: ['Brouillon', 'Draft'], under_review: ['En revue', 'Under review'], signed: ['Signé', 'Signed'], active: ['Actif', 'Active'], expired: ['Expiré', 'Expired'], cancelled: ['Annulé', 'Cancelled'], archived: ['Archivé', 'Archived'] },
   invoice: { draft: ['Brouillon', 'Draft'], sent: ['Envoyée', 'Sent'], partially_paid: ['Partiellement payée', 'Partially paid'], paid: ['Payée', 'Paid'], overdue: ['En retard', 'Overdue'], cancelled: ['Annulée', 'Cancelled'], archived: ['Archivée', 'Archived'] },
@@ -99,7 +103,11 @@ const FIELDS: Record<string, [string, string, string, string]> = {
   signed_date: ['Date de signature', 'Signed date', 'Date de signature modifiée', 'Signed date changed'], renewal_date: ['Renouvellement', 'Renewal date', 'Date de renouvellement modifiée', 'Renewal date changed'],
   contact_email: ['E-mail de contact', 'Contact e-mail', 'E-mail de contact modifié', 'Contact e-mail changed'], capacity: ['Capacité', 'Capacity', 'Capacité modifiée', 'Capacity changed'],
   availability: ['Disponibilité', 'Availability', 'Disponibilité modifiée', 'Availability changed'],
+  owner_id: ['Responsable', 'Owner', 'Responsable modifié', 'Owner changed'], project_kind: ['Type', 'Type', 'Type modifié', 'Type changed'],
+  is_archived: ['Archivé', 'Archived', 'Archivage modifié', 'Archiving changed'], // a document archived or restored (2026-11-30)
 };
+// a mission's fields as its form names them (« Responsable » / “Lead”, « Échéance » / “Deadline”)
+const PROJECT_FIELDS: Record<string, Pair> = { owner_id: ['Responsable', 'Lead'], end_date: ['Échéance', 'Deadline'], budget_amount: ['Honoraires', 'Fee'] };
 export const fieldLabel = (field: string, say: Say) => (FIELDS[field] ? say(FIELDS[field][0], FIELDS[field][1]) : humane(field));
 const fieldChanged = (field: string, say: Say) => (FIELDS[field] ? say(FIELDS[field][2], FIELDS[field][3]) : say(`${humane(field)} modifié`, `${humane(field)} changed`));
 
@@ -145,6 +153,9 @@ const RULES: Rule[] = [
   [/^Updated project (.+)$/, (m, say) => say(`Mission modifiée : ${quote(m[1], say)}`, `Mission updated: ${quote(m[1], say)}`)],
   [/^Renamed project to (.+)$/, (m, say) => say(`Mission renommée : ${quote(m[1], say)}`, `Mission renamed: ${quote(m[1], say)}`)],
   [/^Changed project status to (.+)$/, (m, say) => say(`État de la mission : ${valueLabel('project', m[1], say)}`, `Mission status: ${valueLabel('project', m[1], say)}`)],
+  [/^Changed project owner$/, (_, say) => say('Responsable de la mission modifié', 'Mission lead changed')],
+  [/^Changed linked client$/, (_, say) => say('Client de la mission modifié', 'Mission client changed')],
+  [/^Changed project type$/, (_, say) => say('Type de la mission modifié', 'Mission type changed')],
   [/^Added (.+) to the team$/, (m, say) => say(`${m[1]} rejoint l’équipe`, `${m[1]} added to the team`)],
   [/^Removed a member from the team$/, (_, say) => say('Un membre quitte l’équipe', 'A member removed from the team')],
   [/^Removed (.+) from the team$/, (m, say) => say(`${m[1]} quitte l’équipe`, `${m[1]} removed from the team`)],
@@ -154,6 +165,7 @@ const RULES: Rule[] = [
   [/^Renamed milestone to (.+)$/, (m, say) => say(`Jalon renommé : ${quote(m[1], say)}`, `Milestone renamed: ${quote(m[1], say)}`)],
   [/^Completed milestone$/, (_, say) => say('Jalon terminé', 'Milestone completed')],
   [/^Marked milestone as delayed$/, (_, say) => say('Jalon marqué en retard', 'Milestone marked as delayed')],
+  [/^Changed milestone owner$/, (_, say) => say('Responsable du jalon modifié', 'Milestone owner changed')],
   [/^Changed milestone status to (.+)$/, (m, say) => say(`État du jalon : ${valueLabel('milestone', m[1].replace(/ /g, '_'), say)}`, `Milestone status: ${valueLabel('milestone', m[1].replace(/ /g, '_'), say)}`)],
   [/^Created client (.+)$/, (m, say) => say(`Client créé : ${quote(m[1], say)}`, `Client created: ${quote(m[1], say)}`)],
   [/^Updated client contact email$/, (_, say) => say('E-mail de contact du client modifié', 'Client contact e-mail changed')],
@@ -203,13 +215,17 @@ export function activityText(action: string, say: Say): string {
 
 // the summaries the services write in English ("Client created"…): what the sentence already says; another summary
 // (a move's reason, a note's title) is the person's own words, shown as written
-const FIXED = /^(?:[A-Z][a-z-]+(?: [a-z-]+)*) (?:created|updated|archived|added|edited|deleted|completed|reopened|changed|removed|delayed)(?: from an e-mail)?$|(?:joined|left) the team$/;
+const FIXED = /^(?:[A-Z][a-z-]+(?: [a-z-]+)*) (?:created|updated|archived|added|edited|deleted|completed|reopened|changed|removed|delayed|uploaded|restored|renamed|viewed|downloaded|signed|expired)(?: from an e-mail)?$|(?:joined|left) the team$/;
 
 const shown = (field: string, value: unknown, entity: string | undefined, say: Say): string | null => {
+  if (field.startsWith('is_') && (value === null || value === undefined || value === '' || value === false)) return say('Non', 'No'); // a flag never set is « Non » (2026-11-30)
   if (value === null || value === undefined || value === '') return say('Aucun', 'None');
   const text = String(value);
-  if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(text)) return null; // a person's or a mission's id: the sentence names the change, not the id
+  // a person's, a client's or a mission's id (a UUID, or a person's sign-in id: 28 letters and digits): the sentence
+  // names the change, not the id (2026-11-29: « Owner id : <uid> → <uid> »)
+  if (field.endsWith('_id') || /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(text)) return null;
   if (field === 'status' || field === 'stage') return valueLabel(statusKind(entity), text, say);
+  if (field === 'project_kind') return valueLabel('project_kind', text, say);
   if (field === 'priority') return valueLabel('priority', text, say);
   if (field === 'visibility') return valueLabel('visibility', text, say);
   if (field === 'document_type') return valueLabel('document_type', text, say);
@@ -225,10 +241,13 @@ export function activityDetail(metadata: Record<string, unknown> | null | undefi
   if (!metadata) return '';
   const field = typeof metadata.field === 'string' ? metadata.field : null;
   if (field) {
-    const from = shown(field, metadata.from, entity, say);
-    const to = shown(field, metadata.to, entity, say);
+    // the names the service wrote beside the ids (a mission's lead), else the values
+    const name = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+    const from = name(metadata.from_name) ?? shown(field, metadata.from, entity, say);
+    const to = name(metadata.to_name) ?? shown(field, metadata.to, entity, say);
     const change = from !== null && to !== null ? ` : ${from} → ${to}` : '';
-    return `${fieldLabel(field, say)}${say(change, change.replace(' : ', ': '))}`;
+    const label = entity === 'project' && PROJECT_FIELDS[field] ? say(...PROJECT_FIELDS[field]) : fieldLabel(field, say);
+    return `${label}${say(change, change.replace(' : ', ': '))}`;
   }
   const summary = typeof metadata.summary === 'string' ? metadata.summary.trim() : '';
   return summary && !FIXED.test(summary) ? summary : '';

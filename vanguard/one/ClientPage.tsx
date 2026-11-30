@@ -14,6 +14,7 @@ import { Loading, SkPage } from './skeleton';
 import { activityDetail, activityText, valueLabel } from './labels';
 import { invalidate, useCached } from './cache';
 import { POLICY, withTag } from './policies';
+import { pressable } from './press';
 
 // A client's page in the Clients room, as BUMEX One's client page had it: the relationship (contact details, prospect
 // stage and next follow-up, account manager), its customer accounts in the entities (the accounting side), what it
@@ -51,7 +52,7 @@ export function ClientForm({ id, initial, managers, floor, onDone, say }: { id?:
     try {
       const result = await saveClientAction(form);
       if (result.error) { toast('error', result.error); return; }
-      toast('ok', id ? say('Client mis à jour', 'Client updated') : say('Client créé', 'Client created'));
+      toast('ok', id ? say('Client mis à jour', 'Client updated') : say('Relation client créée', 'Client relationship created'));
       onDone(true);
     } catch {
       toast('error', say("Serveur injoignable : le client n'est pas enregistré.", 'Server unreachable: the client was not saved.'));
@@ -61,12 +62,13 @@ export function ClientForm({ id, initial, managers, floor, onDone, say }: { id?:
   };
   return (
     <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <h2 style={{ margin: 0 }}>{id ? `${say('Modifier', 'Edit')} · ${initial.name}` : say('Nouveau client', 'New client')}</h2>
+      {/* a relationship record (work.client), not the customer account of an entity's books (ui/panels/Clients.tsx) */}
+      <h2 style={{ margin: 0 }}>{id ? `${say('Modifier', 'Edit')} · ${initial.name}` : say('Nouvelle relation client', 'New client relationship')}</h2>
       <div className="grid3">
         <Field label={say('Nom', 'Name')}><input className="in" value={v.name} onChange={(e) => set({ name: e.target.value })} /></Field>
         <Field label={say('Raison sociale', 'Legal name')}><input className="in" value={v.legal_name} onChange={(e) => set({ legal_name: e.target.value })} /></Field>
         <Field label="Type"><Select className="in" value={v.type} onChange={(e) => set({ type: e.target.value as ClientType })}>{(Object.keys(TYPES) as ClientType[]).map((k) => <option key={k} value={k}>{say(...TYPES[k])}</option>)}</Select></Field>
-        <Field label={say('Statut', 'Status')}><Select className="in" value={v.status} onChange={(e) => set({ status: e.target.value as ClientStatus })}>{Object.entries(CLIENT_STATUS).filter(([k]) => k !== 'archived').map(([k, [fr, en]]) => <option key={k} value={k}>{say(fr, en)}</option>)}</Select></Field>
+        <Field label={say('Statut', 'Status')}><Select className="in" value={v.status} onChange={(e) => set({ status: e.target.value as ClientStatus })}>{Object.entries(CLIENT_STATUS).filter(([k]) => k !== 'archived' || v.status === 'archived').map(([k, [fr, en]]) => <option key={k} value={k}>{say(fr, en)}</option>)}</Select></Field>
         {v.status === 'prospect' && <Field label={say('Phase commerciale', 'Sales stage')}><Select className="in" value={v.prospect_stage} onChange={(e) => set({ prospect_stage: e.target.value as ProspectStage })}>{(Object.keys(STAGES) as ProspectStage[]).map((k) => <option key={k} value={k}>{say(...STAGES[k])}</option>)}</Select></Field>}
         {v.status === 'prospect' && <Field label={say('Prochain suivi', 'Next follow-up')}><input className="in mono" type="date" value={v.next_follow_up_at.slice(0, 10)} onChange={(e) => set({ next_follow_up_at: e.target.value })} /></Field>}
         <Field label={say('Responsable', 'Account manager')}><Select recent="people" className="in" value={v.account_manager_id} onChange={(e) => set({ account_manager_id: e.target.value })}><option value="">—</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select></Field>
@@ -192,7 +194,7 @@ export function ClientPanel({ clientId, onClose }: { clientId: string; onClose: 
           <div className="cols">
             <div className="grow">
               <div className="card">
-                {client.status === 'prospect' && <div className="banner info" style={{ marginBottom: 10 }}><b>{say(...(STAGES[client.prospect_stage ?? 'initial_contact'] ?? STAGES.initial_contact))}</b>{client.next_follow_up_at ? ` · ${say('prochain suivi', 'next follow-up')} ${client.next_follow_up_at.slice(0, 10)}` : ''}</div>}
+                {client.status === 'prospect' && <div className="banner info" style={{ marginBottom: 10 }}><b>{say(...(STAGES[client.prospect_stage ?? 'initial_contact'] ?? STAGES.initial_contact))}</b>{client.next_follow_up_at ? ` · ${say('prochain suivi', 'next follow-up')} ${client.next_follow_up_at.slice(0, 10).split('-').reverse().join('/')}` : ''}</div>}
                 <div className="kv">
                   {kv(say('Raison sociale', 'Legal name'), client.legal_name)}
                   {kv(say('Responsable', 'Account manager'), client.managerName)}
@@ -202,7 +204,7 @@ export function ClientPanel({ clientId, onClose }: { clientId: string; onClose: 
                   {kv(say('Identifiant fiscal', 'Tax id'), client.tax_id)}
                   {kv(say('Secteur', 'Industry'), client.industry)}
                   {kv(say('Site web', 'Website'), client.website)}
-                  {kv(say('Dernière activité', 'Last activity'), summary.lastActivityDate?.slice(0, 10))}
+                  {kv(say('Dernière activité', 'Last activity'), summary.lastActivityDate ? summary.lastActivityDate.slice(0, 10).split('-').reverse().join('/') : undefined)}
                 </div>
                 {client.notes && <div className="banner info" style={{ marginTop: 10, whiteSpace: 'pre-wrap' }}>{client.notes}</div>}
               </div>
@@ -212,8 +214,8 @@ export function ClientPanel({ clientId, onClose }: { clientId: string; onClose: 
                 <h2>{say('Comptes clients (comptabilité)', 'Customer accounts (accounting)')}</h2>
                 {accounts.length ? accounts.map((a) => <div key={a.id} className="small" style={{ borderTop: '1px solid var(--line)', padding: '5px 0' }}><span className="mono">{a.code}</span> · {state.entities.find((e) => e.id === a.entityId)?.name}</div>) : <span className="small muted">{say("Pas encore de compte dans une entité : l'ouvrir depuis Relations.", 'No account in an entity yet: open one from Relations.')}</span>}
               </div>
-              {summary.upcomingContractRenewal && <div className="card"><h2>{say('Prochain renouvellement', 'Next renewal')}</h2><span className="click" onClick={() => openRoom('clients', `contract:${summary.upcomingContractRenewal!.id}`)}>{summary.upcomingContractRenewal.title} · <D iso={summary.upcomingContractRenewal.renewal_date?.slice(0, 10)} /></span></div>}
-              {summary.upcomingProjectDeadline && <div className="card"><h2>{say('Prochaine échéance', 'Next deadline')}</h2><span className="click" onClick={() => openRoom('missions', `mission:${summary.upcomingProjectDeadline!.id}`)}>{summary.upcomingProjectDeadline.name} · <D iso={summary.upcomingProjectDeadline.end_date?.slice(0, 10)} /></span></div>}
+              {summary.upcomingContractRenewal && <div className="card"><h2>{say('Prochain renouvellement', 'Next renewal')}</h2><span className="click" {...pressable(() => openRoom('clients', `contract:${summary.upcomingContractRenewal!.id}`), 'link')}>{summary.upcomingContractRenewal.title} · <D iso={(summary.upcomingContractRenewal.renewal_date ?? summary.upcomingContractRenewal.end_date)?.slice(0, 10)} /></span></div>}
+              {summary.upcomingProjectDeadline && <div className="card"><h2>{say('Prochaine échéance', 'Next deadline')}</h2><span className="click" {...pressable(() => openRoom('missions', `mission:${summary.upcomingProjectDeadline!.id}`), 'link')}>{summary.upcomingProjectDeadline.name} · <D iso={summary.upcomingProjectDeadline.end_date?.slice(0, 10)} /></span></div>}
             </div>
           </div>
         </>
@@ -223,7 +225,7 @@ export function ClientPanel({ clientId, onClose }: { clientId: string; onClose: 
         <div className="card flush"><table>
           <thead><tr><th>{say('Mission', 'Mission')}</th><th>{say('Statut', 'Status')}</th><th className="num">{say('Avancement', 'Progress')}</th><th>{say('Échéance', 'Deadline')}</th></tr></thead>
           <tbody>
-            {client.linkedProjects.map((p) => <tr key={p.id} className="click" onClick={() => openRoom('missions', `mission:${p.id}`)}><td><b>{p.name}</b></td><td className="small">{valueLabel('project', p.status, say)}</td><td className="num">{p.progress} %</td><td><D iso={p.end_date?.slice(0, 10)} /></td></tr>)}
+            {client.linkedProjects.map((p) => <tr key={p.id} className="click" {...pressable(() => openRoom('missions', `mission:${p.id}`))}><td><b>{p.name}</b></td><td className="small">{valueLabel('project', p.status, say)}</td><td className="num">{p.progress} %</td><td><D iso={p.end_date?.slice(0, 10)} /></td></tr>)}
             {!client.linkedProjects.length && <tr><td colSpan={4} className="muted" style={{ padding: 14 }}>{say('Aucune mission.', 'No mission.')}</td></tr>}
           </tbody>
         </table></div>
@@ -232,7 +234,7 @@ export function ClientPanel({ clientId, onClose }: { clientId: string; onClose: 
         <div className="card flush"><table>
           <thead><tr><th>{say('Contrat', 'Contract')}</th><th>{say('Statut', 'Status')}</th><th>{say('Renouvellement', 'Renewal')}</th><th>{say('Fin', 'End')}</th></tr></thead>
           <tbody>
-            {view.contracts.map((c) => <tr key={c.id} className="click" onClick={() => openRoom('clients', `contract:${c.id}`)}><td><b>{c.title}</b></td><td className="small">{valueLabel('contract', c.status, say)}</td><td><D iso={c.renewal_date?.slice(0, 10)} /></td><td><D iso={c.end_date?.slice(0, 10)} /></td></tr>)}
+            {view.contracts.map((c) => <tr key={c.id} className="click" {...pressable(() => openRoom('clients', `contract:${c.id}`))}><td><b>{c.title}</b></td><td className="small">{valueLabel('contract', c.status, say)}</td><td><D iso={c.renewal_date?.slice(0, 10)} /></td><td><D iso={c.end_date?.slice(0, 10)} /></td></tr>)}
             {!view.contracts.length && <tr><td colSpan={4} className="muted" style={{ padding: 14 }}>{say('Aucun contrat.', 'No contract.')}</td></tr>}
           </tbody>
         </table></div>
@@ -241,7 +243,7 @@ export function ClientPanel({ clientId, onClose }: { clientId: string; onClose: 
         <div className="card flush"><table>
           <thead><tr><th>Document</th><th>Type</th><th>{say('Lié à', 'Linked to')}</th><th>{say('Mis à jour', 'Updated')}</th></tr></thead>
           <tbody>
-            {view.documents.map((d) => <tr key={d.id} className="click" onClick={() => window.open(`/api/documents/${d.id}/download`, '_blank', 'noopener')}><td><b>{d.title}</b>{d.is_archived && <> <Chip kind="dim">{say('archivé', 'archived')}</Chip></>}</td><td className="small">{d.document_type}</td><td className="small">{d.relatedLabel ?? '—'}</td><td className="mono small">{when(d.updated_at)}</td></tr>)}
+            {view.documents.map((d) => <tr key={d.id} className="click" {...pressable(() => window.open(`/api/documents/${d.id}/download`, '_blank', 'noopener'))}><td><b>{d.title}</b>{d.is_archived && <> <Chip kind="dim">{say('archivé', 'archived')}</Chip></>}</td><td className="small">{valueLabel('document_type', d.document_type, say)}</td><td className="small">{d.relatedLabel ?? '—'}</td><td className="mono small">{when(d.updated_at)}</td></tr>)}
             {!view.documents.length && <tr><td colSpan={4} className="muted" style={{ padding: 14 }}>{say('Aucun document.', 'No document.')}</td></tr>}
           </tbody>
         </table></div>
@@ -250,7 +252,7 @@ export function ClientPanel({ clientId, onClose }: { clientId: string; onClose: 
         <div className="card flush"><table>
           <thead><tr><th>Ticket</th><th>{say('Mission', 'Mission')}</th><th>{say('Assigné à', 'Assignee')}</th><th>{say('Statut', 'Status')}</th><th>{say('Échéance', 'Due')}</th></tr></thead>
           <tbody>
-            {view.tickets.map((t) => <tr key={t.id} {...ticketMenu({ id: t.id, title: t.title })} className="click" onClick={() => openRoom('tasks', `ticket:${t.id}`)}><td><b>{t.title}</b></td><td className="small">{t.projectName ?? '—'}</td><td className="small">{t.assigneeName ?? '—'}</td><td className="small">{valueLabel('ticket', t.status, say)}</td><td><D iso={t.dueDate ?? undefined} /></td></tr>)}
+            {view.tickets.map((t) => <tr key={t.id} {...ticketMenu({ id: t.id, title: t.title })} className="click" {...pressable(() => openRoom('tasks', `ticket:${t.id}`))}><td><b>{t.title}</b></td><td className="small">{t.projectName ?? '—'}</td><td className="small">{t.assigneeName ?? '—'}</td><td className="small">{valueLabel('ticket', t.status, say)}</td><td><D iso={t.dueDate ?? undefined} /></td></tr>)}
             {!view.tickets.length && <tr><td colSpan={5} className="muted" style={{ padding: 14 }}>{say('Aucun ticket.', 'No ticket.')}</td></tr>}
           </tbody>
         </table></div>

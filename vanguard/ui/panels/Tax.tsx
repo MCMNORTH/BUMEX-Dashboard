@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react'; // [bumex-one] the tab: one/room-tab.ts useRoomTab (2026-11-30)
 import {
   vatStatement, withholdingStatement, addTaxCode, updateTaxCode, setTaxRule, accountBalance, REVENUE_STATUS_LABEL,
   fmt, r2, parseAmount, type Id, type State, type TaxCode, type TaxKind, type RevenueStatus, type CounterpartyRegime,
@@ -9,9 +9,11 @@ import { Select } from '../Select';
 import { WideNote } from '../../one/WideNote'; // [mobile]
 import { useSay } from '../../one/say';
 import { PageRefresh } from '../../one/PageRefresh'; // [bumex-one] ↻ at the right of the header (2026-11-22)
+import { useRoomTab } from '../../one/room-tab'; // [bumex-one] an unknown tab opens the default one (one/tabs.ts, 2026-11-29); a tab picked is the room's, ui.tab (2026-11-30)
 // [bumex-one] bilingual: every text follows the person's language, say('français', 'English') (vanguard/one/say.ts, 2026-11-21)
 
 type Tab = 'summary' | 'withholding' | 'notes' | 'codes' | 'rules'; // [bumex-one] notes: the invoices' mentions (2026-11-17)
+const TABS: readonly Tab[] = ['summary', 'withholding', 'notes', 'codes', 'rules']; // [bumex-one] the tabs a link may ask for (2026-11-29)
 const REGIMES: [CounterpartyRegime, string, string][] = [['standard', 'Standard', 'Standard'], ['gta', 'GTA · sous-traitant enregistré', 'GTA · registered subcontractor'], ['exempt', 'Exonéré', 'Exempt'], ['non_resident', 'Non-résident · export', 'Non-resident · export'], ['public', 'Organisme public', 'Public body']];
 const CATEGORIES: [string, string, string][] = [['AUDIT', 'Audit', 'Audit'], ['TAX', 'Fiscal', 'Tax'], ['LEGAL', 'Juridique', 'Legal'], ['ADVISORY', 'Conseil', 'Advisory'], ['IT', 'IT', 'IT'], ['OTHER', 'Autre', 'Other']];
 // [bumex-one] English beside the engine's French labels (REVENUE_STATUS_LABEL) and withholding statuses: shown only, the stored values stay
@@ -21,8 +23,7 @@ const WHT_STATUS_EN: Record<string, string> = { 'réglée': 'Paid', 'ouverte': '
 export function TaxPanel({ entityId, initialTab }: { entityId: Id; initialTab?: string | null }) {
   const { t } = useStore();
   const say = useSay();
-  const [tab, setTab] = useState<Tab>((initialTab as Tab) || 'summary');
-  useEffect(() => { if (initialTab) setTab(initialTab as Tab); }, [initialTab]);
+  const [tab, setTab] = useRoomTab<Tab>('tax', initialTab, TABS, 'summary'); // [bumex-one] an unknown tab: the default one; a tab picked is the room's (ui.tab, 2026-11-30)
   const tabs = [{ id: 'summary' as Tab, label: say('TVA et WHT · synthèse', 'VAT and WHT · summary') }, { id: 'withholding' as Tab, label: say('WHT et retenues', 'WHT and withholdings') }, { id: 'notes' as Tab, label: say('Mentions des factures', 'Invoice notes') }, { id: 'codes' as Tab, label: say('Codes taxe', 'Tax codes') }, { id: 'rules' as Tab, label: say('Règles TVA', 'VAT rules') }];
   return (
     <>

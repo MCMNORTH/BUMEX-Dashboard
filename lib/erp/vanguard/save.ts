@@ -349,7 +349,7 @@ export async function saveVanguardChange(tx: ErpTransaction, before: State, afte
       name === "tasks"
         ? "Les tâches sont les tickets des missions : elles se créent et avancent depuis la salle Tâches."
         : name === "users"
-          ? "Les accès se règlent dans Réglages › Permissions."
+          ? "Les accès se règlent dans Paramètres › Permissions."
           : "Cette modification touche des données que Vanguard n'enregistre pas encore.",
     );
   }

@@ -8,7 +8,7 @@ Each week, the timesheets sent wait for approval. The review shows everyone's ti
 
 ## Opening a week
 
-Open **Time › The whole company** (or **My team**). The current week shows; **‹ ›** changes the week, **Go to the week of** + **Show** (or Enter) jumps to a date; **Link** copies this week's address, to send to another reviewer. At the top: the profiles, the active ones, the timesheets **To approve** and the time **Logged**. A manager also sees their people's entries on other floors' engagements.
+Open **Time › The whole company** (or **My team**). The current week shows; **‹ ›** changes the week, **Go to the week of** + **Show** (or Enter) jumps to a date; **Link** copies this week's address, to send to another reviewer. At the top: the profiles, the active ones, the timesheets **To approve** and the time **Logged**. A manager also sees their people's entries on other floors' missions.
 
 ## Filtering (1)
 

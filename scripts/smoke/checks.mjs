@@ -288,13 +288,13 @@ export async function runChecks({ act, db, base, authPort, cookies, openBrowser,
   check("the role modifier cannot drop their own flag", r?.error === "own_access", r);
   r = await act("mohamed.cheikh", "removeAccessAction", { args: [uid.mohamed] });
   check("…nor their own access", r?.error === "own_access", r);
-  // the building in 3D: off for everyone until a role modifier gives it
+  // the building in 3D retired (2026-11-28): off for everyone, and a save never gives it, even asked by an old page
   const managerStd = ["accounting", "clients", "suppliers", "bank", "assets", "hr", "tax", "archives", "reports"];
   check("the building in 3D is off by default", (await act("ahmed.ba", "reloadVanguardAction"))?.state?.session?.view3d === false);
   r = await act("mohamed.cheikh", "savePermissionsAction", { args: [uid.mariem, { role: "manager", allEntities: false, parts: { bumex_audit: managerStd }, consolidation: false, managesAccess: false, view3d: true, homeEntity: "bumex_audit" }] });
   const mariem = await one("select erp_role, entity_codes, modules, entity_modules, view_3d from erp.user_access where user_id = $1", [uid.mariem]);
-  check("…the role modifier gives it to Mariem, her parts unchanged", !r?.error && mariem.view_3d === true && mariem.modules === null && mariem.entity_modules === null && mariem.entity_codes.join() === "bumex_audit", { r, mariem });
-  check("…her session says so", (await act("mariem.sow", "reloadVanguardAction"))?.state?.session?.view3d === true);
+  check("…the role modifier saves Mariem's parts, the retired 3D option not given", !r?.error && mariem.view_3d === false && mariem.modules === null && mariem.entity_modules === null && mariem.entity_codes.join() === "bumex_audit", { r, mariem });
+  check("…her session says so", (await act("mariem.sow", "reloadVanguardAction"))?.state?.session?.view3d === false);
   r = await act("mohamed.cheikh", "removeAccessAction", { args: [uid.salma] });
   check("the role modifier removes Salma's access", !r?.error && !(await one("select 1 from erp.user_access where user_id = $1", [uid.salma])), r);
   check("…she no longer opens the app", (await act("salma.fall", "reloadVanguardAction"))?.state === undefined);

@@ -15,6 +15,17 @@ import type {
 } from "@/types/milestone";
 import type { ProjectClient, ProjectOwner, ProjectTaskPreview } from "@/types/project";
 
+/** The rules' refusal of a milestone's change, in both languages (app/(app)/roadmap/actions.ts shows the person's;
+ *  2026-11-29: it was English, and the screen said "server unreachable"). */
+export class MilestoneRefusal extends Error {
+  constructor(
+    readonly fr: string,
+    readonly en: string,
+  ) {
+    super(en);
+  }
+}
+
 type MilestoneOwnerRow = {
   id: string;
   full_name: string;
@@ -239,7 +250,7 @@ export async function updateMilestone(id: string, values: MilestoneFormValues, a
         where id = $1::uuid`,
       [id, payload.project_id, payload.title, payload.description, payload.status, payload.due_date, payload.owner_id],
     );
-    if (!updated) throw new Error("You cannot edit this milestone.");
+    if (!updated) throw new MilestoneRefusal("Vous ne pouvez pas modifier ce jalon.", "You cannot edit this milestone.");
     return before;
   });
 
@@ -349,7 +360,7 @@ export async function completeMilestone(id: string, actorUserId: string) {
   );
 
   if (!milestone) {
-    throw new Error("You cannot complete this milestone.");
+    throw new MilestoneRefusal("Vous ne pouvez pas marquer ce jalon comme atteint.", "You cannot mark this milestone as reached.");
   }
 
   await logActivity({

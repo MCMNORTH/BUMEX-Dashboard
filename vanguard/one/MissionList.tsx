@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import type { Id } from '@bumex/domain';
+import { cancelledMissionsAction, type CancelledMission } from '@/lib/erp/vanguard/mission-actions';
 import { useStore } from '../store';
 import { Icon } from '../ui/common';
 import { Select } from '../ui/Select';
@@ -9,15 +10,21 @@ import type { TicketTask } from './Tasks';
 import { fold, readView, writeView, type WorkView } from './work-filters';
 import { Avatar, Lozenge, PriorityIcon, hoursText } from './work-ui';
 import { useScreen } from './screen'; // [mobile]
+import { useCached } from './cache';
+import { POLICY } from './policies';
 
 // [bumex-one] The Missions room's first tab (asked on 2026-10-28: "the engagement pages are not good"): the floor's
 // missions as cards grouped by status, or as a list (the choice remembered in this browser), with search and filters
 // and the figures that matter: what is running, what is late, the tickets behind and the hours. A mission opens on its
 // page (Mission.tsx). The work in progress to invoice and the finished files moved to the "Facturation" tab.
+// The scopes (2026-11-29): « Ouvertes » / “Open” are the missions not finished (en cours, planifiées, en pause), while the
+// figure « Missions en cours » counts the « En cours » ones; « Annulées » / “Cancelled” lists the cancelled ones, which the
+// state leaves out (read apart: mission-actions.ts), each opening on its page where it is reactivated.
 
-type Scope = 'open' | 'completed' | 'all';
+type Scope = 'open' | 'completed' | 'cancelled' | 'all';
 type Sort = 'deadline' | 'name' | 'progress';
-const ORDER = ['active', 'planned', 'on_hold', 'completed'];
+const ORDER = ['active', 'planned', 'on_hold', 'completed', 'cancelled'];
+const NONE: CancelledMission[] = [];
 const NO_DUE_DATE = '9999-12-31';
 const dmy = (iso: string) => (hasDeadline(iso) ? iso.slice(0, 10).split('-').reverse().join('/') : '—');
 
@@ -41,13 +48,16 @@ export function MissionList({ entityId }: { entityId: Id }) {
   const [creating, setCreating] = useState(false);
 
   const missions = useMemo(() => (state.engagements as Mission[]).filter((e) => e.entityId === entityId), [state.engagements, entityId]);
-  const rows: Row[] = useMemo(() => {
+  // the floor's cancelled missions, read apart (kept between visits, read again when a mission moves: one/policies.ts)
+  const cancelledRead = useCached<CancelledMission[]>(['cancelled-missions', entityId], () => cancelledMissionsAction(entityId), POLICY.cancelledMissions);
+  const cancelled = (cancelledRead.data ?? NONE) as unknown as Mission[];
+  const toRows = useMemo(() => (list: Mission[]): Row[] => {
     const tickets = state.tasks.filter((x) => x.entityId === entityId && 'ticket' in x) as TicketTask[];
-    return missions.map((m) => {
+    return list.map((m) => {
       const mine = tickets.filter((x) => x.engagementId === m.id);
       const open = mine.filter((x) => x.status !== 'done');
       const late = open.filter((x) => x.dueDate !== NO_DUE_DATE && x.dueDate < today).length;
-      const finished = m.status === 'completed';
+      const finished = m.status === 'completed' || m.status === 'cancelled';
       return {
         m,
         client: state.customers.find((c) => c.id === m.customerId)?.name ?? '',
@@ -60,7 +70,10 @@ export function MissionList({ entityId }: { entityId: Id }) {
         over: m.budgetHours > 0 && m.actualHours > m.budgetHours,
       };
     });
-  }, [missions, state.tasks, state.customers, entityId, today, say]);
+  }, [state.tasks, state.customers, entityId, today, say]);
+  const rows = useMemo(() => toRows(missions), [toRows, missions]);
+  const cancelledRows = useMemo(() => toRows(cancelled), [toRows, cancelled]);
+  const allRows = useMemo(() => [...rows, ...cancelledRows], [rows, cancelledRows]);
 
   // a mission picked elsewhere (the search, the building, the archive rack) opens on its page
   useEffect(() => {
@@ -68,13 +81,13 @@ export function MissionList({ entityId }: { entityId: Id }) {
     if (!id) return;
     const m = missions.find((x) => x.id === id);
     setUi({ focusEngagementId: null });
-    if (m?.projectId) openRoom('missions', `mission:${m.projectId}`);
+    if (m) openRoom('missions', `mission:${m.projectId ?? m.id}`);
   }, [ui.focusEngagementId, missions, setUi, openRoom]);
 
-  const clients = [...new Map(rows.filter((r) => r.client).map((r) => [r.m.customerId, r.client])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  const leads = [...new Map(missions.filter((m) => m.ownerId).map((m) => [m.ownerId!, m.ownerName ?? m.ownerId!])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const clients = [...new Map(allRows.filter((r) => r.client).map((r) => [r.m.customerId, r.client])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const leads = [...new Map(allRows.map((r) => r.m).filter((m) => m.ownerId).map((m) => [m.ownerId!, m.ownerName ?? m.ownerId!])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const words = fold(search).split(/\s+/).filter(Boolean);
-  const inScope = rows.filter((r) => (scope === 'all' ? true : scope === 'completed' ? r.m.status === 'completed' : r.m.status !== 'completed'));
+  const inScope = scope === 'all' ? allRows : scope === 'cancelled' ? cancelledRows : rows.filter((r) => (scope === 'completed' ? r.m.status === 'completed' : r.m.status !== 'completed'));
   const shown = inScope
     .filter((r) => !client || r.m.customerId === client)
     .filter((r) => !lead || r.m.ownerId === lead)
@@ -89,14 +102,16 @@ export function MissionList({ entityId }: { entityId: Id }) {
   const logged = running.reduce((s, r) => s + r.m.actualHours, 0);
   const budget = running.reduce((s, r) => s + r.m.budgetHours, 0);
   const filtered = Boolean(search.trim() || client || lead || mine || lateOnly);
-  const open = (m: Mission) => m.projectId && openRoom('missions', `mission:${m.projectId}`);
+  // a mission opens on its page; one the state names no project for, by its own id (resolveMissionId reads both)
+  const open = (m: Mission) => openRoom('missions', `mission:${m.projectId ?? m.id}`);
+  const rowKey = (m: Mission) => (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(m); } };
   const pickView = (v: WorkView) => { setView(v); writeView('missions', v); };
   const canCreate = canEditMissions(state.session.role);
 
   return (
     <div className="ms">
       <div className="ov-figs">
-        <button className="ov-fig" onClick={() => { setScope('open'); setLateOnly(false); }}><span className="ov-fig-v">{running.length}</span><span className="ov-fig-l">{say('Missions en cours', 'Active missions')}</span></button>
+        <button className="ov-fig" title={say('Les missions au statut « En cours ». « Ouvertes » montre aussi les planifiées et celles en pause.', 'The missions with the status “Active”. “Open” also shows the planned ones and those on hold.')} onClick={() => { setScope('open'); setLateOnly(false); }}><span className="ov-fig-v">{running.length}</span><span className="ov-fig-l">{say('Missions en cours', 'Active missions')}</span></button>
         <button className={`ov-fig ${lateMissions.length ? 'crit' : 'good'}`} onClick={() => { setScope('open'); setLateOnly(!lateOnly); }} aria-pressed={lateOnly}>
           <span className="ov-fig-v">{lateMissions.length}</span><span className="ov-fig-l">{say('Échéance dépassée', 'Past deadline')}</span>
         </button>
@@ -110,8 +125,13 @@ export function MissionList({ entityId }: { entityId: Id }) {
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={say('Rechercher une mission, un client…', 'Search a mission, a client…')} aria-label={say('Rechercher', 'Search')} />
         </div>
         <div className="seg-mini" role="tablist" aria-label={say('Missions', 'Missions')}>
-          {([['open', say('Actives', 'Open'), rows.filter((r) => r.m.status !== 'completed').length], ['completed', say('Terminées', 'Completed'), rows.filter((r) => r.m.status === 'completed').length], ['all', say('Toutes', 'All'), rows.length]] as [Scope, string, number][]).map(([k, label, n]) => (
-            <button key={k} role="tab" aria-selected={scope === k} className={scope === k ? 'on' : ''} onClick={() => setScope(k)}>{label} <span className="muted">{n}</span></button>
+          {([
+            ['open', say('Ouvertes', 'Open'), rows.filter((r) => r.m.status !== 'completed').length, say('En cours, planifiées et en pause', 'Active, planned and on hold')],
+            ['completed', say('Terminées', 'Completed'), rows.filter((r) => r.m.status === 'completed').length, ''],
+            ['cancelled', say('Annulées', 'Cancelled'), cancelledRows.length, say('Hors du planning et de la facturation ; une mission annulée se réactive depuis sa page', 'Left out of the planning and billing; a cancelled mission is reactivated from its page')],
+            ['all', say('Toutes', 'All'), allRows.length, ''],
+          ] as [Scope, string, number, string][]).map(([k, label, n, hint]) => (
+            <button key={k} role="tab" aria-selected={scope === k} className={scope === k ? 'on' : ''} title={hint || undefined} onClick={() => setScope(k)}>{label} <span className="muted">{n}</span></button>
           ))}
         </div>
         {clients.length > 1 && (
@@ -144,12 +164,15 @@ export function MissionList({ entityId }: { entityId: Id }) {
         </div>
       </div>
 
+      {scope === 'cancelled' && cancelledRows.length > 0 && (
+        <div className="small muted">{say('Une mission annulée n’entre ni dans le planning ni dans la facturation. Ouvrez-la pour la réactiver.', 'A cancelled mission is left out of the planning and the billing. Open it to reactivate it.')}</div>
+      )}
       {creating && <MissionForm entityId={entityId} projectId={null} onClose={(saved) => { setCreating(false); if (saved) openRoom('missions', `mission:${saved}`); }} />}
 
       {!shown.length ? (
         <div className="ms-empty">
-          <b>{filtered ? say('Aucune mission ne correspond.', 'No mission matches.') : scope === 'completed' ? say('Aucune mission terminée.', 'No completed mission.') : say('Aucune mission sur cet étage.', 'No mission on this floor.')}</b>
-          {!filtered && scope !== 'completed' && canCreate && <button className="btn sm primary" onClick={() => setCreating(true)}><Icon name="plus" size={13} /> {say('Créer la première', 'Create the first one')}</button>}
+          <b>{filtered ? say('Aucune mission ne correspond.', 'No mission matches.') : scope === 'completed' ? say('Aucune mission terminée.', 'No completed mission.') : scope === 'cancelled' ? say('Aucune mission annulée.', 'No cancelled mission.') : say('Aucune mission sur cet étage.', 'No mission on this floor.')}</b>
+          {!filtered && scope !== 'completed' && scope !== 'cancelled' && canCreate && <button className="btn sm primary" onClick={() => setCreating(true)}><Icon name="plus" size={13} /> {say('Créer la première', 'Create the first one')}</button>}
         </div>
       ) : view === 'board' ? (
         ORDER.map((status) => {
@@ -181,7 +204,7 @@ export function MissionList({ entityId }: { entityId: Id }) {
               {shown.map((r) => {
                 const [label, tone] = missionStatus(r.m.status, say);
                 return (
-                  <tr key={r.m.id} className="click" onClick={() => open(r.m)}>
+                  <tr key={r.m.id} className="click" tabIndex={0} onClick={() => open(r.m)} onKeyDown={rowKey(r.m)}>
                     <td className="ms-table-name"><b>{r.m.name}</b><div className="small muted"><span className="mono">{r.m.code}</span>{r.client ? ` · ${r.client}` : ''}</div></td>
                     <td><Lozenge tone={tone}>{label}</Lozenge></td>
                     <td className="small">{r.m.ownerName ? <span className="ms-lead"><Avatar name={r.m.ownerName} size={20} /> {r.m.ownerName}</span> : '—'}</td>
@@ -218,7 +241,7 @@ function MissionCard({ row, onOpen }: { row: Row; onOpen: () => void }) {
         {priority && <PriorityIcon priority={priority} say={say} />}
         {row.past && <span className="tag late">{say('échéance dépassée', 'past deadline')}</span>}
         {row.over && <span className="tag late">{say('budget dépassé', 'over budget')}</span>}
-        {m.projectId && (
+        {m.status !== 'cancelled' && (
           <button className="btn sm ghost ms-card-board" title={say('Ouvrir le tableau', 'Open the board')} aria-label={say('Ouvrir le tableau', 'Open the board')}
             onClick={(e) => { e.stopPropagation(); useStore.getState().openRoom('tasks', `board:${m.id}`); }}><Icon name="tasks" size={14} /></button>
         )}

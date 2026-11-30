@@ -8,7 +8,7 @@ Each posted entry is **sealed**: a fingerprint (SHA-256) computed on its content
 
 ![The journals' integrity](shot:acc-integrity)
 
-Open **Accounting › Integrity**. For each journal: the **sealed entries**, those **verified**, the **status** — *Hash OK* in green, or *Chain broken* in red — and the start of the last fingerprint.
+Open **Accounting › Integrity**. For each journal: the **sealed entries**, those **verified**, the **status** — *Chain intact* in green, or *Chain broken* in red — and the start of the last fingerprint.
 
 The server checks the chains at every load and every save. Each entry's state also shows in **Journals** (the *Integrity* column).
 
